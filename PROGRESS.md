@@ -28,7 +28,7 @@
 - 官方 `FileSystem`、`WindowsWorkspace.run`、`SqliteConversationStore`、`Memory`、`TieredCompaction` 均真实跑通。
 - 官方 `Coder` 不作为 V1.0 基座：捆绑 `delegate_task`，工具契约不符，Windows shell 不可控。
 - OpenAI/Anthropic 原生只有适配器与构造测试，本机无 Key，真实成功调用未验证。
-- Web Agent：Chromium + MutationObserver 机制通过；未登录真实平台，不承诺兼容性。
+- Web Agent：Chromium + MutationObserver 机制通过；`WebPlaywrightAdapter` 五方法在本地 fixture 通过；未登录真实平台，不承诺兼容性。
 
 ## 已落地架构
 

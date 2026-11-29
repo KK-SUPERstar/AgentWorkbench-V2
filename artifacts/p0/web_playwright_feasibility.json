@@ -19,7 +19,7 @@
     "status": "done"
   },
   "done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
-  "detection_latency_ms": 1022,
+  "detection_latency_ms": 1020,
   "mutation_observer_events": 21,
   "reload_rebound": true,
   "reload_done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",

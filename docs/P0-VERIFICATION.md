@@ -90,6 +90,7 @@
 
 - MutationObserver 事件 21 次；检测到“用户消息 → 停止按钮出现 → 文本增长 → 停止按钮消失/复制可用”的多信号完成状态。
 - 完成检测延迟约 1,031 ms；页面 reload 后重新绑定观察器成功；错误提示状态可识别。
+- `scripts/p0_web_adapter.py` 用同一 fixture 验证 `WebPlaywrightAdapter` 五方法：`send_message` → `wait_for_completion` → `get_output` 两次均得到完整文本，`get_status=completed`；reload 后 `rebind()` 继续工作。证据：`artifacts/p0/web_adapter_contract.json`。
 - **限制**：未登录 ChatGPT/Claude，未验证真实平台 DOM、账号资格、服务条款、验证码/风控。不得据此宣称 Web Agent 可用。
 
 ## 8. 官方 Conversation / Memory / Compaction

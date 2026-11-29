@@ -24,7 +24,7 @@
   "unit_tests": {
     "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe -m pytest -q",
     "exit_code": 0,
-    "stdout": "........................                                                 [100%]\n24 passed in 10.05s\n",
+    "stdout": "........................                                                 [100%]\n24 passed in 10.20s\n",
     "stderr": "G:\\AgentWorkbench\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\n"
   },
   "live": {
@@ -44,7 +44,7 @@
   "web": {
     "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe G:\\AgentWorkbench\\scripts\\p0_web_feasibility.py",
     "exit_code": 0,
-    "stdout": "{\n  \"status\": \"pass\",\n  \"browser\": \"chromium headless (Playwright)\",\n  \"fixture\": \"local simulated chat; NOT ChatGPT/Claude\",\n  \"generating_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": true,\n    \"textLength\": 7,\n    \"copyEnabled\": false,\n    \"errorSeen\": false,\n    \"status\": \"generating\"\n  },\n  \"done_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": false,\n    \"status\": \"done\"\n  },\n  \"done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"detection_latency_ms\": 1022,\n  \"mutation_observer_events\": 21,\n  \"reload_rebound\": true,\n  \"reload_done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"error_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": true,\n    \"status\": \"error\",\n    \"reason\": \"dom\"\n  },\n  \"limitations\": [\n    \"No real web AI account was used.\",\n    \"Platform DOM selectors and completion signals remain unverified.\",\n    \"Terms of service and account eligibility must be checked per platform before V1.1.\"\n  ]\n}\n",
+    "stdout": "{\n  \"status\": \"pass\",\n  \"browser\": \"chromium headless (Playwright)\",\n  \"fixture\": \"local simulated chat; NOT ChatGPT/Claude\",\n  \"generating_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": true,\n    \"textLength\": 7,\n    \"copyEnabled\": false,\n    \"errorSeen\": false,\n    \"status\": \"generating\"\n  },\n  \"done_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": false,\n    \"status\": \"done\"\n  },\n  \"done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"detection_latency_ms\": 1020,\n  \"mutation_observer_events\": 21,\n  \"reload_rebound\": true,\n  \"reload_done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"error_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": true,\n    \"status\": \"error\",\n    \"reason\": \"dom\"\n  },\n  \"limitations\": [\n    \"No real web AI account was used.\",\n    \"Platform DOM selectors and completion signals remain unverified.\",\n    \"Terms of service and account eligibility must be checked per platform before V1.1.\"\n  ]\n}\n",
     "stderr": "",
     "evidence": {
       "status": "pass",
@@ -67,7 +67,7 @@
         "status": "done"
       },
       "done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
-      "detection_latency_ms": 1022,
+      "detection_latency_ms": 1020,
       "mutation_observer_events": 21,
       "reload_rebound": true,
       "reload_done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
@@ -85,6 +85,40 @@
         "Platform DOM selectors and completion signals remain unverified.",
         "Terms of service and account eligibility must be checked per platform before V1.1."
       ]
+    }
+  },
+  "web_adapter": {
+    "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe G:\\AgentWorkbench\\scripts\\p0_web_adapter.py",
+    "exit_code": 0,
+    "stdout": "{\n  \"status\": \"pass\",\n  \"steps\": [\n    {\n      \"start\": \"idle\"\n    },\n    {\n      \"first\": {\n        \"output\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n        \"status\": \"completed\"\n      }\n    },\n    {\n      \"second\": {\n        \"output\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n        \"status\": \"completed\"\n      }\n    }\n  ],\n  \"first\": {\n    \"output\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n    \"status\": \"completed\"\n  },\n  \"second\": {\n    \"output\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n    \"status\": \"completed\"\n  }\n}\n",
+    "stderr": "",
+    "evidence": {
+      "status": "pass",
+      "steps": [
+        {
+          "start": "idle"
+        },
+        {
+          "first": {
+            "output": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+            "status": "completed"
+          }
+        },
+        {
+          "second": {
+            "output": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+            "status": "completed"
+          }
+        }
+      ],
+      "first": {
+        "output": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+        "status": "completed"
+      },
+      "second": {
+        "output": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+        "status": "completed"
+      }
     }
   },
   "ok": true

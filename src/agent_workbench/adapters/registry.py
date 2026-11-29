@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from agent_workbench.adapters.base import AdapterNotAvailable, AgentAdapter
-from agent_workbench.adapters.pydantic_ai import PydanticAIAdapter, WebPlaywrightAdapter
+from agent_workbench.adapters.pydantic_ai import PydanticAIAdapter
+from agent_workbench.adapters.web_playwright import WebPlaywrightAdapter
 
 
 def create_adapter(adapter_type: str, **kwargs) -> AgentAdapter:

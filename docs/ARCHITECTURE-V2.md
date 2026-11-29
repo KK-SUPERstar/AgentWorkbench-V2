@@ -73,10 +73,12 @@ V1.1 若确实需要“GUI 崩溃后任务继续”，再引入本地 supervisor
 
 ## 7. Web Agent 的边界（V1.1 / 并行 P0）
 
+- `adapters/web_playwright.py` 已实现通用 `WebPlaywrightAdapter` 与 `WebChatProfile`：DOM 观察、多信号完成、reload 重绑、取消、五方法契约；本地 fixture 验证通过。
+- 但 `web_playwright` 未注册进 V1.0 会话；`ApplicationService.create_session` 明确拒绝，UI 显示为不可用。
 - 只使用独立浏览器 profile，用户自行登录；不读取/导出 Cookie，不逆向网页接口。
 - 需要逐平台验证 DOM 选择器、完成判定、风控/验证码、服务条款。
 - 账号资格（个人版可能只有只读 MCP 工具）以实际连接器界面为准。
-- 未通过 P0 前，UI 不显示“Web Agent 可用”，Runtime 不注册 `web_playwright` adapter。
+- 未通过平台 P0 前，不得把“本地 fixture 通过”当作 ChatGPT/Claude 可用。
 
 ## 8. 决策记录
 

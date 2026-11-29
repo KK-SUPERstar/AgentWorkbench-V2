@@ -44,6 +44,13 @@ def main() -> int:
     parser.add_argument("--web", action="store_true")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
+    previous: dict = {}
+    previous_path = OUT / "p0-verification.json"
+    if previous_path.exists():
+        try:
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
+        except Exception:
+            previous = {}
 
     result: dict = {
         "python": sys.version,
@@ -84,12 +91,22 @@ def main() -> int:
         evidence = OUT / "web_playwright_feasibility.json"
         if evidence.exists():
             result["web"]["evidence"] = json.loads(evidence.read_text(encoding="utf-8"))
+        adapter = _run([sys.executable, str(ROOT / "scripts" / "p0_web_adapter.py")], timeout=180)
+        result["web_adapter"] = adapter
+        adapter_evidence = OUT / "web_adapter_contract.json"
+        if adapter_evidence.exists():
+            result["web_adapter"]["evidence"] = json.loads(adapter_evidence.read_text(encoding="utf-8"))
+    if not args.live:
+        result["live"] = previous.get("live")
+    if not args.web:
+        result["web"] = previous.get("web")
+        result["web_adapter"] = previous.get("web_adapter")
 
     result["ok"] = (
         result["unit_tests"]["exit_code"] == 0
         and all(value == "ok" for value in result["imports"].values())
         and (not args.live or all(v["exit_code"] == 0 for v in result["live"].values()))
-        and (not args.web or result["web"]["exit_code"] == 0)
+        and (not args.web or (result["web"]["exit_code"] == 0 and result["web_adapter"]["exit_code"] == 0))
     )
     (OUT / "p0-verification.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"

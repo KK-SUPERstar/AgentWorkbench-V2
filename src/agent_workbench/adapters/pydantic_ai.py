@@ -12,7 +12,7 @@ from pydantic_ai import (
 )
 from pydantic_ai.messages import TextPartDelta
 
-from agent_workbench.adapters.base import AdapterNotAvailable, AgentAdapter
+from agent_workbench.adapters.base import AgentAdapter
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.runtime.agent_builder import build_agent
 from agent_workbench.tools.context import SessionDeps
@@ -146,26 +146,3 @@ class PydanticAIAdapter(AgentAdapter):
             "cost": str(usage.cost) if usage.cost is not None else None,
             "details": usage.details,
         }
-
-
-class WebPlaywrightAdapter(AgentAdapter):
-    """Placeholder for the V1.1 web adapter; deliberately refuses to run.
-
-    A Web Agent must not be presented as available until its own P0 proves
-    DOM selectors, completion detection and platform terms compliance.
-    """
-
-    async def send_message(self, message: str) -> None:
-        raise AdapterNotAvailable("Web Agent 未通过独立 P0，V1.0 不启用")
-
-    async def wait_for_completion(self) -> None:
-        raise AdapterNotAvailable("Web Agent 未通过独立 P0，V1.0 不启用")
-
-    async def get_output(self) -> str:
-        return ""
-
-    async def get_status(self) -> str:
-        return "unavailable"
-
-    async def cancel(self) -> None:
-        return None
