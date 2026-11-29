@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -89,7 +89,7 @@ class MemoryDialog(QDialog):
         layout.addWidget(note)
         layout.addWidget(splitter, 1)
         layout.addWidget(box)
-        asyncio.ensure_future(self.refresh_async())
+        QTimer.singleShot(0, self.refresh)
 
     async def refresh_async(self) -> None:
         try:
