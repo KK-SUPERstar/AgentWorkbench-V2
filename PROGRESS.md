@@ -4,11 +4,12 @@
 
 ## 当前状态
 
-- 当前阶段：**P0 完成（API Agent 主链路）；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0/P1 完成（有边界）；P5 待开始**
+- 当前阶段：**P0–P4 通过；可靠性 P0/P1 完成（有边界）；产品化与 Supervisor 最小版本已交付；P5 安装包已生成，A01–A10 部分通过**
 - 当前分支：`main`
 - 最近更新：2026-11-30
-- 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`）
-- 约束：V1.0 只验收 API Agent；Web Agent 仅完成机制 P0，不进入发布门禁；Supervisor 冻结
+- 最近提交：`1fceab7 feat(product): add agent windows, supervisor, and P5 installer`
+- 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`）
+- 约束：V1.0 只验收 API Agent；Web Agent 仅完成机制 P0，不进入发布门禁；Supervisor 已解冻并以普通 Agent 能力配置实现
 
 ## 阶段门禁
 
@@ -22,7 +23,9 @@
 | 可靠性 P0 | 强杀恢复、uncertain 人工处置、DNS/TLS/响应丢失、外部副作用审计 | **通过** | `docs/RELIABILITY-P0.md`、`artifacts/acceptance/p0_*.json` |
 | Task/记忆 | Task/Turn/Delivery 分离、项目/共享任务记忆、跨模型上下文 | **基础完成** | `docs/RELIABILITY-P0.md`、`docs/MEMORY-AUDIT.md`、`artifacts/acceptance/p1_memory.json` |
 | 可靠性 P1 | 外部副作用幂等与缓存复用、Task 预算强制、多 Agent 聚合、Task UI | **通过（有明确边界）** | `docs/RELIABILITY-P1.md`、`artifacts/acceptance/p1_*.json` |
-| P5 | Windows 打包、A01–A10 验收 | 未开始 | — |
+| 产品化 | 独立会话窗口、模型绑定、实时工具/事件、启停干预、记忆入口 | **通过（真实桌面）** | `artifacts/acceptance/p5_product_acceptance.json`、`p5_installed_app.png` |
+| Supervisor | 普通 Agent 配置、本地事件记录、规则告警、按需模型分析、自动暂停 | **最小可用版本通过（真实桌面）** | `tests/test_supervisor.py`、`p5_product_acceptance.json` |
+| P5 | Windows 打包、A01–A10 验收 | **安装包与安装/启动通过；A05/A06/A09 待补** | `dist/installer/AgentWorkbench-Setup-0.1.0.exe`、`p5_product_acceptance.json` |
 
 ## P0 结论
 
@@ -60,28 +63,50 @@
 - UI：qasync 下真实 DeepSeek 流式，聊天区收到 `UI-STREAM-OK`。
 - Web P0：本地模拟页完成检测 1,031ms，reload 重绑成功；`artifacts/p0/web_playwright_feasibility.json`。
 
+## P5 产品验收记录（2026-11-30）
+
+- 单测：**38 项通过**；新增 `test_parallel_same_command_waits_then_runs_again`、`test_supervisor.py`。
+- 技术收尾：幂等 scope 改为 `delivery:<id>` / `turn:<id>`；成功命令不复用旧输出；并行同键命令等待首调结束后重新执行；`write_file`/`apply_patch` 复用前校验文件现状；Turn 内工具/模型边界检查预算；命令输出剥离 ANSI。
+- 真实桌面：DeepSeek 模型、桌面 Agent A/B、独立 `SessionWindow`、实时工具表与事件日志均可见。
+- 重复命令：Agent B 连续两次 `Get-Content repeat.txt` 均 `exit_code=0`，输出 `abc`，第二次未返回旧结果、未被误阻塞（`tc_9080becd84603838`、`tc_95944cfdea310b9a`）。
+- Supervisor：真实创建 `Delivery Supervisor`（提醒模式，目标 Agent B）；Agent B 连续 3 次真实命令失败后生成 `repeated_failure` 告警；监督会话向真实模型提问可复述 Agent B 的 idle 状态与失败记录。
+- 打包：PyInstaller 目录版 + Inno Setup 安装包；静默安装到 `%LOCALAPPDATA%\Programs\AgentWorkbench`，安装后启动成功；安装包 SHA256 见 `p5_product_acceptance.json`。
+
+| 用例 | 场景 | 状态 |
+|---|---|---|
+| A01 | 配置模型并创建多个 Agent | 通过（真实桌面） |
+| A02 | 打开多个独立对话窗口 | 通过（真实桌面） |
+| A03 | 真实工具调用与文件变更 | 通过（write_file、run_command） |
+| A04 | 重复命令与缓存一致性 | 通过（同命令两次真实执行） |
+| A05 | 配置通信关系并执行真实协作任务 | 部分（沿用 P3 证据，本轮未重新桌面点击） |
+| A06 | Task 启动/暂停/恢复/停止 | 部分（UI 已提供，本轮未完成长任务中途点击） |
+| A07 | Supervisor 监督真实 Agent 并告警 | 通过（3 次真实失败触发告警） |
+| A08 | 向 Supervisor 询问执行情况 | 通过（真实模型回答） |
+| A09 | 本地记忆查看/编辑/删除 | 部分（UI 已有，本轮未真实桌面验证） |
+| A10 | 安装、启动、卸载 | 安装/启动通过，卸载未执行 |
+
 ## 未完成 / 风险
 
-- P1 的“双窗口”未做：当前是单主窗口 + 多会话列表；是否拆独立聊天窗口待确认。
+- P1 的“双窗口”已完成：主窗口可打开多个独立 `SessionWindow`，共用一个 Runtime。
 - P4 断网注入已完成 DNS/TLS/响应丢失与恢复；强杀验收见 `docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`。
-- P4 空闲唤醒为固定 180s 轮询，无 UI 指示；取消延迟实测 4.19s。
-- Task 实体、多协作聚合、预算强制执行和任务级 UI 已完成；仍缺真实桌面点击验收。
-- 外部副作用已实现执行前查询与缓存复用，但仅限 `write_file`/`apply_patch`/只读命令；非只读命令与未知 API 写入仍是 `uncertain_only`，不能宣称绝对幂等。
+- 独立会话窗口已提供任务/USAGE、工具表、实时事件与停止/暂停/恢复/取消；本轮真实桌面尚未完成长任务中途点击验收。
+- 外部副作用已实现执行前查询与缓存复用；`write_file`/`apply_patch` 复用前校验文件状态，成功命令一律重新执行。非只读命令与未知 API 写入仍是 `uncertain_only`，不能宣称绝对幂等。
 - 当前没有 HTTP/API 请求工具，`server_idempotent` 只是预留分支；API 写入去重未实现真实验收。
 - 项目/共享任务记忆与记忆管理 UI 已完成基础版；手动压缩、压缩可观测性、记忆 ACL/TTL 未实现，详见 `docs/MEMORY-AUDIT.md`。
-- Supervisor Agent 仅完成产品文档设计，按用户要求冻结，未实现。
-- P5 未做：PyInstaller spec、Inno Setup、干净 Win11 安装、A01–A10 报告。
+- Supervisor 最小可用版本已交付：本地事件记录、重复失败/任务阻塞/无进展规则、提醒与可选自动暂停、按需模型分析；告警表跳转目标 Agent、删除配置归档监督会话仍待补。
+- P5 安装包已生成并完成静默安装/启动；干净 Win11 机器、卸载、签名与升级尚未验收；A05/A06/A09 仍需真实桌面补测。
 - Web Agent 未验证真实 ChatGPT/Claude DOM、账号资格、服务条款、验证码/风控。
 - 独立后台 Runtime 进程未做；V1.0 采用单进程 + Runtime 无 Qt 依赖，关闭窗口由托盘保活。
 - `SummarizingCompaction` 可能有损；原始审计仍在 DB，但 UI 尚未标注“已压缩”。
+- 监督会话把本地记录摘要作为用户消息注入，内容正确但呈现方式可进一步收敛。
 
 ## 下一步
 
-1. 补真实 HTTP/API 工具时，必须先设计服务端幂等键透传和查询接口；没有这些能力时继续使用 `uncertain_only`，不得用本地缓存冒充 API 幂等。
-2. 为 `apply_patch` 增加真实模型端到端缓存/冲突验收，并处理目标文件被外部修改时的失效策略。
-3. 在真实桌面窗口点击验证预算恢复弹窗和 Task 详情；补 Task 预算/恢复的 UI 自动化截图或操作日志。
-4. 完成手动压缩/重置、压缩事件留档、记忆 TTL/来源/冲突提示与项目实体表。
-5. 决定 P1 双窗口形态：独立 `ChatWindow` 还是当前主窗口多标签。
-6. 做 P5 打包与 A01–A10 验收。
+1. 真实桌面补测 A05/A06/A09：多 Agent 协作、长任务暂停/恢复/停止、记忆查看/编辑/删除。
+2. 补监督告警双击跳转目标 Agent、删除配置时归档监督会话、摘要消息展示优化。
+3. 在干净 Win11 机器验证安装/卸载/升级与 SmartScreen，补齐安装包签名。
+4. 补真实 HTTP/API 工具时，先设计服务端幂等键透传和查询接口；没有这些能力时继续使用 `uncertain_only`。
+5. 为 `apply_patch` 增加真实模型端到端缓存/冲突验收，并处理目标文件被外部修改时的失效策略。
+6. 完成手动压缩/重置、压缩事件留档、记忆 TTL/来源/冲突提示与项目实体表。
 7. Web Agent 另立 V1.1 P0：逐平台登录、DOM 选择器、完成信号、服务条款评估。
-8. Supervisor Agent 等可靠性/记忆稳定后再启动，当前不开发。
+8. 收集真实使用反馈，按影响面迭代，不再新增独立基础设施建设阶段。
