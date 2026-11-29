@@ -25,6 +25,7 @@
     "repeated_command": {
       "status": "passed",
       "description": "真实模型在 Agent B 连续两次执行 Get-Content repeat.txt。第二次命中同一幂等键时等待首次结束，然后重新执行，未复用旧输出，也未阻塞。",
+      "evidence": "artifacts/acceptance/p5_repeat_and_failures.png",
       "tool_calls": [
         {"id": "tc_9080becd84603838", "exit_code": 0, "duration_ms": 293, "stdout": "abc"},
         {"id": "tc_95944cfdea310b9a", "exit_code": 0, "duration_ms": 303, "stdout": "abc"}
