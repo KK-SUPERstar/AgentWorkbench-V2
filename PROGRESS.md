@@ -52,7 +52,7 @@
 - P3：20 次 relay（20 delivery/21 turn/275.61s）、active `send_message`、顺序/循环/广播拓扑全部通过。
 - P4：断网恢复、两进程重启恢复、180s 空闲唤醒、重复投递防护、长命令取消、执行事件采集全部通过。
 - 可靠性 P0：真实 `taskkill /F /T` 后 turn=interrupted、tool/effect=uncertain、running delivery=uncertain 不自动重放、queued delivery 保持；DNS `gaierror`、TLS `EndOfStream`、响应丢失 `RemoteProtocolError` 均真实触发并恢复。
-- Task/记忆：同一 Task 关联 5 个会话、多 Turn/多 Delivery；DeepSeek→Ark 跨模型返回项目记忆 `IRONWOOD` 与会话口令；共享任务记忆注入通过。
+- Task/记忆：同一 Task 关联 3 个会话、1 个真实 running turn、2 次 Delivery；Task/Turn/Delivery 使用独立 ID，暂停/恢复/取消生命周期通过；DeepSeek→Ark 跨模型返回项目记忆 `IRONWOOD` 与会话口令；共享任务记忆注入通过。
 - 单测：29 项通过（约 12s）。
 - UI：qasync 下真实 DeepSeek 流式，聊天区收到 `UI-STREAM-OK`。
 - Web P0：本地模拟页完成检测 1,031ms，reload 重绑成功；`artifacts/p0/web_playwright_feasibility.json`。

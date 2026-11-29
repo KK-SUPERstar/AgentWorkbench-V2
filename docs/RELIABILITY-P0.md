@@ -88,6 +88,7 @@ taskkill /PID <child> /F /T
 - `tasks`：独立生命周期、标题、目标、状态、owner、约束、预算、进度、验收、开始/结束时间。
 - `task_sessions`：一个 Task 可关联多个会话，角色为 owner/member。
 - `turns.task_id`、`deliveries.task_id`、`tool_calls.task_id`、`collaborations.task_id`：分别保留来源关系。
+- 一个 Task 可关联多个会话；数据模型允许一个 Task 下存在多个 Turn 和多次 Delivery。本轮强杀证据实际覆盖 3 个会话、1 个 running turn 和 2 次 Delivery（1 次 running、1 次 queued），未覆盖多轮完成态。
 - 每个新协作自动创建一个 Task；旧协作迁移为 `task_legacy_<collaboration_id>`。
 - 支持 `pause_task`、`resume_task`、`cancel_task`；暂停会暂停关联协作，恢复会重新唤醒，取消会停止协作并结束 Task。
 - 投递达到最大轮数时，协作结束并同步完成 Task。
