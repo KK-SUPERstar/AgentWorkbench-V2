@@ -40,6 +40,16 @@ py -3.12 -m venv .venv
 
 运行数据默认位于 `%LOCALAPPDATA%\AgentWorkbench`，与源码、用户工程分离。
 
+Web Agent 机制验证（可选，不属于 V1.0）：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-web-p0.lock
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe scripts\p0_web_adapter.py
+```
+
+该适配器只验证本地 fixture，不登录 ChatGPT/Claude，不代表真实平台可用。
+
 ## 目录
 
 ```

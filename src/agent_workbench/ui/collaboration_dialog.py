@@ -151,11 +151,21 @@ class CollaborationDialog(QDialog):
         if self.direction.currentData() == "two_way":
             self._append_edge(target, source)
 
+    def _edge_combo(self, selected: str | None = None) -> QComboBox:
+        combo = QComboBox()
+        for session in self.service.list_sessions():
+            if session.id in self._checked_ids():
+                combo.addItem(session.name, session.id)
+        index = combo.findData(selected)
+        if index >= 0:
+            combo.setCurrentIndex(index)
+        return combo
+
     def _append_edge(self, source: str, target: str) -> None:
         row = self.edges.rowCount()
         self.edges.insertRow(row)
-        self.edges.setItem(row, 0, QTableWidgetItem(source))
-        self.edges.setItem(row, 1, QTableWidgetItem(target))
+        self.edges.setCellWidget(row, 0, self._edge_combo(source))
+        self.edges.setCellWidget(row, 1, self._edge_combo(target))
 
     def _add_edge(self) -> None:
         ids = self._checked_ids()
@@ -193,10 +203,13 @@ class CollaborationDialog(QDialog):
             self._seed_edges()
         edges: list[tuple[str, str]] = []
         for row in range(self.edges.rowCount()):
-            source = self.edges.item(row, 0)
-            target = self.edges.item(row, 1)
-            if source and target:
-                edges.append((source.text(), target.text()))
+            source_widget = self.edges.cellWidget(row, 0)
+            target_widget = self.edges.cellWidget(row, 1)
+            if isinstance(source_widget, QComboBox) and isinstance(target_widget, QComboBox):
+                source = source_widget.currentData()
+                target = target_widget.currentData()
+                if source and target:
+                    edges.append((source, target))
         if len(ids) > 2 and not edges:
             QMessageBox.warning(self, "缺少通信边", "多会话协作必须至少添加一条有向边。")
             return
