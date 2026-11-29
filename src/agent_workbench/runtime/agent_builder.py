@@ -12,7 +12,7 @@ from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.providers.factory import build_model, model_settings
 from agent_workbench.tools.collaboration_tools import finish_collaboration, list_peers, send_message
 from agent_workbench.tools.context import SessionDeps
-from agent_workbench.tools.workspace_tools import apply_patch, git_status, run_command
+from agent_workbench.tools.workspace_tools import apply_patch, git_status, run_command, write_file
 
 
 def _read_tools() -> list[str]:
@@ -33,8 +33,6 @@ def build_agent(
     if workspace is not None:
         capabilities.append(WindowsWorkspace(str(workspace)))
         file_tools = _read_tools()
-        if session.permissions.get("write", False):
-            file_tools.append("write_file")
         capabilities.append(
             FileSystem(
                 root_dir=str(workspace),
@@ -76,6 +74,7 @@ def build_agent(
     if session.permissions.get("terminal", False):
         tools.append(run_command)
     if session.permissions.get("write", False):
+        tools.append(write_file)
         tools.append(apply_patch)
 
     if deps.collaboration is not None and deps.collaboration.mode == "active":

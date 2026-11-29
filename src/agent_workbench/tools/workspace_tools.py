@@ -101,16 +101,91 @@ def _check_dangerous(command: str, deps: SessionDeps) -> str | None:
     return None
 
 
+def _reused_result(tool: str, decision) -> str:
+    """Return a recorded result without executing the tool again."""
+    try:
+        value = json.loads(decision.result) if decision.result else {}
+    except Exception:
+        value = {"stdout": decision.result or ""}
+    if not isinstance(value, dict):
+        value = {"stdout": str(value)}
+    value.update({
+        "status": value.get("status", "success"),
+        "tool": tool,
+        "reused": True,
+        "idempotency_key": decision.key,
+        "idempotency_policy": decision.policy,
+    })
+    return _json(value)
+
+
+async def _begin_effect(deps: SessionDeps, tool: str, args: dict[str, Any]):
+    if deps.side_effects is None:
+        return None
+    return await deps.side_effects.begin(tool, args)
+
+
+def _finish_effect(deps: SessionDeps, decision, result: str, status: str = "succeeded",
+                   error: str | None = None) -> None:
+    if deps.side_effects is not None and decision is not None:
+        deps.side_effects.finish(
+            decision.key, status=status, result=result[:8_000], error=error,
+        )
+
+
+async def write_file(ctx: RunContext[SessionDeps], path: str, content: str) -> str:
+    """Write UTF-8 text to a file inside the session workspace.
+
+    Identical writes in the same Task reuse a recorded successful result
+    instead of touching the file again. This is a local-cache guarantee, not a
+    claim that arbitrary external systems are idempotent.
+    """
+    deps = ctx.deps
+    if not deps.permissions.get("write", False):
+        return _denied("write_file", "当前会话未开启写入权限")
+    try:
+        target = _resolve_inside(deps.workspace_root, path)
+    except ValueError as exc:
+        return _denied("write_file", str(exc))
+    if target.is_dir():
+        return _error("write_file", f"目标是目录：{target}")
+
+    args = {"path": path, "content": content}
+    decision = await _begin_effect(deps, "write_file", args)
+    if decision is not None and decision.action == "reuse":
+        return _reused_result("write_file", decision)
+    if decision is not None and decision.action == "block":
+        return _error("write_file", f"幂等保护阻止重复写入：{decision.reason}")
+
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        await ctx.workspace.write_text(str(target), content)
+    except Exception as exc:  # noqa: BLE001
+        message = redact(f"{type(exc).__name__}: {exc}")
+        _finish_effect(deps, decision, "", status="failed", error=message)
+        return _error("write_file", message)
+    result = _json({
+        "status": "success", "tool": "write_file", "path": str(target),
+        "bytes": len(content.encode("utf-8")),
+    })
+    _finish_effect(deps, decision, result)
+    return result
+
+
 async def run_command(
     ctx: RunContext[SessionDeps],
     command: str,
     cwd: str | None = None,
     timeout: float | None = None,
+    retry_safe: bool = False,
 ) -> str:
     """Run a shell command in the session workspace and return structured output.
 
     Uses PowerShell on Windows. Requires the session's terminal permission.
     Output is truncated for the model; the full log is saved as an attachment.
+    `retry_safe` is advisory only: actual cache reuse is decided by the
+    read-only command whitelist in `runtime/side_effects.py`. Arbitrary commands
+    are blocked on a duplicate key and require human recovery.
     """
     deps = ctx.deps
     if not deps.permissions.get("terminal", False):
@@ -128,6 +203,17 @@ async def run_command(
     timeout_s = float(timeout or deps.default_command_timeout)
     if timeout_s <= 0 or timeout_s > 3600:
         return _error("run_command", "timeout 必须在 (0, 3600] 秒内")
+
+    args = {
+        "command": command, "cwd": cwd, "timeout": timeout,
+        "retry_safe": bool(retry_safe),
+    }
+    decision = await _begin_effect(deps, "run_command", args)
+    if decision is not None and decision.action == "reuse":
+        return _reused_result("run_command", decision)
+    if decision is not None and decision.action == "block":
+        return _error("run_command", f"幂等保护阻止重复执行：{decision.reason}")
+
     started = time.perf_counter()
     try:
         result = await ctx.workspace.run(
@@ -138,21 +224,25 @@ async def run_command(
         )
     except TimeoutError:
         elapsed = int((time.perf_counter() - started) * 1000)
+        message = f"命令超时（{timeout_s:g}s）"
+        _finish_effect(deps, decision, "", status="failed", error=message)
         return _json({
             "status": "error", "tool": "run_command", "exit_code": None,
-            "stdout": "", "stderr": "", "error": f"命令超时（{timeout_s:g}s）",
+            "stdout": "", "stderr": "", "error": message,
             "duration_ms": elapsed,
         })
     except Exception as exc:  # noqa: BLE001
         elapsed = int((time.perf_counter() - started) * 1000)
-        return _error("run_command", redact(f"{type(exc).__name__}: {exc}"), elapsed)
+        message = redact(f"{type(exc).__name__}: {exc}")
+        _finish_effect(deps, decision, "", status="failed", error=message)
+        return _error("run_command", message, elapsed)
 
     elapsed = int((time.perf_counter() - started) * 1000)
     full = f"[stdout]\n{result.stdout}\n[stderr]\n{result.stderr}\n[exit code: {result.exit_code}]"
     attachment = _save_attachment(deps, "run_command", full)
     stdout, trunc_out = _truncate(result.stdout, deps.max_output_chars // 2)
     stderr, trunc_err = _truncate(result.stderr, deps.max_output_chars // 2)
-    return _json({
+    payload = _json({
         "status": "success" if result.exit_code == 0 else "error",
         "tool": "run_command",
         "exit_code": result.exit_code,
@@ -162,6 +252,8 @@ async def run_command(
         "truncated": trunc_out or trunc_err,
         "attachment_path": attachment,
     })
+    _finish_effect(deps, decision, payload, status="succeeded" if result.exit_code == 0 else "failed")
+    return payload
 
 
 async def git_status(ctx: RunContext[SessionDeps]) -> str:
@@ -207,6 +299,13 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
     if target.is_dir():
         return _error("apply_patch", f"目标是目录：{target}")
 
+    args = {"path": path, "patch": patch}
+    decision = await _begin_effect(deps, "apply_patch", args)
+    if decision is not None and decision.action == "reuse":
+        return _reused_result("apply_patch", decision)
+    if decision is not None and decision.action == "block":
+        return _error("apply_patch", f"幂等保护阻止重复应用：{decision.reason}")
+
     started = time.perf_counter()
     try:
         try:
@@ -215,18 +314,23 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
             if "--- /dev/null" in patch:
                 original = ""
             else:
-                return _error("apply_patch", f"文件不存在：{target}")
+                message = f"文件不存在：{target}"
+                _finish_effect(deps, decision, "", status="failed", error=message)
+                return _error("apply_patch", message)
         result = apply_unified_diff(original, patch)
         await ctx.workspace.write_text(str(target), result.text)
     except PatchError as exc:
         elapsed = int((time.perf_counter() - started) * 1000)
+        _finish_effect(deps, decision, "", status="failed", error=str(exc))
         return _error("apply_patch", str(exc), elapsed)
     except Exception as exc:  # noqa: BLE001
         elapsed = int((time.perf_counter() - started) * 1000)
-        return _error("apply_patch", redact(f"{type(exc).__name__}: {exc}"), elapsed)
+        message = redact(f"{type(exc).__name__}: {exc}")
+        _finish_effect(deps, decision, "", status="failed", error=message)
+        return _error("apply_patch", message, elapsed)
 
     elapsed = int((time.perf_counter() - started) * 1000)
-    return _json({
+    payload = _json({
         "status": "success",
         "tool": "apply_patch",
         "path": str(target),
@@ -235,3 +339,5 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
         "hunks": result.hunks,
         "duration_ms": elapsed,
     })
+    _finish_effect(deps, decision, payload)
+    return payload

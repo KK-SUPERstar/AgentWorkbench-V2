@@ -199,8 +199,23 @@ class ExternalEffect:
     args_hash: str | None = None
     result_json: str | None = None
     error: str | None = None
+    policy: str = "unknown"
+    idempotency_scope: str | None = None
+    attempt_count: int = 1
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
+class BudgetEvent:
+    id: str
+    task_id: str
+    kind: str
+    limit_value: str | None = None
+    observed_value: str | None = None
+    action: str = "paused"
+    note: str | None = None
+    created_at: str = field(default_factory=utc_now)
 
 
 @dataclass(slots=True)

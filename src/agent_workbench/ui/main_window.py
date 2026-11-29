@@ -130,8 +130,11 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(splitter)
 
         self.status_label = QLabel("就绪")
+        self.recovery_label = QLabel("")
+        self.recovery_label.setStyleSheet("color:#a05a00")
         self.pending_label = QLabel("")
         self.statusBar().addWidget(self.status_label, 1)
+        self.statusBar().addPermanentWidget(self.recovery_label)
         self.statusBar().addPermanentWidget(self.pending_label)
 
     def _build_tray(self) -> None:
@@ -170,10 +173,22 @@ class MainWindow(QMainWindow):
             if session.id == current:
                 self.session_list.setCurrentItem(item)
         self.session_list.blockSignals(False)
+        self._update_recovery_notice()
         if self._current_session_id is None and self.session_list.count():
             self.session_list.setCurrentRow(0)
         elif self._current_session_id:
             self._select_session(self.session_list.currentItem(), None)
+
+    def _update_recovery_notice(self) -> None:
+        tasks = self.service.tasks_needing_recovery()
+        if tasks:
+            self.recovery_label.setText(f"需人工恢复任务：{len(tasks)}（工具栏“恢复”/“任务”）")
+            self.recovery_label.setToolTip(
+                "\n".join(f"{task.title} · {task.id}" for task in tasks[:8])
+            )
+        else:
+            self.recovery_label.setText("")
+            self.recovery_label.setToolTip("")
 
     def _select_session(self, current: QListWidgetItem | None, previous) -> None:
         if current is None:
@@ -281,6 +296,7 @@ class MainWindow(QMainWindow):
 
     def _manage_tasks(self) -> None:
         TaskManagerDialog(self.service, self).exec()
+        self._update_recovery_notice()
 
     def _manage_recovery(self) -> None:
         RecoveryDialog(self.service, self).exec()

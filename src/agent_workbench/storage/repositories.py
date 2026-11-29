@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Iterable
 
 from agent_workbench.domain.entities import (
+    BudgetEvent,
     Collaboration,
     CollaborationEdge,
     Delivery,
@@ -187,12 +188,16 @@ def _recovery_action(row: sqlite3.Row) -> RecoveryAction:
 
 
 def _external_effect(row: sqlite3.Row) -> ExternalEffect:
+    keys = row.keys()
     return ExternalEffect(
         id=row["id"], idempotency_key=row["idempotency_key"],
         session_id=row["session_id"], tool_name=row["tool_name"], status=row["status"],
         delivery_id=row["delivery_id"], turn_id=row["turn_id"], task_id=row["task_id"],
         tool_call_id=row["tool_call_id"], args_hash=row["args_hash"],
         result_json=row["result_json"], error=row["error"],
+        policy=row["policy"] if "policy" in keys else "unknown",
+        idempotency_scope=row["idempotency_scope"] if "idempotency_scope" in keys else None,
+        attempt_count=int(row["attempt_count"]) if "attempt_count" in keys else 1,
         created_at=row["created_at"], updated_at=row["updated_at"],
     )
 
@@ -859,6 +864,29 @@ class DeliveryRepository:
             (utc_now(), error, delivery_id),
         )
 
+    def requeue(self, delivery_id: str, note: str | None = None) -> bool:
+        """Return a claimed/running delivery to the durable queue.
+
+        Used for budget pauses and other pre-execution blocks. This is not a
+        recovery action: the delivery never started a model turn.
+        """
+        with self.db.transaction() as conn:
+            row = conn.execute("SELECT status FROM deliveries WHERE id=?", (delivery_id,)).fetchone()
+            if row is None or row["status"] not in ("claimed", "running"):
+                return False
+            conn.execute(
+                "UPDATE deliveries SET status='queued', claimed_at=NULL, completed_at=NULL, error=? WHERE id=?",
+                (note, delivery_id),
+            )
+        return True
+
+    def list_by_task(self, task_id: str, limit: int = 500) -> list[Delivery]:
+        rows = self.db.query(
+            "SELECT * FROM deliveries WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [_delivery(r) for r in rows]
+
     def pending_count(self, recipient_session_id: str) -> int:
         return int(self.db.scalar(
             "SELECT COUNT(*) FROM deliveries WHERE recipient_session_id=? AND status IN ('queued','claimed','running')",
@@ -1007,6 +1035,85 @@ class TaskRepository:
             (_dumps(progress), utc_now(), task_id),
         )
 
+    def usage(self, task_id: str) -> dict[str, int]:
+        """Aggregate real turn/tool usage for one Task.
+
+        `requests` is the model-request count reported by the adapter, not the
+        number of turns; one turn may contain several model requests.
+        """
+        row = self.db.query_one(
+            """
+            SELECT
+                COUNT(*) AS turn_count,
+                COALESCE(SUM(CASE WHEN json_valid(usage_json)
+                    THEN COALESCE(json_extract(usage_json, '$.input_tokens'), 0)
+                       + COALESCE(json_extract(usage_json, '$.output_tokens'), 0)
+                    ELSE 0 END), 0) AS total_tokens,
+                COALESCE(SUM(CASE WHEN json_valid(usage_json)
+                    THEN COALESCE(json_extract(usage_json, '$.requests'), 0)
+                    ELSE 0 END), 0) AS model_calls,
+                COALESCE(SUM(CASE WHEN json_valid(usage_json)
+                    THEN COALESCE(json_extract(usage_json, '$.tool_calls'), 0)
+                    ELSE 0 END), 0) AS reported_tool_calls
+            FROM turns WHERE task_id=?
+            """,
+            (task_id,),
+        )
+        tool_count = int(self.db.scalar(
+            "SELECT COUNT(*) FROM tool_calls WHERE task_id=?", (task_id,)
+        ) or 0)
+        delivery_count = int(self.db.scalar(
+            "SELECT COUNT(*) FROM deliveries WHERE task_id=?", (task_id,)
+        ) or 0)
+        return {
+            "turn_count": int(row["turn_count"] or 0) if row else 0,
+            "total_tokens": int(row["total_tokens"] or 0) if row else 0,
+            "model_calls": int(row["model_calls"] or 0) if row else 0,
+            "tool_calls": tool_count,
+            "delivery_count": delivery_count,
+        }
+
+    def turns(self, task_id: str, limit: int = 500) -> list[Turn]:
+        rows = self.db.query(
+            "SELECT * FROM turns WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [_turn(r) for r in rows]
+
+
+class BudgetRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def add(self, event: BudgetEvent) -> BudgetEvent:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO budget_events(
+                    id, task_id, kind, limit_value, observed_value, action, note, created_at
+                ) VALUES (?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event.id, event.task_id, event.kind, event.limit_value,
+                    event.observed_value, event.action, event.note, event.created_at,
+                ),
+            )
+        return event
+
+    def list(self, task_id: str, limit: int = 100) -> list[BudgetEvent]:
+        rows = self.db.query(
+            "SELECT * FROM budget_events WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [
+            BudgetEvent(
+                id=r["id"], task_id=r["task_id"], kind=r["kind"],
+                limit_value=r["limit_value"], observed_value=r["observed_value"],
+                action=r["action"], note=r["note"], created_at=r["created_at"],
+            )
+            for r in rows
+        ]
+
 
 class RecoveryRepository:
     """Manual resolution of uncertain deliveries; never auto-replays."""
@@ -1116,6 +1223,8 @@ class ExternalEffectRepository:
         task_id: str | None = None,
         tool_call_id: str | None = None,
         args_hash: str | None = None,
+        policy: str = "unknown",
+        idempotency_scope: str | None = None,
     ) -> ExternalEffect:
         now = utc_now()
         with self.db.transaction() as conn:
@@ -1123,12 +1232,14 @@ class ExternalEffectRepository:
                 """
                 INSERT OR IGNORE INTO external_effects(
                     id, idempotency_key, delivery_id, session_id, turn_id, task_id,
-                    tool_call_id, tool_name, status, args_hash, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                    tool_call_id, tool_name, status, args_hash, policy,
+                    idempotency_scope, attempt_count, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     effect_id, idempotency_key, delivery_id, session_id, turn_id, task_id,
-                    tool_call_id, tool_name, "started", args_hash, now, now,
+                    tool_call_id, tool_name, "started", args_hash, policy,
+                    idempotency_scope, 1, now, now,
                 ),
             )
             row = conn.execute(
@@ -1136,6 +1247,26 @@ class ExternalEffectRepository:
             ).fetchone()
         assert row is not None
         return _external_effect(row)
+
+    def get_by_key(self, idempotency_key: str) -> ExternalEffect | None:
+        row = self.db.query_one(
+            "SELECT * FROM external_effects WHERE idempotency_key=?", (idempotency_key,)
+        )
+        return _external_effect(row) if row else None
+
+    def reopen(self, idempotency_key: str, reason: str | None = None) -> ExternalEffect | None:
+        """Allow a manually approved retry to execute under the same key."""
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE external_effects SET status='started', error=?, result_json=NULL, "
+                "attempt_count=attempt_count+1, updated_at=? WHERE idempotency_key=?",
+                (reason or "人工核验后重新执行", now, idempotency_key),
+            )
+            row = conn.execute(
+                "SELECT * FROM external_effects WHERE idempotency_key=?", (idempotency_key,)
+            ).fetchone()
+        return _external_effect(row) if row else None
 
     def finish(
         self,
@@ -1146,7 +1277,8 @@ class ExternalEffectRepository:
         error: str | None = None,
     ) -> None:
         self.db.execute(
-            "UPDATE external_effects SET status=?, result_json=?, error=?, updated_at=? WHERE idempotency_key=?",
+            "UPDATE external_effects SET status=?, result_json=COALESCE(result_json, ?), "
+            "error=?, updated_at=? WHERE idempotency_key=? AND status='started'",
             (status, result, error, utc_now(), idempotency_key),
         )
 
@@ -1277,6 +1409,7 @@ class Repository:
         self.collab_edges = CollaborationEdgeRepository(db)
         self.deliveries = DeliveryRepository(db)
         self.tasks = TaskRepository(db)
+        self.budget = BudgetRepository(db)
         self.recovery = RecoveryRepository(db)
         self.external_effects = ExternalEffectRepository(db)
         self.execution_events = ExecutionEventRepository(db)

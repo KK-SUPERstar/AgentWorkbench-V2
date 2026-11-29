@@ -1,0 +1,261 @@
+{
+  "ok": true,
+  "real_db": "C:\\Users\\admin\\AppData\\Local\\AgentWorkbench\\data\\workbench.db",
+  "backup": {
+    "path": "G:\\AgentWorkbench\\.acceptance\\workbench_pre_migration5.db",
+    "sha256": "3247d70d5d6f90a6c6bb83ef4d30e40ccd637d56788b5feb938e19a333f13a75",
+    "snapshot": {
+      "schema_migrations": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "max_migration": 4,
+      "external_effect_columns": [
+        "id",
+        "idempotency_key",
+        "delivery_id",
+        "session_id",
+        "turn_id",
+        "task_id",
+        "tool_call_id",
+        "tool_name",
+        "status",
+        "args_hash",
+        "result_json",
+        "error",
+        "created_at",
+        "updated_at"
+      ],
+      "budget_events_table": false,
+      "budget_event_index": false,
+      "effect_key_index": false,
+      "counts": {
+        "sessions": 0,
+        "model_configs": 0,
+        "tasks": 0,
+        "task_sessions": 0,
+        "turns": 0,
+        "deliveries": 0,
+        "collaborations": 0,
+        "external_effects": 0,
+        "tool_calls": 0
+      }
+    }
+  },
+  "trial": {
+    "path": "G:\\AgentWorkbench\\.acceptance\\migration5_trial.db",
+    "before": {
+      "schema_migrations": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "max_migration": 4,
+      "external_effect_columns": [
+        "id",
+        "idempotency_key",
+        "delivery_id",
+        "session_id",
+        "turn_id",
+        "task_id",
+        "tool_call_id",
+        "tool_name",
+        "status",
+        "args_hash",
+        "result_json",
+        "error",
+        "created_at",
+        "updated_at"
+      ],
+      "budget_events_table": false,
+      "budget_event_index": false,
+      "effect_key_index": false,
+      "counts": {
+        "sessions": 0,
+        "model_configs": 0,
+        "tasks": 0,
+        "task_sessions": 0,
+        "turns": 0,
+        "deliveries": 0,
+        "collaborations": 0,
+        "external_effects": 0,
+        "tool_calls": 0
+      }
+    },
+    "after": {
+      "schema_migrations": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "max_migration": 5,
+      "external_effect_columns": [
+        "id",
+        "idempotency_key",
+        "delivery_id",
+        "session_id",
+        "turn_id",
+        "task_id",
+        "tool_call_id",
+        "tool_name",
+        "status",
+        "args_hash",
+        "result_json",
+        "error",
+        "created_at",
+        "updated_at",
+        "policy",
+        "idempotency_scope",
+        "attempt_count"
+      ],
+      "budget_events_table": true,
+      "budget_event_index": true,
+      "effect_key_index": true,
+      "counts": {
+        "sessions": 0,
+        "model_configs": 0,
+        "tasks": 0,
+        "task_sessions": 0,
+        "turns": 0,
+        "deliveries": 0,
+        "collaborations": 0,
+        "external_effects": 0,
+        "tool_calls": 0
+      }
+    }
+  },
+  "real_after": {
+    "schema_migrations": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "max_migration": 5,
+    "external_effect_columns": [
+      "id",
+      "idempotency_key",
+      "delivery_id",
+      "session_id",
+      "turn_id",
+      "task_id",
+      "tool_call_id",
+      "tool_name",
+      "status",
+      "args_hash",
+      "result_json",
+      "error",
+      "created_at",
+      "updated_at",
+      "policy",
+      "idempotency_scope",
+      "attempt_count"
+    ],
+    "budget_events_table": true,
+    "budget_event_index": true,
+    "effect_key_index": true,
+    "counts": {
+      "sessions": 0,
+      "model_configs": 0,
+      "tasks": 0,
+      "task_sessions": 0,
+      "turns": 0,
+      "deliveries": 0,
+      "collaborations": 0,
+      "external_effects": 0,
+      "tool_calls": 0
+    }
+  },
+  "historical_v4": {
+    "source": "G:\\AgentWorkbench\\.acceptance\\p0_kill\\state\\data\\workbench.db",
+    "copy": "G:\\AgentWorkbench\\.acceptance\\migration5_historical.db",
+    "before": {
+      "schema_migrations": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "max_migration": 4,
+      "external_effect_columns": [
+        "id",
+        "idempotency_key",
+        "delivery_id",
+        "session_id",
+        "turn_id",
+        "task_id",
+        "tool_call_id",
+        "tool_name",
+        "status",
+        "args_hash",
+        "result_json",
+        "error",
+        "created_at",
+        "updated_at"
+      ],
+      "budget_events_table": false,
+      "budget_event_index": false,
+      "effect_key_index": false,
+      "counts": {
+        "sessions": 3,
+        "model_configs": 1,
+        "tasks": 1,
+        "task_sessions": 3,
+        "turns": 1,
+        "deliveries": 2,
+        "collaborations": 2,
+        "external_effects": 1,
+        "tool_calls": 1
+      }
+    },
+    "after": {
+      "schema_migrations": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "max_migration": 5,
+      "external_effect_columns": [
+        "id",
+        "idempotency_key",
+        "delivery_id",
+        "session_id",
+        "turn_id",
+        "task_id",
+        "tool_call_id",
+        "tool_name",
+        "status",
+        "args_hash",
+        "result_json",
+        "error",
+        "created_at",
+        "updated_at",
+        "policy",
+        "idempotency_scope",
+        "attempt_count"
+      ],
+      "budget_events_table": true,
+      "budget_event_index": true,
+      "effect_key_index": true,
+      "counts": {
+        "sessions": 3,
+        "model_configs": 1,
+        "tasks": 1,
+        "task_sessions": 3,
+        "turns": 1,
+        "deliveries": 2,
+        "collaborations": 2,
+        "external_effects": 1,
+        "tool_calls": 1
+      }
+    }
+  }
+}

@@ -245,6 +245,7 @@ class AppService:
         stop_condition: str | None = None,
         member_session_ids: list[str] | None = None,
         edges: list[tuple[str, str]] | None = None,
+        budget: dict[str, Any] | None = None,
     ) -> Collaboration:
         return await self.runtime.start_collaboration(
             initiator_session_id=initiator_session_id,
@@ -256,6 +257,7 @@ class AppService:
             stop_condition=stop_condition,
             member_session_ids=member_session_ids,
             edges=edges,
+            budget=budget,
         )
 
     def pause_collaboration(self, collaboration_id: str) -> None:
@@ -308,6 +310,28 @@ class AppService:
     def task_sessions(self, task_id: str) -> list[str]:
         return self.repo.tasks.sessions(task_id)
 
+    def task_usage(self, task_id: str) -> dict[str, int]:
+        return self.repo.tasks.usage(task_id)
+
+    def task_turns(self, task_id: str):
+        return self.repo.tasks.turns(task_id)
+
+    def task_deliveries(self, task_id: str):
+        return self.repo.deliveries.list_by_task(task_id)
+
+    def task_budget(self, task_id: str):
+        return self.runtime.budget.evaluate(task_id)
+
+    def task_budget_events(self, task_id: str):
+        return self.repo.budget.list(task_id)
+
+    def tasks_needing_recovery(self):
+        return [
+            task for task in self.repo.tasks.list(limit=200)
+            if task.progress.get("recovery_required")
+            and task.status not in ("completed", "cancelled")
+        ]
+
     def pause_task(self, task_id: str, reason: str = "用户暂停任务") -> Task:
         task = self.repo.tasks.get(task_id)
         if task is None:
@@ -319,10 +343,16 @@ class AppService:
             **task.progress, "last_pause_reason": reason,
         }) or task
 
-    async def resume_task(self, task_id: str) -> Task:
+    async def resume_task(self, task_id: str, *, force_budget: bool = False) -> Task:
         task = self.repo.tasks.get(task_id)
         if task is None:
             raise KeyError("任务不存在")
+        if task.progress.get("budget_blocked") and not force_budget:
+            report = self.runtime.budget.evaluate(task_id)
+            if report is not None and report.blocked:
+                raise ValueError(report.reason() + "；需人工确认后才能继续")
+        if force_budget:
+            return await self.runtime.resume_task_budget_override(task_id)
         for collab in self.repo.collaborations.by_task(task_id):
             if collab.status == "paused":
                 await self.runtime.resume_collaboration(collab.id)

@@ -1,0 +1,168 @@
+{
+  "ok": true,
+  "task_id": "task_060b50c810e57805",
+  "task_after_pause": {
+    "status": "paused",
+    "progress": {
+      "budget_blocked": {
+        "task_id": "task_060b50c810e57805",
+        "usage": {
+          "turn_count": 1,
+          "total_tokens": 1370,
+          "model_calls": 1,
+          "tool_calls": 0,
+          "delivery_count": 2,
+          "wall_seconds": 0
+        },
+        "limits": {
+          "max_tokens": 20000.0,
+          "max_model_calls": 1.0,
+          "max_wall_seconds": 900.0,
+          "max_tool_calls": 10.0
+        },
+        "exceeded": [
+          {
+            "kind": "max_model_calls",
+            "label": "模型调用",
+            "limit": 1.0,
+            "observed": 1.0
+          }
+        ],
+        "overridden": false,
+        "blocked": true
+      },
+      "budget_blocked_at": "2026-11-29T17:11:17.187+00:00",
+      "budget_block_reason": "任务预算已达上限：模型调用 1/1",
+      "recovery_required": true,
+      "recovery_reason": "budget_exceeded"
+    }
+  },
+  "first_turn_status": "completed",
+  "delivery_after_pause": "completed",
+  "budget_events_after_pause": [
+    {
+      "kind": "max_model_calls",
+      "limit": "1.0",
+      "observed": "1.0",
+      "action": "paused"
+    }
+  ],
+  "unforced_resume_error": "任务预算已达上限：模型调用 1/1；需人工确认后才能继续",
+  "resumed_status": "running",
+  "resumed_override": true,
+  "turns": [
+    {
+      "id": "turn_d32382016885a978",
+      "status": "completed",
+      "task_id": "task_060b50c810e57805",
+      "usage": {
+        "input_tokens": 1426,
+        "output_tokens": 45,
+        "requests": 1,
+        "tool_calls": 0,
+        "cost": "0.00103026",
+        "details": {
+          "prompt_cache_hit_tokens": 0,
+          "prompt_cache_miss_tokens": 1426,
+          "reasoning_tokens": 39
+        }
+      }
+    },
+    {
+      "id": "turn_fc774fdfd177620f",
+      "status": "completed",
+      "task_id": "task_060b50c810e57805",
+      "usage": {
+        "input_tokens": 1344,
+        "output_tokens": 26,
+        "requests": 1,
+        "tool_calls": 0,
+        "cost": "0.00093852",
+        "details": {
+          "prompt_cache_hit_tokens": 0,
+          "prompt_cache_miss_tokens": 1344,
+          "reasoning_tokens": 20
+        }
+      }
+    }
+  ],
+  "deliveries": [
+    {
+      "id": "dlv_budget_two",
+      "status": "completed",
+      "task_id": "task_060b50c810e57805"
+    },
+    {
+      "id": "dlv_budget_one",
+      "status": "completed",
+      "task_id": "task_060b50c810e57805"
+    }
+  ],
+  "task_usage": {
+    "turn_count": 2,
+    "total_tokens": 2841,
+    "model_calls": 2,
+    "tool_calls": 0,
+    "delivery_count": 2,
+    "wall_seconds": 11
+  },
+  "budget_report": {
+    "task_id": "task_060b50c810e57805",
+    "usage": {
+      "turn_count": 2,
+      "total_tokens": 2841,
+      "model_calls": 2,
+      "tool_calls": 0,
+      "delivery_count": 2,
+      "wall_seconds": 11
+    },
+    "limits": {
+      "max_tokens": 20000.0,
+      "max_model_calls": 1.0,
+      "max_wall_seconds": 900.0,
+      "max_tool_calls": 10.0
+    },
+    "exceeded": [
+      {
+        "kind": "max_model_calls",
+        "label": "模型调用",
+        "limit": 1.0,
+        "observed": 2.0
+      }
+    ],
+    "overridden": true,
+    "blocked": false
+  },
+  "budget_events_final": [
+    {
+      "kind": "max_model_calls",
+      "limit": "1.0",
+      "observed": "1.0",
+      "action": "manual_override"
+    },
+    {
+      "kind": "max_model_calls",
+      "limit": "1.0",
+      "observed": "1.0",
+      "action": "paused"
+    }
+  ],
+  "collaborations": [
+    {
+      "id": "collab_budget_one",
+      "status": "running",
+      "task_id": "task_060b50c810e57805"
+    },
+    {
+      "id": "collab_budget_two",
+      "status": "running",
+      "task_id": "task_060b50c810e57805"
+    }
+  ],
+  "task_row_status": "running",
+  "task_sessions": [
+    "sess_aa1d7b7b25adfa4d",
+    "sess_bdfcf8bc09aa3b99",
+    "sess_fd407307366d8d63"
+  ]
+}

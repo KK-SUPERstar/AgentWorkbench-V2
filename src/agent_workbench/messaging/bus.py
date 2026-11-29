@@ -91,6 +91,12 @@ class DurableMessageBus:
         self.repo.deliveries.mark_uncertain(delivery_id, error)
         self.event_bus.emit("delivery", None, status="uncertain", delivery_id=delivery_id, error=error)
 
+    def requeue(self, delivery_id: str, note: str | None = None) -> bool:
+        changed = self.repo.deliveries.requeue(delivery_id, note)
+        if changed:
+            self.event_bus.emit("delivery", None, status="requeued", delivery_id=delivery_id, note=note)
+        return changed
+
     def pending_count(self, session_id: str) -> int:
         return self.repo.deliveries.pending_count(session_id)
 

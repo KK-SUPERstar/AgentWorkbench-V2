@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Any, Awaitable, Callable
 
 
 @dataclass
@@ -28,3 +28,4 @@ class SessionDeps:
     default_command_timeout: float = 120.0
     collaboration: ActiveCollaboration | None = None
     memory_context: str = ""
+    side_effects: Any | None = None

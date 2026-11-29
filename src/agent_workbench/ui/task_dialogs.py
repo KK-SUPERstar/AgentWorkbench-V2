@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -29,8 +30,10 @@ class TaskManagerDialog(QDialog):
         self.setWindowTitle("任务管理")
         self.resize(980, 520)
 
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["标题", "状态", "参与会话", "投递", "验收", "更新时间"])
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels([
+            "标题", "状态", "Agent", "Turn", "Delivery", "预算用量", "恢复", "更新时间",
+        ])
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -76,12 +79,20 @@ class TaskManagerDialog(QDialog):
         self.table.setRowCount(len(tasks))
         for row, task in enumerate(tasks):
             sessions = self.service.task_sessions(task.id)
+            turns = self.service.task_turns(task.id)
+            deliveries = self.service.task_deliveries(task.id)
+            report = self.service.task_budget(task.id)
+            usage = report.usage if report else self.service.task_usage(task.id)
+            limits = report.limits if report else {}
+            budget = self._budget_text(usage, limits)
             values = [
                 task.title,
                 task.status,
                 str(len(sessions)),
-                str(task.progress.get("delivery_count", 0)),
-                str(task.acceptance.get("state", "未验收")),
+                str(len(turns)),
+                str(len(deliveries)),
+                budget,
+                "需恢复" if task.progress.get("recovery_required") else "-",
                 task.updated_at,
             ]
             for col, value in enumerate(values):
@@ -94,6 +105,26 @@ class TaskManagerDialog(QDialog):
         else:
             self.detail.clear()
 
+    @staticmethod
+    def _budget_text(usage: dict, limits: dict) -> str:
+        if not limits:
+            return (
+                f"tokens {usage.get('total_tokens', 0)} / "
+                f"calls {usage.get('model_calls', 0)} / "
+                f"tools {usage.get('tool_calls', 0)}"
+            )
+        parts = []
+        labels = {
+            "max_tokens": ("tokens", "total_tokens"),
+            "max_model_calls": ("calls", "model_calls"),
+            "max_tool_calls": ("tools", "tool_calls"),
+            "max_wall_seconds": ("sec", "wall_seconds"),
+        }
+        for key, (label, usage_key) in labels.items():
+            if key in limits:
+                parts.append(f"{label} {usage.get(usage_key, 0)}/{limits[key]:g}")
+        return " ".join(parts)
+
     def _show_detail(self) -> None:
         task_id = self._selected_task_id()
         if not task_id:
@@ -103,14 +134,39 @@ class TaskManagerDialog(QDialog):
         if task is None:
             self.detail.clear()
             return
-        sessions = "\n".join(self.service.task_sessions(task_id)) or "（无）"
+        session_rows = []
+        for session_id in self.service.task_sessions(task_id):
+            session = self.service.get_session(session_id)
+            session_rows.append(
+                f"{html.escape(session.name if session else session_id)} "
+                f"({html.escape(session_id)})"
+            )
+        turns = self.service.task_turns(task_id)
+        deliveries = self.service.task_deliveries(task_id)
+        report = self.service.task_budget(task_id)
+        turn_text = "<br>".join(
+            f"{html.escape(t.id)} · {html.escape(t.status)} · "
+            f"{html.escape(t.started_at or '')}"
+            for t in turns[:20]
+        ) or "（无）"
+        delivery_text = "<br>".join(
+            f"{html.escape(d.id)} · {html.escape(d.status)} · "
+            f"{html.escape(d.recipient_session_id)}"
+            for d in deliveries[:20]
+        ) or "（无）"
+        budget_text = html.escape(str(report.to_dict() if report else {}))
+        recovery = html.escape(str(task.progress.get("recovery_reason") or "-"))
+        block_reason = html.escape(str(task.progress.get("budget_block_reason") or "-"))
         self.detail.setHtml(
-            f"<b>{task.title}</b><br>"
-            f"ID: {task.id}<br>"
-            f"目标: {task.goal or '（未填写）'}<br>"
-            f"预算: {task.budget}<br>"
-            f"进度: {task.progress}<br>"
-            f"参与会话:<br><pre>{sessions}</pre>"
+            f"<b>{html.escape(task.title)}</b><br>"
+            f"ID: {html.escape(task.id)}<br>"
+            f"目标: {html.escape(task.goal or '（未填写）')}<br>"
+            f"状态: {html.escape(task.status)} · 恢复原因: {recovery}<br>"
+            f"预算: {budget_text}<br>"
+            f"预算阻断: {block_reason}<br>"
+            f"Agent:<br><pre>{'<br>'.join(session_rows) or '（无）'}</pre>"
+            f"Turn:<br><pre>{turn_text}</pre>"
+            f"Delivery:<br><pre>{delivery_text}</pre>"
         )
 
     def _pause(self) -> None:
@@ -127,8 +183,20 @@ class TaskManagerDialog(QDialog):
         task_id = self._selected_task_id()
         if not task_id:
             return
+        task = self.service.get_task(task_id)
+        force_budget = False
+        if task is not None and task.progress.get("budget_blocked"):
+            if QMessageBox.question(
+                self, "预算已超限",
+                "该任务已达到预算上限。是否已人工确认，允许超预算继续？",
+            ) != QMessageBox.StandardButton.Yes:
+                return
+            force_budget = True
+        asyncio.ensure_future(self._resume_async(task_id, force_budget))
+
+    async def _resume_async(self, task_id: str, force_budget: bool) -> None:
         try:
-            asyncio.ensure_future(self.service.resume_task(task_id))
+            await self.service.resume_task(task_id, force_budget=force_budget)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "恢复失败", str(exc))
         self.refresh()

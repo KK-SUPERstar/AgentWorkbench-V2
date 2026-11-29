@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "task_id": "task_58e0a395134fb683",
+  "turn_ids": [
+    "turn_1403029ad71f1c30"
+  ],
+  "delivery": {
+    "id": "dlv_p1_idem_cache",
+    "status": "completed"
+  },
+  "tool_calls": [
+    {
+      "call_id": "call_00_aU4rWPHTqA0tIP5xMfA69279",
+      "tool_name": "write_file",
+      "status": "success",
+      "result_text": "{\"status\":\"success\",\"tool\":\"write_file\",\"path\":\"G:\\\\AgentWorkbench\\\\.acceptance\\\\p1_idem_cache\\\\workspace\\\\idem_cache.txt\",\"bytes\":17}"
+    },
+    {
+      "call_id": "call_01_zfZYiA1lwaEN89ckvKaI5767",
+      "tool_name": "write_file",
+      "status": "success",
+      "result_text": "{\"status\":\"success\",\"tool\":\"write_file\",\"path\":\"G:\\\\AgentWorkbench\\\\.acceptance\\\\p1_idem_cache\\\\workspace\\\\idem_cache.txt\",\"bytes\":17,\"reused\":true,\"idempotency_key\":\"v2:task:task_58e0a395134fb683:write_file:6c22bd173f186bf44cbe9daf59cda15dbaf5dbe377f8c0f9cb8b803b7f5160b4\",\"idempotency_policy\":\"local_cache\"}"
+    }
+  ],
+  "external_effects": [
+    {
+      "idempotency_key": "v2:task:task_58e0a395134fb683:write_file:6c22bd173f186bf44cbe9daf59cda15dbaf5dbe377f8c0f9cb8b803b7f5160b4",
+      "tool_name": "write_file",
+      "status": "succeeded",
+      "policy": "local_cache",
+      "idempotency_scope": "task:task_58e0a395134fb683",
+      "result_json": "{\"status\":\"success\",\"tool\":\"write_file\",\"path\":\"G:\\\\AgentWorkbench\\\\.acceptance\\\\p1_idem_cache\\\\workspace\\\\idem_cache.txt\",\"bytes\":17}"
+    }
+  ],
+  "reused_result_seen": true,
+  "file_text": "IDEM-CACHE-TASK-1",
+  "scope_expected": "task:task_58e0a395134fb683"
+}

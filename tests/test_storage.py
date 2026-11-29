@@ -3,6 +3,9 @@ from __future__ import annotations
 import pytest
 
 from agent_workbench.domain.entities import Collaboration, ModelConfig, Session, Task, Turn
+from agent_workbench.runtime.budget import TaskBudgetService
+from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.side_effects import SideEffectManager
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations, current_version
 from agent_workbench.storage.repositories import Repository
@@ -30,7 +33,7 @@ def make_session(model: ModelConfig) -> Session:
 
 
 def test_migration_version(repo):
-    assert current_version(repo.db) == 4
+    assert current_version(repo.db) == 5
 
 
 def test_task_turn_delivery_are_separate(repo):
@@ -157,3 +160,145 @@ def test_uncertain_delivery_requires_manual_action(repo):
     assert delivery.status == "queued"
     assert repo.recovery.actions("d1")[0].action == "requeue"
     assert repo.deliveries.claim_next(s2.id).id == "d1"
+
+
+@pytest.mark.asyncio
+async def test_side_effect_reuses_only_safe_policy_result(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="幂等", goal="test", status="running",
+        owner_session_id=session.id, budget={},
+    ), [session.id])
+    bus = EventBus()
+    first = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn1", task_id=task.id, delivery_id="d1",
+    )
+    args = {"path": "out.txt", "content": "stable"}
+    first.reserve("write_file", args, "call1")
+    decision = await first.begin("write_file", args)
+    assert decision.action == "execute"
+    first.finish(decision.key, status="succeeded", result='{"status":"success"}', error=None)
+
+    second = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn2", task_id=task.id, delivery_id="d2",
+    )
+    second.reserve("write_file", args, "call2")
+    reused = await second.begin("write_file", args)
+    assert reused.action == "reuse"
+    assert reused.result == '{"status":"success"}'
+
+    unsafe = {"command": "$x = 1; Add-Content a.log $x", "retry_safe": False}
+    unsafe_manager = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn3", task_id=task.id, delivery_id="d3",
+    )
+    unsafe_manager.reserve("run_command", unsafe, "call3")
+    first_run = await unsafe_manager.begin("run_command", unsafe)
+    assert first_run.action == "execute"
+    unsafe_manager.finish(first_run.key, status="succeeded", result='{"status":"success"}', error=None)
+    duplicate = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn4", task_id=task.id, delivery_id="d3",
+    )
+    duplicate.reserve("run_command", unsafe, "call4")
+    blocked = await duplicate.begin("run_command", unsafe)
+    assert blocked.action == "block"
+    assert "不能盲目重放" in (blocked.reason or "")
+
+
+@pytest.mark.asyncio
+async def test_side_effect_pending_match_ignores_adapter_default(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="参数归一", goal="test", status="running",
+        owner_session_id=session.id, budget={},
+    ), [session.id])
+    manager = SideEffectManager(
+        repo, EventBus(), session_id=session.id, turn_id="turn1",
+        task_id=task.id, delivery_id="d1",
+    )
+    streamed_args = {"command": "echo stable", "timeout": 10}
+    manager.reserve("run_command", streamed_args, "call1")
+    decision = await manager.begin(
+        "run_command", {**streamed_args, "retry_safe": False},
+    )
+    assert decision.action == "execute"
+    effects = [e for e in repo.external_effects.list_by_delivery("d1")]
+    assert len(effects) == 1
+
+
+def test_budget_zero_limit_is_enforced(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="零预算", goal="test", status="running",
+        owner_session_id=session.id, budget={"max_tool_calls": 0},
+    ), [session.id])
+    report = TaskBudgetService(repo).evaluate(task.id)
+    assert report is not None and report.blocked
+    assert {item.kind for item in report.exceeded} == {"max_tool_calls"}
+
+
+def test_effect_finish_preserves_first_result_and_reopen_clears(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    effect = repo.external_effects.start(
+        effect_id="fx1", idempotency_key="k1", session_id=session.id,
+        tool_name="write_file", policy="local_cache",
+    )
+    repo.external_effects.finish(
+        idempotency_key=effect.idempotency_key, status="succeeded", result="first",
+    )
+    repo.external_effects.finish(
+        idempotency_key=effect.idempotency_key, status="succeeded", result="second",
+    )
+    assert repo.external_effects.get_by_key("k1").result_json == "first"
+    repo.external_effects.reopen("k1", "retry")
+    assert repo.external_effects.get_by_key("k1").result_json is None
+    repo.external_effects.finish(
+        idempotency_key="k1", status="succeeded", result="third",
+    )
+    assert repo.external_effects.get_by_key("k1").result_json == "third"
+
+    repo.external_effects.start(
+        effect_id="fx2", idempotency_key="k2", session_id=session.id,
+        tool_name="run_command", policy="uncertain_only",
+    )
+    repo.external_effects.finish(
+        idempotency_key="k2", status="uncertain", error="结果未知",
+    )
+    repo.external_effects.finish(
+        idempotency_key="k2", status="failed", error="guard blocked",
+    )
+    assert repo.external_effects.get_by_key("k2").status == "uncertain"
+
+
+def test_task_usage_and_budget(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="预算", goal="test", status="running",
+        owner_session_id=session.id,
+        budget={"max_tokens": 100, "max_model_calls": 2, "max_tool_calls": 1},
+    ), [session.id])
+    turn = repo.turns.create(
+        turn_id="t1", session_id=session.id, trigger="user", task_id=task.id,
+        status="completed",
+    )
+    repo.turns.finish(turn.id, "completed", usage={
+        "input_tokens": 60, "output_tokens": 40, "requests": 2, "tool_calls": 1,
+    })
+    repo.tool_calls.start(
+        tool_call_id="tc1", session_id=session.id, turn_id=turn.id,
+        call_id="call1", tool_name="write_file", args={"path": "x"}, task_id=task.id,
+    )
+    usage = repo.tasks.usage(task.id)
+    assert usage["total_tokens"] == 100
+    assert usage["model_calls"] == 2
+    assert usage["tool_calls"] == 1
+
+    report = TaskBudgetService(repo).evaluate(task.id)
+    assert report is not None and report.blocked
+    assert {item.kind for item in report.exceeded} == {
+        "max_tokens", "max_model_calls", "max_tool_calls",
+    }

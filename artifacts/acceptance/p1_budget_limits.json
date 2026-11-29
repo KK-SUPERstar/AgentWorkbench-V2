@@ -1,0 +1,104 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "tokens",
+      "task_id": "task_d23dc85d4476d52d",
+      "worker_session_id": "sess_0058ff939feb6efe",
+      "budget": {
+        "max_tokens": 1
+      },
+      "task_status": "paused",
+      "turn_count": 1,
+      "delivery_status": "completed",
+      "usage": {
+        "turn_count": 1,
+        "total_tokens": 1372,
+        "model_calls": 1,
+        "tool_calls": 0,
+        "delivery_count": 1,
+        "wall_seconds": 1
+      },
+      "exceeded": [
+        "max_tokens"
+      ],
+      "budget_events": [
+        {
+          "kind": "max_tokens",
+          "limit": "1.0",
+          "observed": "1372.0",
+          "action": "paused"
+        }
+      ],
+      "recovery_required": true,
+      "budget_block_reason": "任务预算已达上限：Token 1372/1",
+      "expected_model_turn": true
+    },
+    {
+      "case": "tools",
+      "task_id": "task_ba5a6c916fcf5e97",
+      "worker_session_id": "sess_e2c833a13e3b8ed9",
+      "budget": {
+        "max_tool_calls": 0
+      },
+      "task_status": "paused",
+      "turn_count": 0,
+      "delivery_status": "queued",
+      "usage": {
+        "turn_count": 0,
+        "total_tokens": 0,
+        "model_calls": 0,
+        "tool_calls": 0,
+        "delivery_count": 1,
+        "wall_seconds": 2
+      },
+      "exceeded": [
+        "max_tool_calls"
+      ],
+      "budget_events": [
+        {
+          "kind": "max_tool_calls",
+          "limit": "0.0",
+          "observed": "0.0",
+          "action": "paused"
+        }
+      ],
+      "recovery_required": true,
+      "budget_block_reason": "任务预算已达上限：工具调用 0/0",
+      "expected_model_turn": false
+    },
+    {
+      "case": "wall",
+      "task_id": "task_a8797502951745ed",
+      "worker_session_id": "sess_e28974522f4c33d3",
+      "budget": {
+        "max_wall_seconds": 0
+      },
+      "task_status": "paused",
+      "turn_count": 0,
+      "delivery_status": "queued",
+      "usage": {
+        "turn_count": 0,
+        "total_tokens": 0,
+        "model_calls": 0,
+        "tool_calls": 0,
+        "delivery_count": 1,
+        "wall_seconds": 3
+      },
+      "exceeded": [
+        "max_wall_seconds"
+      ],
+      "budget_events": [
+        {
+          "kind": "max_wall_seconds",
+          "limit": "0.0",
+          "observed": "0.0",
+          "action": "paused"
+        }
+      ],
+      "recovery_required": true,
+      "budget_block_reason": "任务预算已达上限：执行时间（秒） 0/0",
+      "expected_model_turn": false
+    }
+  ]
+}

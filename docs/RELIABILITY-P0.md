@@ -1,5 +1,7 @@
 # 可靠性补强 P0 验收（强杀、网络故障、Task 实体）
 
+> 历史报告：本文记录 P0 阶段。外部副作用在执行前查询/缓存复用、Task 预算强制和多 Agent 聚合已在 P1 实现，最新边界与证据见 `docs/RELIABILITY-P1.md`。本文第四节的“仅审计、尚未缓存短路”不再代表当前实现。
+
 时间：2026-11-30
 分支：`main`
 范围：不开发 Supervisor；冻结统一 `AgentAdapter`、Message Bus、通信拓扑；仍为单进程桌面架构。
@@ -52,7 +54,7 @@ taskkill /PID <child> /F /T
 }
 ```
 
-本轮最终证据 ID：Task `task_41f86a19c2bfa4da`、Turn `turn_21136f0d14858069`、Effect `fx_1cd7190031b5f9d7`、Delivery `dlv_p0_running`、Queued `dlv_p0_queued`。
+本轮最终证据 ID（P1 回归后）：Task `task_6037baa1074b5cba`、Turn `turn_8265cfb852af48a1`、Effect `fx_f192237b8e9cddfe`、Delivery `dlv_p0_running`、Queued `dlv_p0_queued`。
 
 ## 三、网络故障注入
 

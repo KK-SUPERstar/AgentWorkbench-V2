@@ -325,6 +325,30 @@ MIGRATIONS: list[tuple[int, str]] = [
             WHERE task_id IS NULL AND turn_id IS NOT NULL;
         """,
     ),
+    (5, """
+        ALTER TABLE external_effects ADD COLUMN policy TEXT NOT NULL DEFAULT 'unknown';
+        ALTER TABLE external_effects ADD COLUMN idempotency_scope TEXT;
+        ALTER TABLE external_effects ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 1;
+
+        CREATE INDEX IF NOT EXISTS idx_external_effects_key
+            ON external_effects(idempotency_key);
+        CREATE INDEX IF NOT EXISTS idx_external_effects_task
+            ON external_effects(task_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS budget_events (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            limit_value TEXT,
+            observed_value TEXT,
+            action TEXT NOT NULL DEFAULT 'paused',
+            note TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_budget_events_task
+            ON budget_events(task_id, created_at);
+        """,
+    ),
 ]
 
 

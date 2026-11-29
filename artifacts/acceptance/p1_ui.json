@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "task_id": "task_25bfa80b0938c7b0",
+  "session_ids": [
+    "sess_803cbcd34040a588",
+    "sess_a6a2e2c7c7bc510a"
+  ],
+  "turn_id": "turn_ui",
+  "delivery_id": "dlv_ui",
+  "checks": {
+    "column_count_8": true,
+    "headers": [
+      "标题",
+      "状态",
+      "Agent",
+      "Turn",
+      "Delivery",
+      "预算用量",
+      "恢复",
+      "更新时间"
+    ],
+    "row_values": [
+      "UI关联任务",
+      "paused",
+      "2",
+      "1",
+      "1",
+      "calls 0/1",
+      "需恢复",
+      "2026-11-29T17:20:22.579+00:00"
+    ],
+    "row_status_paused": true,
+    "agent_count": true,
+    "turn_count": true,
+    "delivery_count": true,
+    "recovery_marked": true,
+    "detail_task": true,
+    "detail_agent": true,
+    "detail_turn": true,
+    "detail_delivery": true,
+    "detail_budget": true,
+    "dialog_constructed": true,
+    "main_recovery_text": "需人工恢复任务：1（工具栏“恢复”/“任务”）",
+    "main_recovery_visible": true
+  }
+}

@@ -1,0 +1,252 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from agent_workbench.runtime.events import EventBus
+from agent_workbench.storage.repositories import Repository
+from agent_workbench.utils.ids import new_id
+
+
+LOCAL_CACHE = "local_cache"
+SERVER_IDEMPOTENT = "server_idempotent"
+UNCERTAIN_ONLY = "uncertain_only"
+
+SIDE_EFFECT_TOOLS = {"write_file", "apply_patch", "run_command"}
+
+# Only read-only shell commands may opt into local result reuse. Arbitrary
+# commands can have side effects that a local cache cannot prove safe.
+_SAFE_COMMAND = re.compile(
+    r"(?i)^\s*(git\s+(status|diff|log|show)|dir\b|ls\b|get-childitem\b|"
+    r"get-content\b|type\b|echo\b|pwd\b|whoami\b|get-location\b|test-path\b)"
+)
+
+
+def args_hash(args: dict[str, Any] | None) -> str:
+    canonical = json.dumps(args or {}, ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def canonical_args(tool_name: str, args: dict[str, Any] | None) -> dict[str, Any]:
+    """Remove adapter-only hints that do not change the external operation.
+
+    Pydantic AI may materialize default arguments in the tool function while the
+    streamed tool-call event omits them. `retry_safe` is an advisory hint; it
+    must not create a second idempotency key for the same command.
+    """
+    value = dict(args or {})
+    if tool_name == "run_command":
+        value.pop("retry_safe", None)
+    return value
+
+
+def policy_for(tool_name: str, args: dict[str, Any] | None) -> str:
+    """Classify the guarantee we can honestly make for a tool invocation."""
+    if tool_name in {"write_file", "apply_patch"}:
+        return LOCAL_CACHE
+    if tool_name == "run_command":
+        command = str((args or {}).get("command") or "")
+        return LOCAL_CACHE if _SAFE_COMMAND.search(command) else UNCERTAIN_ONLY
+    if tool_name == "http_request":
+        return SERVER_IDEMPOTENT if (args or {}).get("idempotency_key") else UNCERTAIN_ONLY
+    return UNCERTAIN_ONLY
+
+
+def scope_for(
+    tool_name: str,
+    policy: str,
+    *,
+    delivery_id: str | None,
+    turn_id: str,
+    task_id: str | None,
+    session_id: str,
+) -> str:
+    if tool_name == "write_file" and policy == LOCAL_CACHE:
+        # Same task + same path/content is safe to collapse across deliveries.
+        return f"task:{task_id}" if task_id else f"session:{session_id}"
+    if delivery_id:
+        return f"delivery:{delivery_id}"
+    return f"turn:{turn_id}"
+
+
+def make_key(scope: str, tool_name: str, args: dict[str, Any] | None) -> str:
+    return f"v2:{scope}:{tool_name}:{args_hash(args)}"
+
+
+@dataclass(slots=True)
+class PendingEffect:
+    call_id: str
+    tool_name: str
+    args_digest: str
+    key: str
+    policy: str
+    scope: str
+
+
+@dataclass(slots=True)
+class EffectDecision:
+    action: str  # execute | reuse | block
+    key: str
+    policy: str
+    result: str | None = None
+    reason: str | None = None
+
+
+class SideEffectManager:
+    """Turn-scoped bridge between tool functions and external_effects.
+
+    The manager does not pretend that every operation is idempotent. It only
+    reuses a recorded result when the tool policy permits it; otherwise it
+    returns a hard block and leaves the decision to human recovery.
+    """
+
+    def __init__(
+        self,
+        repo: Repository,
+        event_bus: EventBus,
+        *,
+        session_id: str,
+        turn_id: str,
+        task_id: str | None,
+        delivery_id: str | None,
+    ):
+        self.repo = repo
+        self.event_bus = event_bus
+        self.session_id = session_id
+        self.turn_id = turn_id
+        self.task_id = task_id
+        self.delivery_id = delivery_id
+        self._pending: list[PendingEffect] = []
+
+    def _scope(self, tool_name: str, policy: str) -> str:
+        return scope_for(
+            tool_name, policy,
+            delivery_id=self.delivery_id,
+            turn_id=self.turn_id,
+            task_id=self.task_id,
+            session_id=self.session_id,
+        )
+
+    def reserve(self, tool_name: str, args: dict[str, Any], call_id: str):
+        """Create/lookup the effect before the adapter executes the tool."""
+        canonical = canonical_args(tool_name, args)
+        digest = args_hash(canonical)
+        policy = policy_for(tool_name, args)
+        scope = self._scope(tool_name, policy)
+        key = make_key(scope, tool_name, canonical)
+        effect = self.repo.external_effects.start(
+            effect_id=new_id("fx"),
+            idempotency_key=key,
+            session_id=self.session_id,
+            tool_name=tool_name,
+            delivery_id=self.delivery_id,
+            turn_id=self.turn_id,
+            task_id=self.task_id,
+            tool_call_id=call_id,
+            args_hash=digest,
+            policy=policy,
+            idempotency_scope=scope,
+        )
+        self._pending.append(PendingEffect(call_id, tool_name, digest, key, policy, scope))
+        return effect
+
+    def _take_pending(self, tool_name: str, digest: str) -> PendingEffect | None:
+        for index, pending in enumerate(self._pending):
+            if pending.tool_name == tool_name and pending.args_digest == digest:
+                return self._pending.pop(index)
+        # If adapter and tool-function argument materialization still differ,
+        # only a single pending call for this tool is unambiguous.
+        same_tool = [p for p in self._pending if p.tool_name == tool_name]
+        if len(same_tool) == 1:
+            self._pending.remove(same_tool[0])
+            return same_tool[0]
+        return None
+
+    async def begin(self, tool_name: str, args: dict[str, Any]) -> EffectDecision:
+        canonical = canonical_args(tool_name, args)
+        digest = args_hash(canonical)
+        pending = self._take_pending(tool_name, digest)
+        policy = pending.policy if pending else policy_for(tool_name, args)
+        scope = pending.scope if pending else self._scope(tool_name, policy)
+        key = pending.key if pending else make_key(scope, tool_name, canonical)
+        effect = self.repo.external_effects.get_by_key(key)
+        created = False
+        if effect is None:
+            effect = self.repo.external_effects.start(
+                effect_id=new_id("fx"),
+                idempotency_key=key,
+                session_id=self.session_id,
+                tool_name=tool_name,
+                delivery_id=self.delivery_id,
+                turn_id=self.turn_id,
+                task_id=self.task_id,
+                tool_call_id=pending.call_id if pending else None,
+                args_hash=digest,
+                policy=policy,
+                idempotency_scope=scope,
+            )
+            created = True
+
+        if effect.status == "succeeded":
+            if policy in {LOCAL_CACHE, SERVER_IDEMPOTENT}:
+                return EffectDecision("reuse", key, policy, result=effect.result_json)
+            return EffectDecision(
+                "block", key, policy,
+                reason="该操作已有成功记录，但策略不允许自动缓存复用，不能盲目重放",
+            )
+
+        if effect.status == "accepted":
+            return EffectDecision(
+                "reuse", key, policy,
+                result=effect.result_json or json.dumps({
+                    "status": "success", "reused": True,
+                    "note": "人工已确认该外部操作完成，未重复执行",
+                }, ensure_ascii=False),
+            )
+
+        if effect.status == "requeued":
+            self.repo.external_effects.reopen(key, "人工核验后重新投递")
+            return EffectDecision("execute", key, policy)
+
+        if effect.status == "started":
+            own_call = created or (pending is not None and effect.tool_call_id == pending.call_id)
+            if own_call:
+                return EffectDecision("execute", key, policy)
+            # Parallel tool calls can reserve the same key before the first
+            # finishes. For local-cache file operations, wait briefly for the
+            # recorded outcome instead of executing a duplicate.
+            if policy == LOCAL_CACHE and tool_name in {"write_file", "apply_patch"}:
+                for _ in range(200):
+                    await asyncio.sleep(0.05)
+                    current = self.repo.external_effects.get_by_key(key)
+                    if current is None or current.status != "started":
+                        effect = current
+                        break
+                if effect is not None and effect.status == "succeeded":
+                    return EffectDecision("reuse", key, policy, result=effect.result_json)
+                if effect is not None and effect.status not in {"started", "succeeded"}:
+                    return EffectDecision(
+                        "block", key, policy,
+                        reason=f"同一幂等键的首次执行状态为 {effect.status}，不自动重放",
+                    )
+            return EffectDecision(
+                "block", key, policy,
+                reason="同一幂等键已有执行中的记录，等待人工确认，不重复执行",
+            )
+
+        return EffectDecision(
+            "block", key, policy,
+            reason=f"外部副作用状态为 {effect.status}，等待人工核验，不自动重放",
+        )
+
+    def finish(self, key: str, *, status: str, result: str | None, error: str | None) -> None:
+        self.repo.external_effects.finish(
+            idempotency_key=key, status=status, result=result, error=error,
+        )
+
+    def clear(self) -> None:
+        self._pending.clear()

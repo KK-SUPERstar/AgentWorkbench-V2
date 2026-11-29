@@ -9,7 +9,7 @@ from agent_workbench.config import (
     DEFAULT_MAX_CONCURRENT_INFERENCE,
     memory_dir,
 )
-from agent_workbench.domain.entities import Collaboration, Task, Turn
+from agent_workbench.domain.entities import Collaboration, Task, Turn, utc_now
 from agent_workbench.domain.enums import (
     CollaborationDirection,
     CollaborationMode,
@@ -17,6 +17,7 @@ from agent_workbench.domain.enums import (
     DeliveryStatus,
 )
 from agent_workbench.messaging.bus import DurableMessageBus
+from agent_workbench.runtime.budget import BudgetReport, TaskBudgetService
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.memory import MemoryService
@@ -45,6 +46,7 @@ class RuntimeManager:
         self.event_bus = event_bus
         self.conversations = conversations
         self.memory = memory or MemoryService(memory_dir() / "memory.db", project_id="default")
+        self.budget = TaskBudgetService(repo)
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.workers: dict[str, SessionWorker] = {}
         self.bus = DurableMessageBus(repo, event_bus)
@@ -69,6 +71,7 @@ class RuntimeManager:
             )
         if uncertain:
             self.event_bus.emit("delivery", None, status="recovered_uncertain", count=uncertain)
+        self.mark_tasks_recovery_required()
         await self.scan_pending()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop(), name="runtime-idle-watchdog")
 
@@ -149,6 +152,10 @@ class RuntimeManager:
         return queued + self.repo.deliveries.pending_count(session_id)
 
     async def on_turn_completed(self, worker: SessionWorker, turn: Turn, output: str, result: Any) -> None:
+        if turn.task_id:
+            report = self.check_task_budget(turn.task_id, stop_workers=False)
+            if report is not None and report.blocked:
+                return
         if not turn.collaboration_id:
             return
         collab = self.repo.collaborations.get(turn.collaboration_id)
@@ -196,6 +203,79 @@ class RuntimeManager:
                     progress["delivery_count"] = int(progress.get("delivery_count", 0)) + 1
                     self.repo.tasks.update_progress(turn.task_id, progress)
 
+    def mark_tasks_recovery_required(self) -> int:
+        """Flag Tasks whose interrupted/uncertain work needs a human decision."""
+        flagged = 0
+        task_ids = {delivery.task_id for delivery in self.repo.recovery.list_uncertain() if delivery.task_id}
+        for row in self.repo.db.query(
+            "SELECT DISTINCT task_id FROM turns WHERE status='interrupted' AND task_id IS NOT NULL"
+        ):
+            task_ids.add(str(row["task_id"]))
+        for task_id in task_ids:
+            task = self.repo.tasks.get(task_id)
+            if task is None or task.status in {"completed", "cancelled"}:
+                continue
+            progress = dict(task.progress)
+            if progress.get("recovery_required") and progress.get("recovery_reason") == "interrupted":
+                continue
+            progress.update({
+                "recovery_required": True,
+                "recovery_reason": "interrupted",
+                "recovery_flagged_at": utc_now(),
+            })
+            self.repo.tasks.update_progress(task_id, progress)
+            flagged += 1
+            self.event_bus.emit(
+                "task", task_id, status="recovery_required", reason="interrupted",
+                task_id=task_id,
+            )
+        return flagged
+
+    def check_task_budget(self, task_id: str, *, pause: bool = True, stop_workers: bool = True) -> BudgetReport | None:
+        report = self.budget.evaluate(task_id)
+        if report is None:
+            return None
+        task = self.repo.tasks.get(task_id)
+        if task is None or not report.blocked or task.status in {"completed", "cancelled"}:
+            return report
+        already_blocked = task.status == "paused" and bool(task.progress.get("budget_blocked"))
+        if already_blocked or not pause:
+            return report
+        self.budget.pause(task, report)
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status == CollaborationStatus.RUNNING.value:
+                self.pause_collaboration(collab.id)
+        if stop_workers:
+            for session_id in self.repo.tasks.sessions(task_id):
+                worker = self.workers.get(session_id)
+                if worker and worker.current_turn_id:
+                    worker.stop_current()
+        self.event_bus.emit(
+            "task", task_id, status="budget_exceeded",
+            task_id=task_id, report=report.to_dict(), reason=report.reason(),
+        )
+        return report
+
+    async def resume_task_budget_override(self, task_id: str, note: str = "人工确认超预算继续") -> Task:
+        task = self.repo.tasks.get(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        report = self.budget.evaluate(task_id)
+        progress = dict(task.progress)
+        progress["budget_override"] = True
+        progress["budget_override_at"] = utc_now()
+        progress["budget_override_note"] = note
+        progress["recovery_required"] = False
+        progress["recovery_reason"] = None
+        updated = self.repo.tasks.set_status(task_id, "running", progress=progress) or task
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status == CollaborationStatus.PAUSED.value:
+                await self.resume_collaboration(collab.id)
+        if report is not None and report.exceeded:
+            self.budget.record(task_id, report, "manual_override", note)
+        self.event_bus.emit("task", task_id, status="budget_override", task_id=task_id, note=note)
+        return updated
+
     async def start_collaboration(
         self,
         *,
@@ -208,6 +288,7 @@ class RuntimeManager:
         stop_condition: str | None = None,
         member_session_ids: list[str] | None = None,
         edges: list[tuple[str, str]] | None = None,
+        budget: dict[str, Any] | None = None,
     ) -> Collaboration:
         members = list(dict.fromkeys(member_session_ids or [initiator_session_id, partner_session_id]))
         if initiator_session_id not in members:
@@ -249,13 +330,15 @@ class RuntimeManager:
             initial_task=initial_task,
             stop_condition=stop_condition,
         )
+        task_budget = {"max_deliveries": max(1, int(max_deliveries))}
+        task_budget.update(budget or {})
         task = Task(
             id=new_id("task"),
             title=(initial_task or "协作任务").strip()[:120] or "协作任务",
             goal=initial_task,
             status="running",
             owner_session_id=initiator_session_id,
-            budget={"max_deliveries": max(1, int(max_deliveries))},
+            budget=task_budget,
             progress={"collaboration_id": collab.id, "delivery_count": 0},
             acceptance={"stop_condition": stop_condition} if stop_condition else {},
         )
