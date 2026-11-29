@@ -1,0 +1,91 @@
+{
+  "python": "3.12.16 (main, Oct 26 2026, 14:10:56) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.22000-SP0",
+  "versions": {
+    "pydantic-ai-slim": "2.77.0",
+    "pydantic-ai-harness": "0.77.0",
+    "pydantic": "2.14.4",
+    "PySide6": "6.12.0",
+    "qasync": "0.28.0",
+    "aiosqlite": "0.22.1",
+    "httpx": "0.29.0",
+    "openai": "3.60.0",
+    "anthropic": "2.14.0",
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.5.0"
+  },
+  "imports": {
+    "agent_workbench.app": "ok",
+    "agent_workbench.application.service": "ok",
+    "agent_workbench.adapters.registry": "ok",
+    "agent_workbench.runtime.manager": "ok",
+    "agent_workbench.ui.main_window": "ok"
+  },
+  "unit_tests": {
+    "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe -m pytest -q",
+    "exit_code": 0,
+    "stdout": "........................                                                 [100%]\n24 passed in 10.05s\n",
+    "stderr": "G:\\AgentWorkbench\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\n"
+  },
+  "live": {
+    "runtime": {
+      "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe G:\\AgentWorkbench\\.p0tmp\\smoke_runtime.py",
+      "exit_code": 0,
+      "stdout": "model model_da282ebee5d487c5 cred True\nsession sess_0593967aac0450d0\nEVENT tool_call list_files running None\nEVENT tool_call read_file running None\nEVENT tool_result read_file success [token.txt | 1 lines | hash:fc844eadf95c]\n     1\tTOKEN-RUNTIME-55\n\n\nEVENT tool_result list_files success token.txt\nEVENT tool_call write_file running None\nEVENT tool_call run_command running None\nEVENT tool_result write_file success Wrote 21 chars (1 lines) to out.txt. [hash:5795e47d0de9]\nEVENT tool_result run_command success {\"status\":\"success\",\"tool\":\"run_command\",\"exit_code\":0,\"stdout\":\"DONE-TOKEN-RUNTIME-55\\r\\n\",\"stderr\":\"\",\"duration_ms\":46\nEVENT turn_finished {'turn_id': 'turn_b468b1beb142e446', 'status': 'completed', 'usage': {'input_tokens': 5175, 'output_tokens': 253, 'requests': 3, 'tool_calls': 4, 'cost': '0.000813208', 'details': {'prompt_cache_hit_tokens': 4864, 'prompt_cache_miss_tokens': 311, 'reasoning_tokens': 48}}}\nout exists True 'DONE-TOKEN-RUNTIME-55'\nmessages:\n  user text \"Workspace test. Use tools only:\\n1) list_files('.')\\n2) read_file('token.txt')\\n3) write_file('out.txt'\"\n  assistant text 'Token: `TOKEN-RUNTIME-55`\\n\\nCommand output: `DONE-TOKEN-RUNTIME-55`'\ntool calls:\n  list_files success None 'token.txt'\n  read_file success None '[token.txt | 1 lines | hash:fc844eadf95c]\\n     1\\tTOKEN-RUNTIME-55\\r\\n'\n  write_file success None 'Wrote 21 chars (1 lines) to out.txt. [hash:5795e47d0de9]'\n  run_command success 0 '{\"status\":\"success\",\"tool\":\"run_command\",\"exit_code\":0,\"stdout\":\"DONE-TOKEN-RUNTIME-55\\\\r\\\\n\",\"stderr\"'\n",
+      "stderr": ""
+    },
+    "collaboration": {
+      "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe G:\\AgentWorkbench\\.p0tmp\\smoke_collab.py",
+      "exit_code": 0,
+      "stdout": "sessions sess_ad62bb0f3023edee sess_1c3469d2a0e188c7\ncollab collab_fb769bbef7f5e203\ncollab_status ended reason 达到最大投递轮数 delivery_count 4\nturn_finished 5\ndeliveries [('sess_ad62bb0f3023edee', 'sess_1c3469d2a0e188c7', 'completed', 20), ('sess_1c3469d2a0e188c7', 'sess_ad62bb0f3023edee', 'completed', 60), ('sess_ad62bb0f3023edee', 'sess_1c3469d2a0e188c7', 'completed', 70), ('sess_1c3469d2a0e188c7', 'sess_ad62bb0f3023edee', 'completed', 233)]\nsession sess_ad62bb0f3023edee messages [('user', 'Reply with exactly one short sentence starting with A1. No tools.'), ('assistant', \"A1 I'm here to help.\"), ('user', \"Hi! I'm ready to help. What would you like to work on today?\"), ('assistant', \"I'm ready to help too—just let me know what task you'd like to tackle.\"), ('user', \"Great! I don't have a task yet—could you give me something specific to\"), ('assistant', \"Let's do the concrete one: check git status. I tried, but no workspace\")]\nsession sess_1c3469d2a0e188c7 messages [('user', \"A1 I'm here to help.\"), ('assistant', \"Hi! I'm ready to help. What would you like to work on today?\"), ('user', \"I'm ready to help too—just let me know what task you'd like to tackle.\"), ('assistant', \"Great! I don't have a task yet—could you give me something specific to\")]\nCOLLAB_SMOKE PASS\n",
+      "stderr": ""
+    }
+  },
+  "web": {
+    "command": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe G:\\AgentWorkbench\\scripts\\p0_web_feasibility.py",
+    "exit_code": 0,
+    "stdout": "{\n  \"status\": \"pass\",\n  \"browser\": \"chromium headless (Playwright)\",\n  \"fixture\": \"local simulated chat; NOT ChatGPT/Claude\",\n  \"generating_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": true,\n    \"textLength\": 7,\n    \"copyEnabled\": false,\n    \"errorSeen\": false,\n    \"status\": \"generating\"\n  },\n  \"done_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": false,\n    \"status\": \"done\"\n  },\n  \"done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"detection_latency_ms\": 1022,\n  \"mutation_observer_events\": 21,\n  \"reload_rebound\": true,\n  \"reload_done_text\": \"token1 token2 token3 token4 token5 token6 token7 token8 \",\n  \"error_state\": {\n    \"userMessageSeen\": true,\n    \"stopVisible\": false,\n    \"textLength\": 56,\n    \"copyEnabled\": true,\n    \"errorSeen\": true,\n    \"status\": \"error\",\n    \"reason\": \"dom\"\n  },\n  \"limitations\": [\n    \"No real web AI account was used.\",\n    \"Platform DOM selectors and completion signals remain unverified.\",\n    \"Terms of service and account eligibility must be checked per platform before V1.1.\"\n  ]\n}\n",
+    "stderr": "",
+    "evidence": {
+      "status": "pass",
+      "browser": "chromium headless (Playwright)",
+      "fixture": "local simulated chat; NOT ChatGPT/Claude",
+      "generating_state": {
+        "userMessageSeen": true,
+        "stopVisible": true,
+        "textLength": 7,
+        "copyEnabled": false,
+        "errorSeen": false,
+        "status": "generating"
+      },
+      "done_state": {
+        "userMessageSeen": true,
+        "stopVisible": false,
+        "textLength": 56,
+        "copyEnabled": true,
+        "errorSeen": false,
+        "status": "done"
+      },
+      "done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+      "detection_latency_ms": 1022,
+      "mutation_observer_events": 21,
+      "reload_rebound": true,
+      "reload_done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+      "error_state": {
+        "userMessageSeen": true,
+        "stopVisible": false,
+        "textLength": 56,
+        "copyEnabled": true,
+        "errorSeen": true,
+        "status": "error",
+        "reason": "dom"
+      },
+      "limitations": [
+        "No real web AI account was used.",
+        "Platform DOM selectors and completion signals remain unverified.",
+        "Terms of service and account eligibility must be checked per platform before V1.1."
+      ]
+    }
+  },
+  "ok": true
+}

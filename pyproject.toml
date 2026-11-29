@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-workbench"
+version = "0.1.0"
+description = "Multi-session agent workbench for Windows: local tools, durable internal messaging, desktop UI."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pydantic-ai-slim[openai,anthropic]==2.77.0",
+  "pydantic-ai-harness==0.77.0",
+  "PySide6==6.12.0",
+  "qasync==0.28.0",
+  "aiosqlite==0.22.1",
+  "httpx==0.29.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pyinstaller==6.16.0",
+]
+web-p0 = [
+  "playwright==1.55.0",
+]
+
+[project.scripts]
+agent-workbench = "agent_workbench.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+filterwarnings = [
+  "ignore::DeprecationWarning:pydantic_ai.*",
+]

@@ -1,0 +1,86 @@
+# AgentWorkbench Runtime 架构 V2（事件驱动多会话运行时）
+
+- 状态：V1.0 核心架构；Web Agent 为并行 P0，不进入 V1.0 验收门禁
+- 日期：2026-11-29
+- 关系：在 `Agent工作台_产品开发文档_V1.0.docx` 的单进程桌面基线之上，抽象出统一 Adapter 与有向通信拓扑；不引入 A2A、MCP、中心服务器。
+
+## 1. 三条原则
+
+1. **统一 Adapter**：Runtime 不关心会话背后是 API 模型、Web 登录账号还是本地执行器；差异由 `AgentAdapter` 吸收。
+2. **事件驱动**：Agent 完成一次推理后休眠；Runtime 常驻监听队列/事件；新消息到达才唤醒 Agent。禁止模型轮询、禁止额外调度模型。
+3. **用户自定义通信拓扑**：会话之间的投递关系是有向图（SQLite 持久化），支持双向、顺序、循环、广播；不写死在代码里。
+
+## 2. 分层
+
+```
+PySide6 UI
+   │  EventBus（Qt Signal 桥接）
+ApplicationService
+   │
+RuntimeManager（无 Qt 依赖）
+   ├── SessionWorker × N（每会话串行队列）
+   │      └── AgentAdapter（统一接口）
+   │             ├── PydanticAIAdapter   ← V1.0
+   │             └── WebPlaywrightAdapter ← V1.1 / 独立 P0
+   ├── DurableMessageBus（SQLite deliveries + asyncio 唤醒）
+   └── CollaborationGraph（collaboration_members / collaboration_edges）
+```
+
+- `runtime/`、`messaging/`、`storage/`、`application/` 不得 import PySide6。
+- UI 只订阅 `EventBus`，不直接调用 Adapter。
+- 模型 SDK 只出现在 `adapters/pydantic_ai.py` 与 `providers/`，不进入 Runtime 核心。
+
+## 3. AgentAdapter 契约
+
+```python
+class AgentAdapter(ABC):
+    def set_event_handler(self, handler: Callable[[AdapterEvent], None]) -> None: ...
+    async def send_message(self, message: str) -> None: ...
+    async def wait_for_completion(self) -> None: ...
+    async def get_output(self) -> str: ...
+    async def get_status(self) -> str: ...
+    async def cancel(self) -> None: ...
+```
+
+`AdapterEvent` 统一为 `status / text_delta / tool_call / tool_result / completed / failed / cancelled`。
+`PydanticAIAdapter` 把 Pydantic AI 流式事件翻译成这些事件；未来 Web Adapter 把 DOM MutationObserver 事件翻译成同一组事件。
+
+## 4. 会话与拓扑
+
+- `sessions.adapter_type`：`pydantic_ai`（V1.0）或 `web_playwright`（V1.1 验证通过后开放）。
+- `collaboration_members`：一次协作的成员集合，支持 N 个会话。
+- `collaboration_edges`：`(source_session_id, target_session_id)` 有向边；`forward_mode` 预留 `full | summary`。
+- 完成事件只按出边投递；每条投递有唯一键 `(collaboration_id, source_turn_id, target_session_id)`，重复自动忽略。
+- `max_deliveries` 按协作全局计数；广播会一次性产生多条投递，仍受同一预算与停止条件约束。
+- 自动接力（relay）与主动通信（active）共用同一消息总线；每个协作只选一种模式，避免重复触发。
+
+## 5. 持续监听与唤醒
+
+- `SessionWorker` 阻塞在 `asyncio.Queue.get()`；空闲时不调用模型、不消耗 token。
+- 投递写入 SQLite 后 `asyncio.Event`/队列唤醒目标 worker；数据库是事实来源。
+- 应用启动扫描 `queued` 投递并唤醒；`claimed/running` 视为 `uncertain`，不自动重放外部操作。
+- Web Adapter 的“完成”必须综合多个信号（输入已发送、生成中、停止按钮消失、复制按钮可用），不能单靠固定等待。
+
+## 6. 单进程 vs 独立后台进程
+
+V1.0 **保持单进程**：
+
+- `RuntimeManager` 不依赖 Qt；窗口关闭只隐藏 UI，worker 继续运行，托盘可恢复。
+- 满足“关闭窗口/最小化/切换桌面不中断任务”，不需要 IPC。
+- 文档明确“不引入独立中心服务器/微服务”；额外进程会带来 IPC、生命周期、权限与打包复杂度。
+
+V1.1 若确实需要“GUI 崩溃后任务继续”，再引入本地 supervisor + 命名管道/QLocalSocket；届时不改 Adapter 与消息总线契约。
+
+## 7. Web Agent 的边界（V1.1 / 并行 P0）
+
+- 只使用独立浏览器 profile，用户自行登录；不读取/导出 Cookie，不逆向网页接口。
+- 需要逐平台验证 DOM 选择器、完成判定、风控/验证码、服务条款。
+- 账号资格（个人版可能只有只读 MCP 工具）以实际连接器界面为准。
+- 未通过 P0 前，UI 不显示“Web Agent 可用”，Runtime 不注册 `web_playwright` adapter。
+
+## 8. 决策记录
+
+- 2026-11-29：采纳统一 Adapter、事件驱动、用户自定义有向拓扑。
+- 2026-11-29：V1.0 不实现 Web Agent；Playwright 仅做机制可行性验证。
+- 2026-11-29：V1.0 保持单进程；Runtime 代码层与 GUI 解耦，独立进程留 V1.1。
+- 2026-11-29：Pydantic AI 只是 `PydanticAIAdapter` 的内部实现，不是产品 Runtime。

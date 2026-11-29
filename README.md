@@ -1,0 +1,75 @@
+# AgentWorkbench
+
+Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
+
+> 当前状态：P0（API Agent 主链路）通过；P1–P3 开发中，P4/P5 未完成。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/P0-VERIFICATION.md`。
+
+## 核心能力（V1.0）
+
+- 模型配置持久化；API Key 经 Windows DPAPI 加密，不进入普通数据库、日志或导出配置。
+- 多会话独立上下文；支持同模型多会话与异构模型。
+- 流式输出、工具调用表、停止、后台执行。
+- 本地工具：`list_files`、`read_file`、`search_files`、`write_file`、`apply_patch`、`run_command`、`git_status`。
+- 会话级权限：默认只读；显式开启写入与终端。
+- 会话通信：relay 自动接力 / active 主动通信；用户可配置有向通信边，支持双向、顺序、循环、广播；持久化投递、去重、预算与异常状态。
+- 断线恢复：SQLite WAL + 待处理投递扫描；结果未知的外部操作标记 `uncertain`，不自动重放。
+- 关闭主窗口隐藏到托盘，后台 worker 继续运行。
+
+## 技术基线
+
+- Python 3.12
+- PySide6 + qasync（Qt 主线程 + asyncio 单进程）
+- SQLite（WAL）
+- Pydantic AI 2.77.0（仅作为 API Agent 适配器内部执行引擎）
+- Pydantic AI Harness 0.77.0（官方 FileSystem/Workspace/Compaction/Memory/ConversationStore 能力库）
+- 统一 `AgentAdapter`：API Agent 已实现；Web Agent 仅通过 Chromium + MutationObserver 机制 P0，未接入 V1.0。
+
+## 快速开始（开发）
+
+```powershell
+# 1) 创建虚拟环境（Python 3.12）
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+# 2) 运行测试
+.\.venv\Scripts\python.exe -m pytest
+
+# 3) 启动桌面应用
+.\.venv\Scripts\python.exe -m agent_workbench
+```
+
+运行数据默认位于 `%LOCALAPPDATA%\AgentWorkbench`，与源码、用户工程分离。
+
+## 目录
+
+```
+src/agent_workbench/
+  ui/            Qt 界面：会话、模型、协作拓扑、工具记录、托盘
+  application/   统一用例
+  runtime/       事件驱动多会话调度、取消、会话 worker
+  adapters/      统一 AgentAdapter；Pydantic AI / Web 占位
+  providers/     模型适配与真实连接探测
+  tools/         工具注册、权限、路径守卫、补丁
+  messaging/     持久化投递与唤醒
+  storage/       迁移与仓储
+  security/      DPAPI 凭据
+tests/           单元、集成、真实验收
+docs/            P0 验证、架构、V1.1 设计
+scripts/         P0 验证、Web 机制探测
+artifacts/p0/    P0 真实证据 JSON
+```
+
+## 文档
+
+- `PROGRESS.md`：阶段门禁、当前进度、恢复指引
+- `AGENTS.md`：开发纪律与接手说明
+- `docs/P0-VERIFICATION.md`：P0 真实技术验证报告
+- `docs/ARCHITECTURE-V2.md`：统一 Adapter、事件驱动 Runtime、有向拓扑决策
+- `docs/V1.1-WEB-SESSION-AGENT.md`：Web 登录 Agent 的 V1.1 设计提案（不在 V1.0 范围）
+
+## 安全说明
+
+- 默认只读；写入与终端权限必须由用户显式开启。
+- 终端权限属于高风险能力；路径守卫不能约束任意 shell 命令。
+- 不承诺进程级安全沙箱；不要在工作区放置无关敏感凭据。
+- API Key 仅以 DPAPI 密文落盘，运行时解密到内存，日志统一脱敏。

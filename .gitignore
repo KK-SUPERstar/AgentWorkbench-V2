@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv-*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.spec.bak
+
+# Local scratch / secrets / runtime state
+.p0tmp/
+tmp/
+*.log
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+
+# Office lock files
+~$*.docx
+~$*.xlsx
+~$*.pptx
+
+# OS
+Thumbs.db
+desktop.ini

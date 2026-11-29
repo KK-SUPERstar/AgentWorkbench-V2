@@ -1,0 +1,237 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+from pydantic_ai import RunContext
+
+from agent_workbench.tools.context import SessionDeps
+from agent_workbench.tools.patch import PatchError, apply_unified_diff
+from agent_workbench.utils.ids import new_id
+from agent_workbench.utils.redact import redact
+
+# Destructive or exfiltration-shaped commands. Terminal permission alone is not enough.
+_DANGEROUS = [
+    re.compile(r"(?i)\brm\s+(-[a-z]*[rf][a-z]*\s+)+"),
+    re.compile(r"(?i)remove-item\b.*(-recurse|-force)"),
+    re.compile(r"(?i)\bdel\s+/[fsq]"),
+    re.compile(r"(?i)\b(rmdir|rd)\s+/s"),
+    re.compile(r"(?i)\bformat\b"),
+    re.compile(r"(?i)\bdiskpart\b"),
+    re.compile(r"(?i)\breg\s+delete\b"),
+    re.compile(r"(?i)\b(shutdown|reboot|halt|poweroff)\b"),
+    re.compile(r"(?i)\bgit\s+push\b.*(--force|-f)\b"),
+    re.compile(r"(?i)\b(curl|wget|invoke-webrequest|invoke-restmethod)\b.*(-x\s*post|--data|-d\s|--upload-file|-t\s|upload)"),
+    re.compile(r"(?i)\b(scp|sftp|ftp|nc|ncat|telnet)\b"),
+]
+
+
+def _json(data: dict[str, Any]) -> str:
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def _denied(tool: str, reason: str) -> str:
+    return _json({
+        "status": "denied",
+        "tool": tool,
+        "exit_code": None,
+        "stdout": "",
+        "stderr": "",
+        "error": reason,
+        "duration_ms": 0,
+    })
+
+
+def _error(tool: str, reason: str, duration_ms: int = 0) -> str:
+    return _json({
+        "status": "error",
+        "tool": tool,
+        "exit_code": None,
+        "stdout": "",
+        "stderr": "",
+        "error": reason,
+        "duration_ms": duration_ms,
+    })
+
+
+def _resolve_inside(root: Path, path: str | None) -> Path:
+    root_resolved = root.resolve()
+    candidate = Path(path).expanduser() if path else root_resolved
+    if not candidate.is_absolute():
+        candidate = root_resolved / candidate
+    resolved = candidate.resolve(strict=False)
+    try:
+        common = os.path.commonpath([str(root_resolved), str(resolved)])
+    except ValueError as exc:
+        raise ValueError("路径不在授权工作区内") from exc
+    if os.path.normcase(common) != os.path.normcase(str(root_resolved)):
+        raise ValueError("路径不在授权工作区内")
+    return resolved
+
+
+def _truncate(text: str, limit: int) -> tuple[str, bool]:
+    if len(text) <= limit:
+        return text, False
+    head = max(1, limit // 3)
+    tail = max(1, limit - head)
+    omitted = len(text) - head - tail
+    return f"{text[:head]}\n[... 省略 {omitted} 字符 ...]\n{text[-tail:]}", True
+
+
+def _save_attachment(deps: SessionDeps, tool: str, content: str) -> str | None:
+    if not content:
+        return None
+    folder = deps.attachments_dir / deps.session_id
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{tool}_{new_id('out')}.log"
+    path.write_text(content, encoding="utf-8", errors="replace")
+    return str(path)
+
+
+def _check_dangerous(command: str, deps: SessionDeps) -> str | None:
+    for pattern in _DANGEROUS:
+        if pattern.search(command):
+            if not deps.permissions.get("dangerous", False):
+                return "命令命中危险操作模式，当前会话未开启危险操作授权"
+            break
+    return None
+
+
+async def run_command(
+    ctx: RunContext[SessionDeps],
+    command: str,
+    cwd: str | None = None,
+    timeout: float | None = None,
+) -> str:
+    """Run a shell command in the session workspace and return structured output.
+
+    Uses PowerShell on Windows. Requires the session's terminal permission.
+    Output is truncated for the model; the full log is saved as an attachment.
+    """
+    deps = ctx.deps
+    if not deps.permissions.get("terminal", False):
+        return _denied("run_command", "当前会话未开启终端权限")
+    dangerous = _check_dangerous(command, deps)
+    if dangerous:
+        return _denied("run_command", dangerous)
+    try:
+        workdir = _resolve_inside(deps.workspace_root, cwd or ".")
+        if not workdir.is_dir():
+            return _error("run_command", f"cwd 不是目录：{workdir}")
+    except ValueError as exc:
+        return _denied("run_command", str(exc))
+
+    timeout_s = float(timeout or deps.default_command_timeout)
+    if timeout_s <= 0 or timeout_s > 3600:
+        return _error("run_command", "timeout 必须在 (0, 3600] 秒内")
+    started = time.perf_counter()
+    try:
+        result = await ctx.workspace.run(
+            command,
+            shell=True,
+            cwd=str(workdir),
+            timeout=timeout_s,
+        )
+    except TimeoutError:
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return _json({
+            "status": "error", "tool": "run_command", "exit_code": None,
+            "stdout": "", "stderr": "", "error": f"命令超时（{timeout_s:g}s）",
+            "duration_ms": elapsed,
+        })
+    except Exception as exc:  # noqa: BLE001
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return _error("run_command", redact(f"{type(exc).__name__}: {exc}"), elapsed)
+
+    elapsed = int((time.perf_counter() - started) * 1000)
+    full = f"[stdout]\n{result.stdout}\n[stderr]\n{result.stderr}\n[exit code: {result.exit_code}]"
+    attachment = _save_attachment(deps, "run_command", full)
+    stdout, trunc_out = _truncate(result.stdout, deps.max_output_chars // 2)
+    stderr, trunc_err = _truncate(result.stderr, deps.max_output_chars // 2)
+    return _json({
+        "status": "success" if result.exit_code == 0 else "error",
+        "tool": "run_command",
+        "exit_code": result.exit_code,
+        "stdout": stdout,
+        "stderr": stderr,
+        "duration_ms": elapsed,
+        "truncated": trunc_out or trunc_err,
+        "attachment_path": attachment,
+    })
+
+
+async def git_status(ctx: RunContext[SessionDeps]) -> str:
+    """Return `git status --porcelain=v1 -b` for the session workspace."""
+    deps = ctx.deps
+    if not deps.permissions.get("read", True):
+        return _denied("git_status", "当前会话未开启读取权限")
+    started = time.perf_counter()
+    try:
+        result = await ctx.workspace.run(
+            ["git", "status", "--porcelain=v1", "-b"],
+            shell=False,
+            cwd=str(deps.workspace_root),
+            timeout=30.0,
+        )
+    except Exception as exc:  # noqa: BLE001
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return _error("git_status", redact(f"{type(exc).__name__}: {exc}"), elapsed)
+    elapsed = int((time.perf_counter() - started) * 1000)
+    return _json({
+        "status": "success" if result.exit_code == 0 else "error",
+        "tool": "git_status",
+        "exit_code": result.exit_code,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "duration_ms": elapsed,
+    })
+
+
+async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> str:
+    """Apply a unified diff to a text file inside the workspace.
+
+    Requires the session's write permission. The patch must match the current
+    file exactly; a mismatch aborts without writing.
+    """
+    deps = ctx.deps
+    if not deps.permissions.get("write", False):
+        return _denied("apply_patch", "当前会话未开启写入权限")
+    try:
+        target = _resolve_inside(deps.workspace_root, path)
+    except ValueError as exc:
+        return _denied("apply_patch", str(exc))
+    if target.is_dir():
+        return _error("apply_patch", f"目标是目录：{target}")
+
+    started = time.perf_counter()
+    try:
+        try:
+            original = await ctx.workspace.read_text(str(target))
+        except FileNotFoundError:
+            if "--- /dev/null" in patch:
+                original = ""
+            else:
+                return _error("apply_patch", f"文件不存在：{target}")
+        result = apply_unified_diff(original, patch)
+        await ctx.workspace.write_text(str(target), result.text)
+    except PatchError as exc:
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return _error("apply_patch", str(exc), elapsed)
+    except Exception as exc:  # noqa: BLE001
+        elapsed = int((time.perf_counter() - started) * 1000)
+        return _error("apply_patch", redact(f"{type(exc).__name__}: {exc}"), elapsed)
+
+    elapsed = int((time.perf_counter() - started) * 1000)
+    return _json({
+        "status": "success",
+        "tool": "apply_patch",
+        "path": str(target),
+        "added": result.added,
+        "removed": result.removed,
+        "hunks": result.hunks,
+        "duration_ms": elapsed,
+    })

@@ -1,0 +1,40 @@
+{
+  "status": "pass",
+  "browser": "chromium headless (Playwright)",
+  "fixture": "local simulated chat; NOT ChatGPT/Claude",
+  "generating_state": {
+    "userMessageSeen": true,
+    "stopVisible": true,
+    "textLength": 7,
+    "copyEnabled": false,
+    "errorSeen": false,
+    "status": "generating"
+  },
+  "done_state": {
+    "userMessageSeen": true,
+    "stopVisible": false,
+    "textLength": 56,
+    "copyEnabled": true,
+    "errorSeen": false,
+    "status": "done"
+  },
+  "done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+  "detection_latency_ms": 1022,
+  "mutation_observer_events": 21,
+  "reload_rebound": true,
+  "reload_done_text": "token1 token2 token3 token4 token5 token6 token7 token8 ",
+  "error_state": {
+    "userMessageSeen": true,
+    "stopVisible": false,
+    "textLength": 56,
+    "copyEnabled": true,
+    "errorSeen": true,
+    "status": "error",
+    "reason": "dom"
+  },
+  "limitations": [
+    "No real web AI account was used.",
+    "Platform DOM selectors and completion signals remain unverified.",
+    "Terms of service and account eligibility must be checked per platform before V1.1."
+  ]
+}
