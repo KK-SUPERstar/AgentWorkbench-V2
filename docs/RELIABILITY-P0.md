@@ -52,6 +52,8 @@ taskkill /PID <child> /F /T
 }
 ```
 
+本轮最终证据 ID：Task `task_41f86a19c2bfa4da`、Turn `turn_21136f0d14858069`、Effect `fx_1cd7190031b5f9d7`、Delivery `dlv_p0_running`、Queued `dlv_p0_queued`。
+
 ## 三、网络故障注入
 
 故障均在真实 HTTP 客户端与真实模型配置下发生，不是 mock 响应：
