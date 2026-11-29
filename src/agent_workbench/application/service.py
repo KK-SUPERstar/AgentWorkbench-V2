@@ -15,6 +15,7 @@ from agent_workbench.domain.enums import DEFAULT_PERMISSIONS, SessionStatus
 from agent_workbench.providers.probe import ProbeResult, probe_model
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.execution_recorder import ExecutionEventRecorder
 from agent_workbench.runtime.manager import RuntimeManager
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
@@ -34,12 +35,14 @@ class AppService:
         conversations: ConversationManager,
         event_bus: EventBus,
         runtime: RuntimeManager,
+        execution_recorder: ExecutionEventRecorder | None = None,
     ):
         self.repo = repo
         self.credentials = credentials
         self.conversations = conversations
         self.event_bus = event_bus
         self.runtime = runtime
+        self.execution_recorder = execution_recorder or ExecutionEventRecorder(repo, event_bus)
 
     @classmethod
     def create(cls) -> "AppService":
@@ -209,6 +212,9 @@ class AppService:
 
     def tool_calls(self, session_id: str):
         return self.repo.tool_calls.list_by_session(session_id)
+
+    def execution_events(self, session_id: str | None = None, *, kind: str | None = None, limit: int = 200):
+        return self.repo.execution_events.list(session_id=session_id, kind=kind, limit=limit)
 
     def pending_count(self, session_id: str) -> int:
         return self.runtime.pending_count(session_id)

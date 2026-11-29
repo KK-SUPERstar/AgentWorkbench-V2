@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "stop_requested": true,
+  "turn": {
+    "id": "turn_8d89e8e356806588",
+    "session_id": "sess_3ca489c08822db69",
+    "seq": 1,
+    "trigger": "user",
+    "collaboration_id": null,
+    "source_delivery_id": null,
+    "status": "cancelled",
+    "error": "用户停止",
+    "usage_json": null,
+    "started_at": "2026-11-29T16:08:49.935+00:00",
+    "finished_at": "2026-11-29T16:08:59.309+00:00",
+    "created_at": "2026-11-29T16:08:49.747+00:00"
+  },
+  "tool": {
+    "id": "tc_5145b6fc0f5557d2",
+    "session_id": "sess_3ca489c08822db69",
+    "turn_id": "turn_8d89e8e356806588",
+    "call_id": "call_00_916y8zoJTgTwytkACIDx3186",
+    "tool_name": "run_command",
+    "args_json": "{\"command\":\"$i=0; while ($i -lt 90) { Add-Content -LiteralPath 'cancel_probe.log' -Value $i; Start-Sleep -Seconds 1; $i++ }\",\"timeout\":120}",
+    "status": "cancelled",
+    "stdout": null,
+    "stderr": null,
+    "exit_code": null,
+    "result_text": null,
+    "error": null,
+    "duration_ms": null,
+    "attachment_path": null,
+    "created_at": "2026-11-29T16:08:53.859+00:00",
+    "finished_at": "2026-11-29T16:08:59.009+00:00"
+  },
+  "cancel_latency_s": 4.19,
+  "heartbeat_size_before_cancel": 3,
+  "heartbeat_size_at_cancel": 12,
+  "heartbeat_size_after_4s": 12,
+  "assistant_messages": []
+}

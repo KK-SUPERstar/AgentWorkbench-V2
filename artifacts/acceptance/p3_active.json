@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "collaboration_id": "collab_ff9630708dc7bf51",
+  "mode": "active",
+  "sessions": [
+    "sess_3dd1148062d68812",
+    "sess_f0c374bb58e67e73"
+  ],
+  "delivery": {
+    "id": "dlv_babf5b3f3422f667",
+    "collaboration_id": "collab_ff9630708dc7bf51",
+    "sender_session_id": "sess_3dd1148062d68812",
+    "recipient_session_id": "sess_f0c374bb58e67e73",
+    "source_turn_id": "turn_9ea80aeb499820ab",
+    "causation_id": "turn_9ea80aeb499820ab",
+    "body": "ACTIVE-PING",
+    "status": "completed",
+    "attempt_count": 1,
+    "created_at": "2026-11-29T15:48:01.454+00:00",
+    "claimed_at": "2026-11-29T15:48:02.809+00:00",
+    "completed_at": "2026-11-29T15:48:20.162+00:00",
+    "error": null
+  },
+  "send_message_tool_calls": [
+    {
+      "tool_name": "send_message",
+      "status": "success",
+      "args_json": "{\"target_session_id\":\"sess_f0c374bb58e67e73\",\"content\":\"ACTIVE-PING\"}",
+      "result_text": "{\"status\":\"queued\",\"delivery_id\":\"dlv_babf5b3f3422f667\"}"
+    }
+  ],
+  "turns": [
+    {
+      "session_id": "sess_3dd1148062d68812",
+      "status": "completed",
+      "error": null
+    },
+    {
+      "session_id": "sess_f0c374bb58e67e73",
+      "status": "completed",
+      "error": null
+    }
+  ]
+}

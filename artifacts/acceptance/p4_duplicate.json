@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "tool_calls": [
+    {
+      "tool_name": "send_message",
+      "status": "success",
+      "result_text": "{\"status\":\"queued\",\"delivery_id\":\"dlv_8d163e5c1aa0f00b\"}"
+    },
+    {
+      "tool_name": "send_message",
+      "status": "error",
+      "result_text": "{\"status\":\"error\",\"error\":\"重复投递已忽略\"}"
+    }
+  ],
+  "delivery_count": 1,
+  "deliveries": [
+    {
+      "status": "completed",
+      "body": "DUPLICATE-TEST"
+    }
+  ],
+  "turns": [
+    {
+      "session_id": "sess_6dd199624e4b2475",
+      "status": "completed"
+    },
+    {
+      "session_id": "sess_0eace3c84f3bff6b",
+      "status": "completed"
+    }
+  ],
+  "duplicate_error_observed": true
+}

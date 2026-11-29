@@ -13,6 +13,7 @@ dist/
 
 # Local scratch / secrets / runtime state
 .p0tmp/
+.acceptance/
 tmp/
 *.log
 *.db

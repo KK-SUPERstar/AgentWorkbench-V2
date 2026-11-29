@@ -30,7 +30,7 @@ def make_session(model: ModelConfig) -> Session:
 
 
 def test_migration_version(repo):
-    assert current_version(repo.db) == 2
+    assert current_version(repo.db) == 3
 
 
 def test_model_and_session_crud(repo):

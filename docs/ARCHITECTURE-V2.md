@@ -50,7 +50,7 @@ class AgentAdapter(ABC):
 - `sessions.adapter_type`：`pydantic_ai`（V1.0）或 `web_playwright`（V1.1 验证通过后开放）。
 - `collaboration_members`：一次协作的成员集合，支持 N 个会话。
 - `collaboration_edges`：`(source_session_id, target_session_id)` 有向边；`forward_mode` 预留 `full | summary`。
-- 完成事件只按出边投递；每条投递有唯一键 `(collaboration_id, source_turn_id, target_session_id)`，重复自动忽略。
+- 完成事件只按出边投递；显式图没有出边的会话是终止节点，不再走旧版“回投发起者”兼容逻辑。每条投递有唯一键 `(collaboration_id, source_turn_id, target_session_id)`，重复自动忽略。
 - `max_deliveries` 按协作全局计数；广播会一次性产生多条投递，仍受同一预算与停止条件约束。
 - 自动接力（relay）与主动通信（active）共用同一消息总线；每个协作只选一种模式，避免重复触发。
 
@@ -59,6 +59,8 @@ class AgentAdapter(ABC):
 - `SessionWorker` 阻塞在 `asyncio.Queue.get()`；空闲时不调用模型、不消耗 token。
 - 投递写入 SQLite 后 `asyncio.Event`/队列唤醒目标 worker；数据库是事实来源。
 - 应用启动扫描 `queued` 投递并唤醒；`claimed/running` 视为 `uncertain`，不自动重放外部操作。
+- Runtime 每 180 秒执行一次 `scan_pending()`，补偿丢失的 asyncio 唤醒；默认值可由 `AGENT_WORKBENCH_IDLE_SCAN_SECONDS` 覆盖。扫描只读 SQLite，不调用模型。
+- `ExecutionEventRecorder` 订阅 EventBus，把 turn、tool、command、file_change、test_result、model_output、usage 写入 `execution_events`；原始流式 token 不逐条落库，最终输出以 `model_output` 为准。
 - Web Adapter 的“完成”必须综合多个信号（输入已发送、生成中、停止按钮消失、复制按钮可用），不能单靠固定等待。
 
 ## 6. 单进程 vs 独立后台进程
@@ -86,3 +88,4 @@ V1.1 若确实需要“GUI 崩溃后任务继续”，再引入本地 supervisor
 - 2026-11-29：V1.0 不实现 Web Agent；Playwright 仅做机制可行性验证。
 - 2026-11-29：V1.0 保持单进程；Runtime 代码层与 GUI 解耦，独立进程留 V1.1。
 - 2026-11-29：Pydantic AI 只是 `PydanticAIAdapter` 的内部实现，不是产品 Runtime。
+- 2026-11-29：执行事件成为监督数据基础；Supervisor 设计为普通 Agent 能力配置，不拆独立进程，不创建子 Agent。V1.0 不实现，见产品文档第 07 章。

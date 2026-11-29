@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "wake_delay_s": 191.11,
+  "delivery_id": "dlv_d684feef23f8fded",
+  "delivery_status": "completed",
+  "turns": [
+    {
+      "id": "turn_fccb01bdab50d29a",
+      "session_id": "sess_edd1f48958410c6d",
+      "seq": 1,
+      "trigger": "delivery",
+      "collaboration_id": "collab_bb5136cad886288a",
+      "source_delivery_id": "dlv_d684feef23f8fded",
+      "status": "completed",
+      "error": null,
+      "usage_json": "{\"input_tokens\":469,\"output_tokens\":34,\"requests\":1,\"tool_calls\":0,\"cost\":\"0.00037686\",\"details\":{\"prompt_cache_hit_tokens\":0,\"prompt_cache_miss_tokens\":469,\"reasoning_tokens\":26}}",
+      "started_at": "2026-11-29T16:08:25.684+00:00",
+      "finished_at": "2026-11-29T16:08:32.908+00:00",
+      "created_at": "2026-11-29T16:08:25.498+00:00"
+    }
+  ],
+  "assistant_output": "IDLE-WAKE-OK",
+  "note": "No wake was sent after enqueue; recovery must come from the 180s watchdog."
+}

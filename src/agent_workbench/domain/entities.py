@@ -163,6 +163,20 @@ class CollaborationEdge:
 
 
 @dataclass(slots=True)
+class ExecutionEvent:
+    id: str
+    session_id: str | None
+    turn_id: str | None
+    task_id: str | None
+    collaboration_id: str | None
+    kind: str
+    tool_name: str | None
+    status: str | None
+    payload: dict[str, Any] = field(default_factory=dict)
+    created_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
 class Usage:
     input_tokens: int = 0
     output_tokens: int = 0

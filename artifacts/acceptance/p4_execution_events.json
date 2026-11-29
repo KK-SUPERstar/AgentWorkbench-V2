@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "session_id": "sess_ffc2509583db0f65",
+  "turn": {
+    "id": "turn_f6df872e78445743",
+    "session_id": "sess_ffc2509583db0f65",
+    "seq": 1,
+    "trigger": "user",
+    "collaboration_id": null,
+    "source_delivery_id": null,
+    "status": "completed",
+    "error": null,
+    "usage_json": "{\"input_tokens\":5627,\"output_tokens\":327,\"requests\":3,\"tool_calls\":2,\"cost\":\"0.001993024\",\"details\":{\"prompt_cache_hit_tokens\":3712,\"prompt_cache_miss_tokens\":1915,\"reasoning_tokens\":163}}",
+    "started_at": "2026-11-29T16:11:04.129+00:00",
+    "finished_at": "2026-11-29T16:11:19.668+00:00",
+    "created_at": "2026-11-29T16:11:03.940+00:00"
+  },
+  "event_counts": {
+    "command": 1,
+    "file_change": 1,
+    "model_output": 1,
+    "session_created": 1,
+    "session_status": 6,
+    "test_result": 1,
+    "tool_call": 2,
+    "tool_result": 2,
+    "turn_finished": 1,
+    "turn_started": 1
+  },
+  "tool_calls": [
+    {
+      "tool_name": "write_file",
+      "status": "success",
+      "exit_code": null,
+      "result_text": "Wrote 8 chars (1 lines) to event_probe.txt. [hash:2e7061315ce9]"
+    },
+    {
+      "tool_name": "run_command",
+      "status": "success",
+      "exit_code": 0,
+      "result_text": "{\"status\":\"success\",\"tool\":\"run_command\",\"exit_code\":0,\"stdout\":\".                                                                        [100%]\\r\\n1 passed in 0.34s\\r\\n\",\"stderr\":\"G:\\\\AgentWorkbench\\\\.venv\\\\Lib\\\\site-packages\\\\pytest_asyncio\\\\plugin.py:306: PytestDeprecationWarning: The configuration option \\\"asyncio_default_fixture_loop_scope\\\" is unset.\\r\\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \\\"function\\\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \\\"function\\\", \\\"class\\\", \\\"module\\\", \\\"package\\\", \\\"session\\\". Set it to \\\"fixture-scope\\\" to keep the current behavior.\\r\\n\\r\\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\\r\\n\",\"duration_ms\":3043,\"truncated\":false,\"attachment_path\":\"G:\\\\AgentWorkbench\\\\.acceptance\\\\p4_events\\\\state\\\\data\\\\attachments\\\\sess_ffc2509583db0f65\\\\run_command_out_d36956bbb842627c.log\"}"
+    }
+  ],
+  "file_change": {
+    "path": "event_probe.txt",
+    "added": null,
+    "removed": null,
+    "result": "Wrote 8 chars (1 lines) to event_probe.txt. [hash:2e7061315ce9]"
+  },
+  "command": {
+    "command": "& G:\\AgentWorkbench\\.venv\\Scripts\\python.exe -m pytest -q G:\\AgentWorkbench\\tests\\test_execution_events.py",
+    "cwd": null,
+    "exit_code": 0,
+    "stdout": ".                                                                        [100%]\r\n1 passed in 0.34s\r\n",
+    "stderr": "G:\\AgentWorkbench\\.venv\\Lib\\site-packages\\pytest_asyncio\\plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\r\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\r\n\r\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\r\n"
+  },
+  "test_result": {
+    "command": "& G:\\AgentWorkbench\\.venv\\Scripts\\python.exe -m pytest -q G:\\AgentWorkbench\\tests\\test_execution_events.py",
+    "exit_code": 0
+  },
+  "model_output": {
+    "text": "EVENT-DONE"
+  },
+  "usage_event": {
+    "usage": {
+      "input_tokens": 5627,
+      "output_tokens": 327,
+      "requests": 3,
+      "tool_calls": 2,
+      "cost": "0.001993024",
+      "details": {
+        "prompt_cache_hit_tokens": 3712,
+        "prompt_cache_miss_tokens": 1915,
+        "reasoning_tokens": 163
+      }
+    },
+    "status": "completed",
+    "error": null
+  },
+  "file_written": true,
+  "file_content": "EVENT-OK"
+}

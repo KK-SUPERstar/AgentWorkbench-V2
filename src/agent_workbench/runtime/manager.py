@@ -4,7 +4,7 @@ from typing import Any
 
 import asyncio
 
-from agent_workbench.config import DEFAULT_MAX_CONCURRENT_INFERENCE
+from agent_workbench.config import DEFAULT_IDLE_SCAN_INTERVAL, DEFAULT_MAX_CONCURRENT_INFERENCE
 from agent_workbench.domain.entities import Collaboration, Turn
 from agent_workbench.domain.enums import (
     CollaborationDirection,
@@ -43,6 +43,8 @@ class RuntimeManager:
         self.bus = DurableMessageBus(repo, event_bus)
         self.bus.set_wake(self._wake)
         self._started = False
+        self._watchdog_task: asyncio.Task | None = None
+        self.idle_scan_interval = DEFAULT_IDLE_SCAN_INTERVAL
 
     async def start(self) -> None:
         if self._started:
@@ -52,6 +54,16 @@ class RuntimeManager:
         uncertain = self.bus.recover_startup()
         if uncertain:
             self.event_bus.emit("delivery", None, status="recovered_uncertain", count=uncertain)
+        await self.scan_pending()
+        self._watchdog_task = asyncio.create_task(self._watchdog_loop(), name="runtime-idle-watchdog")
+
+    async def scan_pending(self) -> list[str]:
+        """Wake sessions with durable pending deliveries.
+
+        This is a safety net for lost asyncio wake-ups. SQLite remains the
+        source of truth; the scan itself never calls a model.
+        """
+        woken: list[str] = []
         for session in self.repo.sessions.list(include_archived=True):
             if session.archived:
                 continue
@@ -59,8 +71,27 @@ class RuntimeManager:
             collab = self.repo.collaborations.active_for_session(session.id)
             if pending or collab:
                 self.ensure_worker(session.id)
-                if pending:
-                    await self.bus.notify_pending(session.id)
+            if pending:
+                await self.bus.notify_pending(session.id)
+                woken.append(session.id)
+        return woken
+
+    async def _watchdog_loop(self) -> None:
+        while self._started:
+            try:
+                await asyncio.sleep(self.idle_scan_interval)
+            except asyncio.CancelledError:
+                return
+            if not self._started:
+                return
+            try:
+                woken = await self.scan_pending()
+                self.event_bus.emit(
+                    "runtime", None, status="idle_scan",
+                    interval_s=self.idle_scan_interval, woken_sessions=woken,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.event_bus.emit("error", None, message=f"空闲扫描失败：{redact(str(exc))}")
 
     def ensure_worker(self, session_id: str) -> SessionWorker:
         worker = self.workers.get(session_id)
@@ -112,8 +143,9 @@ class RuntimeManager:
         if collab.direction == CollaborationDirection.ONE_WAY.value and turn.session_id != collab.initiator_session_id:
             return
         targets = self.repo.collab_edges.targets(collab.id, turn.session_id)
-        if not targets:
-            # Backward compatibility for collaborations created before the graph migration.
+        if not targets and not self.repo.collab_edges.list(collab.id):
+            # Backward compatibility only for collaborations created before the graph migration.
+            # An explicit graph with no outgoing edge for this session is terminal for it.
             fallback = (
                 collab.partner_session_id
                 if turn.session_id == collab.initiator_session_id
@@ -301,6 +333,14 @@ class RuntimeManager:
         return self.repo.collaborations.active_for_session(session_id)
 
     async def shutdown(self) -> None:
+        self._started = False
+        if self._watchdog_task is not None:
+            self._watchdog_task.cancel()
+            try:
+                await self._watchdog_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._watchdog_task = None
         for worker in list(self.workers.values()):
             await worker.shutdown()
         self.workers.clear()

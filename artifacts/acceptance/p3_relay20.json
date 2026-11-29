@@ -1,0 +1,191 @@
+{
+  "ok": true,
+  "mode": "relay",
+  "direction": "two_way",
+  "max_deliveries": 20,
+  "collaboration_id": "collab_b52c2158d1f71bdf",
+  "sessions": [
+    "sess_ae3ebdb050eda0dd",
+    "sess_5bf30f885508093f"
+  ],
+  "elapsed_s": 275.61,
+  "collaboration_status": "ended",
+  "ended_reason": "达到最大投递轮数",
+  "delivery_count": 20,
+  "deliveries": [
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_cb048ef8baac2752",
+      "body_len": 8
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_be6b3e163dca7ba8",
+      "body_len": 41
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_7183f3769a6365c6",
+      "body_len": 62
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_76fa81b01eb4c276",
+      "body_len": 40
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_ffa699998926048f",
+      "body_len": 92
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_e228cac57d833e24",
+      "body_len": 50
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_c2c63ff0d4611499",
+      "body_len": 167
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_732fb73cae74b261",
+      "body_len": 94
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_8631fa21faa2c41f",
+      "body_len": 246
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_894055d058d6ccc1",
+      "body_len": 86
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_ac01bbe215b0bbd2",
+      "body_len": 78
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_1d54716bf99e2259",
+      "body_len": 12
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_ee56e4fa8a60a8bf",
+      "body_len": 44
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_decaa1dfbb41cee5",
+      "body_len": 49
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_7a922b5181e25979",
+      "body_len": 19
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_7b30fcc4c6bc11c4",
+      "body_len": 73
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_2def53033665b076",
+      "body_len": 97
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_1fa5cd3d7162b44b",
+      "body_len": 43
+    },
+    {
+      "sender": "sess_ae3ebdb050eda0dd",
+      "recipient": "sess_5bf30f885508093f",
+      "status": "completed",
+      "source_turn_id": "turn_13cb64aab3602537",
+      "body_len": 60
+    },
+    {
+      "sender": "sess_5bf30f885508093f",
+      "recipient": "sess_ae3ebdb050eda0dd",
+      "status": "completed",
+      "source_turn_id": "turn_04aabd12c84bed1f",
+      "body_len": 11
+    }
+  ],
+  "unique_delivery_keys": 20,
+  "turns": 21,
+  "turn_statuses": [
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed",
+    "completed"
+  ],
+  "failed_turns": [],
+  "usage_sum": {
+    "input_tokens": 86140,
+    "output_tokens": 7055,
+    "requests": 121,
+    "tool_calls": 0
+  },
+  "manual_wakes": 0,
+  "source": "real DeepSeek end-to-end run; database retained at .acceptance/p3_relay20"
+}

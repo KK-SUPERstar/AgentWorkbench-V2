@@ -8,6 +8,7 @@ from agent_workbench.domain.entities import (
     Collaboration,
     CollaborationEdge,
     Delivery,
+    ExecutionEvent,
     Message,
     ModelConfig,
     Session,
@@ -860,6 +861,64 @@ class SettingsRepository:
         self.set(key, _dumps(value))
 
 
+class ExecutionEventRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def add(self, event: ExecutionEvent) -> ExecutionEvent:
+        now = event.created_at or utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO execution_events(
+                    id, session_id, turn_id, task_id, collaboration_id, kind,
+                    tool_name, status, payload_json, created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event.id, event.session_id, event.turn_id, event.task_id,
+                    event.collaboration_id, event.kind, event.tool_name,
+                    event.status, _dumps(event.payload), now,
+                ),
+            )
+        event.created_at = now
+        return event
+
+    def list(
+        self,
+        *,
+        session_id: str | None = None,
+        turn_id: str | None = None,
+        kind: str | None = None,
+        limit: int = 200,
+    ) -> list[ExecutionEvent]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if session_id:
+            clauses.append("session_id=?")
+            params.append(session_id)
+        if turn_id:
+            clauses.append("turn_id=?")
+            params.append(turn_id)
+        if kind:
+            clauses.append("kind=?")
+            params.append(kind)
+        sql = "SELECT * FROM execution_events"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return [
+            ExecutionEvent(
+                id=r["id"], session_id=r["session_id"], turn_id=r["turn_id"],
+                task_id=r["task_id"], collaboration_id=r["collaboration_id"],
+                kind=r["kind"], tool_name=r["tool_name"], status=r["status"],
+                payload=_loads(r["payload_json"], {}), created_at=r["created_at"],
+            )
+            for r in self.db.query(sql, params)
+        ]
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -874,4 +933,5 @@ class Repository:
         self.collaborations = CollaborationRepository(db)
         self.collab_edges = CollaborationEdgeRepository(db)
         self.deliveries = DeliveryRepository(db)
+        self.execution_events = ExecutionEventRepository(db)
         self.settings = SettingsRepository(db)

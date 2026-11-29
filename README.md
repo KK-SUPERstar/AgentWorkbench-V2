@@ -2,7 +2,7 @@
 
 Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
 
-> 当前状态：P0（API Agent 主链路）通过；P1–P3 开发中，P4/P5 未完成。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/P0-VERIFICATION.md`。
+> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；P5 待开始。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/P3-P4-ACCEPTANCE.md`、`docs/MEMORY-AUDIT.md`。
 
 ## 核心能力（V1.0）
 
@@ -12,7 +12,8 @@ Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程�
 - 本地工具：`list_files`、`read_file`、`search_files`、`write_file`、`apply_patch`、`run_command`、`git_status`。
 - 会话级权限：默认只读；显式开启写入与终端。
 - 会话通信：relay 自动接力 / active 主动通信；用户可配置有向通信边，支持双向、顺序、循环、广播；持久化投递、去重、预算与异常状态。
-- 断线恢复：SQLite WAL + 待处理投递扫描；结果未知的外部操作标记 `uncertain`，不自动重放。
+- 执行事件审计：`execution_events` 持久化 turn、工具、命令、文件变更、测试结果、模型输出与 usage，供后续 Supervisor 消费。
+- 断线恢复：SQLite WAL + 待处理投递扫描 + 180 秒空闲 watchdog；结果未知的外部操作标记 `uncertain`，不自动重放。
 - 关闭主窗口隐藏到托盘，后台 worker 继续运行。
 
 ## 技术基线

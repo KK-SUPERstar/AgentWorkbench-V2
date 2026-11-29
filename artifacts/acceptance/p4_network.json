@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "outage_turn": {
+    "status": "failed",
+    "error": "ModelConnectionError: Connection error."
+  },
+  "recovery_turn": {
+    "id": "turn_939cfb12ba7bbaa4",
+    "session_id": "sess_91808774257455ba",
+    "seq": 2,
+    "trigger": "user",
+    "collaboration_id": null,
+    "source_delivery_id": null,
+    "status": "completed",
+    "error": null,
+    "usage_json": "{\"input_tokens\":466,\"output_tokens\":6,\"requests\":1,\"tool_calls\":0,\"cost\":\"0.00031944\",\"details\":{\"prompt_cache_hit_tokens\":0,\"prompt_cache_miss_tokens\":466,\"reasoning_tokens\":0}}",
+    "started_at": "2026-11-29T16:06:47.076+00:00",
+    "finished_at": "2026-11-29T16:06:54.158+00:00",
+    "created_at": "2026-11-29T16:06:46.860+00:00"
+  },
+  "assistant_output": "NET-BACK-OK",
+  "injection": "model base_url pointed at closed 127.0.0.1:9; recovered to real DeepSeek endpoint without restarting the session"
+}

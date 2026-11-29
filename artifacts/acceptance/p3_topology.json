@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "name": "sequential",
+      "collaboration_id": "collab_ac857c49f2b202ab",
+      "expected_pairs": 2,
+      "actual_pairs": 2,
+      "pairs_match": true,
+      "delivery_statuses": [
+        "completed",
+        "completed"
+      ],
+      "turn_statuses": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "ok": true
+    },
+    {
+      "name": "cycle",
+      "collaboration_id": "collab_6b058c2df155fefd",
+      "expected_pairs": 3,
+      "actual_pairs": 3,
+      "pairs_match": true,
+      "delivery_statuses": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "turn_statuses": [
+        "completed",
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "ok": true
+    },
+    {
+      "name": "broadcast",
+      "collaboration_id": "collab_e8aed08d1f95e768",
+      "expected_pairs": 2,
+      "actual_pairs": 2,
+      "pairs_match": true,
+      "delivery_statuses": [
+        "completed",
+        "completed"
+      ],
+      "turn_statuses": [
+        "completed",
+        "completed",
+        "completed"
+      ],
+      "ok": true
+    }
+  ]
+}

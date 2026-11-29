@@ -188,6 +188,29 @@ MIGRATIONS: list[tuple[int, str]] = [
                    'full', created_at FROM collaborations WHERE direction='two_way';
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE IF NOT EXISTS execution_events (
+            id TEXT PRIMARY KEY,
+            session_id TEXT,
+            turn_id TEXT,
+            task_id TEXT,
+            collaboration_id TEXT,
+            kind TEXT NOT NULL,
+            tool_name TEXT,
+            status TEXT,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_exec_session_time
+            ON execution_events(session_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_exec_turn
+            ON execution_events(turn_id);
+        CREATE INDEX IF NOT EXISTS idx_exec_kind_time
+            ON execution_events(kind, created_at);
+        """,
+    ),
 ]
 
 

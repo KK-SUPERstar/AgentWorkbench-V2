@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "before_restart": {
+    "status": "queued",
+    "attempt_count": 0
+  },
+  "before_turns": 0,
+  "after_restart": {
+    "delivery_status": "completed",
+    "turns": [
+      {
+        "id": "turn_3f7b7861679a235e",
+        "session_id": "sess_983e01c690c953a7",
+        "seq": 1,
+        "trigger": "delivery",
+        "collaboration_id": "collab_193a05a26bcadae9",
+        "source_delivery_id": "dlv_53b5551ccd5e86e6",
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":466,\"output_tokens\":6,\"requests\":1,\"tool_calls\":0,\"cost\":\"0.00031944\",\"details\":{\"prompt_cache_hit_tokens\":0,\"prompt_cache_miss_tokens\":466,\"reasoning_tokens\":0}}",
+        "started_at": "2026-11-29T16:05:49.165+00:00",
+        "finished_at": "2026-11-29T16:05:58.929+00:00",
+        "created_at": "2026-11-29T16:05:48.968+00:00"
+      }
+    ],
+    "assistant_output": "RESTART-OK"
+  },
+  "recovery_latency_s": 13.45,
+  "process_note": "phase 1 exited before this process started"
+}
