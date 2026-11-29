@@ -9,9 +9,12 @@ from agent_workbench.domain.entities import (
     CollaborationEdge,
     Delivery,
     ExecutionEvent,
+    ExternalEffect,
     Message,
     ModelConfig,
+    RecoveryAction,
     Session,
+    Task,
     ToolCall,
     Turn,
     utc_now,
@@ -79,6 +82,7 @@ def _turn(row: sqlite3.Row) -> Turn:
         status=row["status"],
         collaboration_id=row["collaboration_id"],
         source_delivery_id=row["source_delivery_id"],
+        task_id=row["task_id"] if "task_id" in row.keys() else None,
         error=row["error"],
         usage=_loads(row["usage_json"], None),
         started_at=row["started_at"],
@@ -110,6 +114,7 @@ def _tool_call(row: sqlite3.Row) -> ToolCall:
         tool_name=row["tool_name"],
         args=_loads(row["args_json"], None),
         status=row["status"],
+        task_id=row["task_id"] if "task_id" in row.keys() else None,
         stdout=row["stdout"],
         stderr=row["stderr"],
         exit_code=row["exit_code"],
@@ -135,6 +140,7 @@ def _collaboration(row: sqlite3.Row) -> Collaboration:
         initial_task=row["initial_task"],
         stop_condition=row["stop_condition"],
         ended_reason=row["ended_reason"],
+        task_id=row["task_id"] if "task_id" in row.keys() else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -151,10 +157,43 @@ def _delivery(row: sqlite3.Row) -> Delivery:
         body=row["body"],
         status=row["status"],
         attempt_count=int(row["attempt_count"]),
+        task_id=row["task_id"] if "task_id" in row.keys() else None,
         created_at=row["created_at"],
         claimed_at=row["claimed_at"],
         completed_at=row["completed_at"],
         error=row["error"],
+    )
+
+
+def _task(row: sqlite3.Row) -> Task:
+    return Task(
+        id=row["id"], title=row["title"], goal=row["goal"], status=row["status"],
+        owner_session_id=row["owner_session_id"],
+        constraints=_loads(row["constraints_json"], {}),
+        budget=_loads(row["budget_json"], {}),
+        progress=_loads(row["progress_json"], {}),
+        acceptance=_loads(row["acceptance_json"], {}),
+        created_at=row["created_at"], updated_at=row["updated_at"],
+        started_at=row["started_at"], finished_at=row["finished_at"],
+    )
+
+
+def _recovery_action(row: sqlite3.Row) -> RecoveryAction:
+    return RecoveryAction(
+        id=row["id"], delivery_id=row["delivery_id"], action=row["action"],
+        actor=row["actor"], note=row["note"], before_status=row["before_status"],
+        after_status=row["after_status"], created_at=row["created_at"],
+    )
+
+
+def _external_effect(row: sqlite3.Row) -> ExternalEffect:
+    return ExternalEffect(
+        id=row["id"], idempotency_key=row["idempotency_key"],
+        session_id=row["session_id"], tool_name=row["tool_name"], status=row["status"],
+        delivery_id=row["delivery_id"], turn_id=row["turn_id"], task_id=row["task_id"],
+        tool_call_id=row["tool_call_id"], args_hash=row["args_hash"],
+        result_json=row["result_json"], error=row["error"],
+        created_at=row["created_at"], updated_at=row["updated_at"],
     )
 
 
@@ -348,6 +387,7 @@ class TurnRepository:
         trigger: str,
         collaboration_id: str | None = None,
         source_delivery_id: str | None = None,
+        task_id: str | None = None,
         status: str = "queued",
     ) -> Turn:
         with self.db.transaction() as conn:
@@ -361,15 +401,16 @@ class TurnRepository:
                 """
                 INSERT INTO turns(
                     id, session_id, seq, trigger, collaboration_id, source_delivery_id,
-                    status, created_at
-                ) VALUES (?,?,?,?,?,?,?,?)
+                    task_id, status, created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?)
                 """,
-                (turn_id, session_id, seq, trigger, collaboration_id, source_delivery_id, status, now),
+                (turn_id, session_id, seq, trigger, collaboration_id, source_delivery_id,
+                 task_id, status, now),
             )
         return Turn(
             id=turn_id, session_id=session_id, seq=seq, trigger=trigger,
             collaboration_id=collaboration_id, source_delivery_id=source_delivery_id,
-            status=status, created_at=now,
+            task_id=task_id, status=status, created_at=now,
         )
 
     def get(self, turn_id: str) -> Turn | None:
@@ -396,11 +437,28 @@ class TurnRepository:
         )
 
     def mark_interrupted(self) -> int:
+        """Mark in-flight turns as interrupted, never as model failures.
+
+        A hard kill leaves the real execution outcome unknown; the UI must show
+        this state and rely on recovery/delivery records instead of silently
+        replaying the turn.
+        """
         rows = self.db.query("SELECT id FROM turns WHERE status IN ('queued','running')")
+        now = utc_now()
         for row in rows:
             self.db.execute(
-                "UPDATE turns SET status='failed', error=?, finished_at=? WHERE id=?",
-                ("应用上次退出时该轮次未完成", utc_now(), row["id"]),
+                "UPDATE turns SET status='interrupted', error=?, finished_at=? WHERE id=?",
+                ("应用上次退出时该轮次未完成，需人工确认", now, row["id"]),
+            )
+        return len(rows)
+
+    def mark_running_tools_uncertain(self, reason: str = "进程中断，工具执行结果未知") -> int:
+        rows = self.db.query("SELECT id FROM tool_calls WHERE status='running'")
+        now = utc_now()
+        for row in rows:
+            self.db.execute(
+                "UPDATE tool_calls SET status='uncertain', error=?, finished_at=? WHERE id=?",
+                (reason, now, row["id"]),
             )
         return len(rows)
 
@@ -466,18 +524,21 @@ class ToolCallRepository:
         call_id: str,
         tool_name: str,
         args: dict[str, Any] | None,
+        task_id: str | None = None,
     ) -> ToolCall:
         now = utc_now()
         with self.db.transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO tool_calls(
-                    id, session_id, turn_id, call_id, tool_name, args_json, status, created_at
-                ) VALUES (?,?,?,?,?,?,?,?)
+                    id, session_id, turn_id, call_id, tool_name, args_json, task_id, status, created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(session_id, call_id) DO UPDATE SET
-                    tool_name=excluded.tool_name, args_json=excluded.args_json
+                    tool_name=excluded.tool_name, args_json=excluded.args_json,
+                    task_id=COALESCE(excluded.task_id, tool_calls.task_id)
                 """,
-                (tool_call_id, session_id, turn_id, call_id, tool_name, _dumps(args) if args else None, "running", now),
+                (tool_call_id, session_id, turn_id, call_id, tool_name,
+                 _dumps(args) if args else None, task_id, "running", now),
             )
         row = self.db.query_one("SELECT * FROM tool_calls WHERE session_id=? AND call_id=?", (session_id, call_id))
         assert row is not None
@@ -537,13 +598,14 @@ class CollaborationRepository:
                 INSERT INTO collaborations(
                     id, mode, initiator_session_id, partner_session_id, direction, status,
                     max_deliveries, delivery_count, initial_task, stop_condition, ended_reason,
-                    created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    task_id, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     collab.id, collab.mode, collab.initiator_session_id, collab.partner_session_id,
                     collab.direction, collab.status, collab.max_deliveries, collab.delivery_count,
-                    collab.initial_task, collab.stop_condition, collab.ended_reason, now, now,
+                    collab.initial_task, collab.stop_condition, collab.ended_reason,
+                    collab.task_id, now, now,
                 ),
             )
         collab.created_at = now
@@ -581,6 +643,10 @@ class CollaborationRepository:
             (session_id,),
         )
         return _collaboration(row) if row else None
+
+    def by_task(self, task_id: str) -> list[Collaboration]:
+        rows = self.db.query("SELECT * FROM collaborations WHERE task_id=? ORDER BY created_at", (task_id,))
+        return [_collaboration(r) for r in rows]
 
     def add_member(self, collaboration_id: str, session_id: str, role: str = "member") -> None:
         with self.db.transaction() as conn:
@@ -671,6 +737,7 @@ class DeliveryRepository:
         source_turn_id: str | None,
         causation_id: str | None,
         body: str,
+        task_id: str | None = None,
     ) -> Delivery | None:
         """Insert a delivery. Returns None when the unique key already exists."""
         now = utc_now()
@@ -680,11 +747,11 @@ class DeliveryRepository:
                     """
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
-                        source_turn_id, causation_id, body, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,0,?)
+                        source_turn_id, causation_id, body, task_id, status, attempt_count, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,0,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
-                     source_turn_id, causation_id, body, "queued", now),
+                     source_turn_id, causation_id, body, task_id, "queued", now),
                 )
         except sqlite3.IntegrityError:
             return None
@@ -701,6 +768,7 @@ class DeliveryRepository:
         source_turn_id: str | None,
         causation_id: str | None,
         body: str,
+        task_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         """Atomically enforce collaboration state/budget, then insert with dedupe.
 
@@ -735,11 +803,11 @@ class DeliveryRepository:
                     """
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
-                        source_turn_id, causation_id, body, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,0,?)
+                        source_turn_id, causation_id, body, task_id, status, attempt_count, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,0,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
-                     source_turn_id, causation_id, body, "queued", now),
+                     source_turn_id, causation_id, body, task_id, "queued", now),
                 )
             except sqlite3.IntegrityError:
                 return None, "重复投递已忽略"
@@ -835,6 +903,281 @@ class DeliveryRepository:
                 (utc_now(), reason, row["id"]),
             )
         return len(rows)
+
+
+class TaskRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def create(self, task: Task, session_ids: list[str] | None = None) -> Task:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO tasks(
+                    id, title, goal, status, owner_session_id, constraints_json,
+                    budget_json, progress_json, acceptance_json, created_at, updated_at,
+                    started_at, finished_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    task.id, task.title, task.goal, task.status, task.owner_session_id,
+                    _dumps(task.constraints), _dumps(task.budget), _dumps(task.progress),
+                    _dumps(task.acceptance), task.created_at, task.updated_at,
+                    task.started_at, task.finished_at,
+                ),
+            )
+            for session_id in dict.fromkeys(session_ids or []):
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO task_sessions(task_id, session_id, role, created_at)
+                    VALUES (?,?,?,?)
+                    """,
+                    (task.id, session_id, "owner" if session_id == task.owner_session_id else "member", task.created_at),
+                )
+        return task
+
+    def get(self, task_id: str) -> Task | None:
+        row = self.db.query_one("SELECT * FROM tasks WHERE id=?", (task_id,))
+        return _task(row) if row else None
+
+    def add_session(self, task_id: str, session_id: str, role: str = "member") -> None:
+        self.db.execute(
+            "INSERT OR IGNORE INTO task_sessions(task_id, session_id, role, created_at) VALUES (?,?,?,?)",
+            (task_id, session_id, role, utc_now()),
+        )
+
+    def sessions(self, task_id: str) -> list[str]:
+        rows = self.db.query(
+            "SELECT session_id FROM task_sessions WHERE task_id=? ORDER BY created_at", (task_id,)
+        )
+        return [str(r["session_id"]) for r in rows]
+
+    def list(self, *, status: str | None = None, session_id: str | None = None, limit: int = 100) -> list[Task]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("t.status=?")
+            params.append(status)
+        if session_id:
+            clauses.append("EXISTS(SELECT 1 FROM task_sessions ts WHERE ts.task_id=t.id AND ts.session_id=?)")
+            params.append(session_id)
+        sql = "SELECT t.* FROM tasks t"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY t.updated_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return [_task(r) for r in self.db.query(sql, params)]
+
+    def set_status(
+        self,
+        task_id: str,
+        status: str,
+        *,
+        progress: dict[str, Any] | None = None,
+        acceptance: dict[str, Any] | None = None,
+        finished: bool = False,
+    ) -> Task | None:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            current = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            if current is None:
+                return None
+            started_at = current["started_at"]
+            if started_at is None and status in ("running", "paused", "completed", "failed", "cancelled"):
+                started_at = now
+            finished_at = now if finished else current["finished_at"]
+            conn.execute(
+                """
+                UPDATE tasks SET status=?, progress_json=?, acceptance_json=?,
+                    started_at=?, finished_at=?, updated_at=? WHERE id=?
+                """,
+                (
+                    status,
+                    _dumps(progress if progress is not None else _loads(current["progress_json"], {})),
+                    _dumps(acceptance if acceptance is not None else _loads(current["acceptance_json"], {})),
+                    started_at, finished_at, now, task_id,
+                ),
+            )
+            row = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+        return _task(row) if row else None
+
+    def update_progress(self, task_id: str, progress: dict[str, Any]) -> None:
+        self.db.execute(
+            "UPDATE tasks SET progress_json=?, updated_at=? WHERE id=?",
+            (_dumps(progress), utc_now(), task_id),
+        )
+
+
+class RecoveryRepository:
+    """Manual resolution of uncertain deliveries; never auto-replays."""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def list_uncertain(self) -> list[Delivery]:
+        rows = self.db.query(
+            "SELECT * FROM deliveries WHERE status='uncertain' ORDER BY created_at"
+        )
+        return [_delivery(r) for r in rows]
+
+    def actions(self, delivery_id: str) -> list[RecoveryAction]:
+        rows = self.db.query(
+            "SELECT * FROM recovery_actions WHERE delivery_id=? ORDER BY created_at", (delivery_id,)
+        )
+        return [_recovery_action(r) for r in rows]
+
+    def resolve(
+        self,
+        delivery_id: str,
+        action: str,
+        *,
+        actor: str = "user",
+        note: str | None = None,
+        force: bool = False,
+    ) -> tuple[Delivery | None, str]:
+        if action not in {"requeue", "discard", "accept"}:
+            return None, "未知恢复动作"
+        now = utc_now()
+        with self.db.transaction() as conn:
+            row = conn.execute("SELECT * FROM deliveries WHERE id=?", (delivery_id,)).fetchone()
+            if row is None:
+                return None, "投递不存在"
+            if row["status"] != "uncertain":
+                return None, f"投递状态为 {row['status']}，不能执行人工恢复"
+            effect_count = int(conn.execute(
+                "SELECT COUNT(*) FROM external_effects WHERE delivery_id=? "
+                "AND status IN ('started','succeeded','uncertain')", (delivery_id,)
+            ).fetchone()[0])
+            if action == "requeue":
+                collab = conn.execute(
+                    "SELECT status FROM collaborations WHERE id=?", (row["collaboration_id"],)
+                ).fetchone()
+                if collab is None or collab["status"] != "running":
+                    return None, "协作未处于 running，不能重新投递"
+                if effect_count and not force:
+                    return None, "该投递已产生外部副作用，需人工核验后 force=True 或选择 accept/discard"
+                new_status = "queued"
+                conn.execute(
+                    "UPDATE deliveries SET status=?, error=NULL, claimed_at=NULL, completed_at=NULL WHERE id=?",
+                    (new_status, delivery_id),
+                )
+                conn.execute(
+                    "UPDATE external_effects SET status='requeued', error=?, updated_at=? "
+                    "WHERE delivery_id=? AND status='uncertain'",
+                    (note or "人工核验后强制重新投递", now, delivery_id),
+                )
+            elif action == "accept":
+                new_status = "completed"
+                conn.execute(
+                    "UPDATE deliveries SET status=?, error=?, completed_at=? WHERE id=?",
+                    (new_status, note or "人工核验确认外部操作已完成", now, delivery_id),
+                )
+                conn.execute(
+                    "UPDATE external_effects SET status='accepted', error=?, updated_at=? "
+                    "WHERE delivery_id=? AND status='uncertain'",
+                    (note or "人工核验确认已完成", now, delivery_id),
+                )
+            else:
+                new_status = "failed"
+                conn.execute(
+                    "UPDATE deliveries SET status=?, error=?, completed_at=? WHERE id=?",
+                    (new_status, note or "人工核验后放弃恢复", now, delivery_id),
+                )
+                conn.execute(
+                    "UPDATE external_effects SET status='discarded', error=?, updated_at=? "
+                    "WHERE delivery_id=? AND status='uncertain'",
+                    (note or "人工核验后放弃恢复", now, delivery_id),
+                )
+            conn.execute(
+                """
+                INSERT INTO recovery_actions(
+                    id, delivery_id, action, actor, note, before_status, after_status, created_at
+                ) VALUES (?,?,?,?,?,?,?,?)
+                """,
+                (new_id("rec"), delivery_id, action, actor, note, "uncertain", new_status, now),
+            )
+            updated = conn.execute("SELECT * FROM deliveries WHERE id=?", (delivery_id,)).fetchone()
+        return (_delivery(updated) if updated else None), "ok"
+
+
+class ExternalEffectRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def start(
+        self,
+        *,
+        effect_id: str,
+        idempotency_key: str,
+        session_id: str,
+        tool_name: str,
+        delivery_id: str | None = None,
+        turn_id: str | None = None,
+        task_id: str | None = None,
+        tool_call_id: str | None = None,
+        args_hash: str | None = None,
+    ) -> ExternalEffect:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO external_effects(
+                    id, idempotency_key, delivery_id, session_id, turn_id, task_id,
+                    tool_call_id, tool_name, status, args_hash, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    effect_id, idempotency_key, delivery_id, session_id, turn_id, task_id,
+                    tool_call_id, tool_name, "started", args_hash, now, now,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM external_effects WHERE idempotency_key=?", (idempotency_key,)
+            ).fetchone()
+        assert row is not None
+        return _external_effect(row)
+
+    def finish(
+        self,
+        *,
+        idempotency_key: str,
+        status: str,
+        result: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        self.db.execute(
+            "UPDATE external_effects SET status=?, result_json=?, error=?, updated_at=? WHERE idempotency_key=?",
+            (status, result, error, utc_now(), idempotency_key),
+        )
+
+    def mark_running_uncertain(self, reason: str = "进程中断，外部操作结果未知") -> int:
+        rows = self.db.query("SELECT id FROM external_effects WHERE status='started'")
+        for row in rows:
+            self.db.execute(
+                "UPDATE external_effects SET status='uncertain', error=?, updated_at=? WHERE id=?",
+                (reason, utc_now(), row["id"]),
+            )
+        return len(rows)
+
+    def mark_turn_uncertain(self, turn_id: str, reason: str) -> int:
+        rows = self.db.query(
+            "SELECT id FROM external_effects WHERE turn_id=? AND status='started'",
+            (turn_id,),
+        )
+        # A started effect is unknown; a succeeded one already has a result and
+        # must keep that known outcome.
+        for row in rows:
+            self.db.execute(
+                "UPDATE external_effects SET status='uncertain', error=?, updated_at=? WHERE id=?",
+                (reason, utc_now(), row["id"]),
+            )
+        return len(rows)
+
+    def list_by_delivery(self, delivery_id: str) -> list[ExternalEffect]:
+        rows = self.db.query(
+            "SELECT * FROM external_effects WHERE delivery_id=? ORDER BY created_at", (delivery_id,)
+        )
+        return [_external_effect(r) for r in rows]
 
 
 class SettingsRepository:
@@ -933,5 +1276,8 @@ class Repository:
         self.collaborations = CollaborationRepository(db)
         self.collab_edges = CollaborationEdgeRepository(db)
         self.deliveries = DeliveryRepository(db)
+        self.tasks = TaskRepository(db)
+        self.recovery = RecoveryRepository(db)
+        self.external_effects = ExternalEffectRepository(db)
         self.execution_events = ExecutionEventRepository(db)
         self.settings = SettingsRepository(db)

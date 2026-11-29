@@ -78,6 +78,7 @@ class Turn:
     status: str = "queued"
     collaboration_id: str | None = None
     source_delivery_id: str | None = None
+    task_id: str | None = None
     error: str | None = None
     usage: dict[str, Any] | None = None
     started_at: str | None = None
@@ -107,6 +108,7 @@ class ToolCall:
     tool_name: str
     args: dict[str, Any] | None
     status: str
+    task_id: str | None = None
     stdout: str | None = None
     stderr: str | None = None
     exit_code: int | None = None
@@ -131,6 +133,7 @@ class Collaboration:
     initial_task: str | None = None
     stop_condition: str | None = None
     ended_reason: str | None = None
+    task_id: str | None = None
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
 
@@ -146,10 +149,58 @@ class Delivery:
     body: str
     status: str = "queued"
     attempt_count: int = 0
+    task_id: str | None = None
     created_at: str = field(default_factory=utc_now)
     claimed_at: str | None = None
     completed_at: str | None = None
     error: str | None = None
+
+
+@dataclass(slots=True)
+class Task:
+    id: str
+    title: str
+    goal: str = ""
+    status: str = "draft"
+    owner_session_id: str | None = None
+    constraints: dict[str, Any] = field(default_factory=dict)
+    budget: dict[str, Any] = field(default_factory=dict)
+    progress: dict[str, Any] = field(default_factory=dict)
+    acceptance: dict[str, Any] = field(default_factory=dict)
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+@dataclass(slots=True)
+class RecoveryAction:
+    id: str
+    delivery_id: str
+    action: str
+    actor: str = "user"
+    note: str | None = None
+    before_status: str = "uncertain"
+    after_status: str = "uncertain"
+    created_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
+class ExternalEffect:
+    id: str
+    idempotency_key: str
+    session_id: str
+    tool_name: str
+    status: str = "started"
+    delivery_id: str | None = None
+    turn_id: str | None = None
+    task_id: str | None = None
+    tool_call_id: str | None = None
+    args_hash: str | None = None
+    result_json: str | None = None
+    error: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(slots=True)

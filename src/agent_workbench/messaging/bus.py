@@ -35,6 +35,7 @@ class DurableMessageBus:
         body: str,
         source_turn_id: str | None = None,
         causation_id: str | None = None,
+        task_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         delivery, reason = self.repo.deliveries.enqueue_checked(
             delivery_id=new_id("dlv"),
@@ -44,6 +45,7 @@ class DurableMessageBus:
             source_turn_id=source_turn_id,
             causation_id=causation_id,
             body=body,
+            task_id=task_id,
         )
         if delivery is None:
             self.event_bus.emit(

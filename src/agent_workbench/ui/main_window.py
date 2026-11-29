@@ -32,6 +32,8 @@ from agent_workbench.runtime.events import RuntimeEvent
 from agent_workbench.ui.bridge import UiBridge
 from agent_workbench.ui.collaboration_dialog import CollaborationDialog
 from agent_workbench.ui.dialogs import ModelManagerDialog, SessionDialog
+from agent_workbench.ui.memory_dialog import MemoryDialog
+from agent_workbench.ui.task_dialogs import RecoveryDialog, TaskManagerDialog
 
 
 class MainWindow(QMainWindow):
@@ -67,9 +69,15 @@ class MainWindow(QMainWindow):
         models.triggered.connect(self._manage_models)
         collab = QAction("新建协作", self)
         collab.triggered.connect(self._new_collaboration)
+        tasks = QAction("任务", self)
+        tasks.triggered.connect(self._manage_tasks)
+        recovery = QAction("恢复", self)
+        recovery.triggered.connect(self._manage_recovery)
+        memory = QAction("记忆", self)
+        memory.triggered.connect(self._manage_memory)
         refresh = QAction("刷新", self)
         refresh.triggered.connect(self.refresh_sessions)
-        for action in (new_session, models, collab, refresh):
+        for action in (new_session, models, collab, tasks, recovery, memory, refresh):
             bar.addAction(action)
 
     def _build_ui(self) -> None:
@@ -270,6 +278,16 @@ class MainWindow(QMainWindow):
             return
         if CollaborationDialog(self.service, self).exec():
             self.refresh_sessions()
+
+    def _manage_tasks(self) -> None:
+        TaskManagerDialog(self.service, self).exec()
+
+    def _manage_recovery(self) -> None:
+        RecoveryDialog(self.service, self).exec()
+        self.refresh_sessions()
+
+    def _manage_memory(self) -> None:
+        MemoryDialog(self.service, self).exec()
 
     def _send(self) -> None:
         if not self._current_session_id:

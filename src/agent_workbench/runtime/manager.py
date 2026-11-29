@@ -4,8 +4,12 @@ from typing import Any
 
 import asyncio
 
-from agent_workbench.config import DEFAULT_IDLE_SCAN_INTERVAL, DEFAULT_MAX_CONCURRENT_INFERENCE
-from agent_workbench.domain.entities import Collaboration, Turn
+from agent_workbench.config import (
+    DEFAULT_IDLE_SCAN_INTERVAL,
+    DEFAULT_MAX_CONCURRENT_INFERENCE,
+    memory_dir,
+)
+from agent_workbench.domain.entities import Collaboration, Task, Turn
 from agent_workbench.domain.enums import (
     CollaborationDirection,
     CollaborationMode,
@@ -15,6 +19,7 @@ from agent_workbench.domain.enums import (
 from agent_workbench.messaging.bus import DurableMessageBus
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.memory import MemoryService
 from agent_workbench.runtime.session_worker import SessionWorker
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
@@ -33,11 +38,13 @@ class RuntimeManager:
         event_bus: EventBus,
         conversations: ConversationManager,
         max_concurrent_inference: int = DEFAULT_MAX_CONCURRENT_INFERENCE,
+        memory: MemoryService | None = None,
     ):
         self.repo = repo
         self.credentials = credentials
         self.event_bus = event_bus
         self.conversations = conversations
+        self.memory = memory or MemoryService(memory_dir() / "memory.db", project_id="default")
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.workers: dict[str, SessionWorker] = {}
         self.bus = DurableMessageBus(repo, event_bus)
@@ -50,8 +57,16 @@ class RuntimeManager:
         if self._started:
             return
         self._started = True
-        self.repo.turns.mark_interrupted()
+        interrupted = self.repo.turns.mark_interrupted()
+        uncertain_tools = self.repo.turns.mark_running_tools_uncertain()
+        uncertain_effects = self.repo.external_effects.mark_running_uncertain()
         uncertain = self.bus.recover_startup()
+        if interrupted or uncertain_tools or uncertain_effects:
+            self.event_bus.emit(
+                "runtime", None, status="recovered_interrupted",
+                interrupted_turns=interrupted, uncertain_tools=uncertain_tools,
+                uncertain_effects=uncertain_effects,
+            )
         if uncertain:
             self.event_bus.emit("delivery", None, status="recovered_uncertain", count=uncertain)
         await self.scan_pending()
@@ -105,6 +120,7 @@ class RuntimeManager:
                 credentials=self.credentials,
                 manager=self,
                 inference_semaphore=self.semaphore,
+                memory=self.memory,
             )
             self.workers[session_id] = worker
             worker.start()
@@ -164,12 +180,21 @@ class RuntimeManager:
                 body=output,
                 source_turn_id=turn.id,
                 causation_id=turn.id,
+                task_id=turn.task_id,
             )
             if delivery is None:
                 self.event_bus.emit(
                     "collaboration", collab.id, status="delivery_skipped",
                     reason=reason, collaboration_id=collab.id, target_session_id=target,
                 )
+                if reason == "达到最大投递轮数" and collab.task_id:
+                    self.repo.tasks.set_status(collab.task_id, "completed", finished=True)
+            elif turn.task_id:
+                task = self.repo.tasks.get(turn.task_id)
+                if task is not None:
+                    progress = dict(task.progress)
+                    progress["delivery_count"] = int(progress.get("delivery_count", 0)) + 1
+                    self.repo.tasks.update_progress(turn.task_id, progress)
 
     async def start_collaboration(
         self,
@@ -224,6 +249,18 @@ class RuntimeManager:
             initial_task=initial_task,
             stop_condition=stop_condition,
         )
+        task = Task(
+            id=new_id("task"),
+            title=(initial_task or "协作任务").strip()[:120] or "协作任务",
+            goal=initial_task,
+            status="running",
+            owner_session_id=initiator_session_id,
+            budget={"max_deliveries": max(1, int(max_deliveries))},
+            progress={"collaboration_id": collab.id, "delivery_count": 0},
+            acceptance={"stop_condition": stop_condition} if stop_condition else {},
+        )
+        self.repo.tasks.create(task, members)
+        collab.task_id = task.id
         self.repo.collaborations.create(collab)
         for session_id in members:
             role = "initiator" if session_id == initiator_session_id else (
@@ -253,6 +290,8 @@ class RuntimeManager:
         if collab is None:
             raise KeyError("协作不存在")
         self.repo.collaborations.update_status(collaboration_id, CollaborationStatus.PAUSED.value)
+        if collab.task_id:
+            self.repo.tasks.set_status(collab.task_id, "paused")
         for session_id in self.repo.collaborations.members(collaboration_id):
             self.event_bus.emit("collaboration", session_id, status="paused", collaboration_id=collaboration_id)
 
@@ -263,6 +302,8 @@ class RuntimeManager:
         if collab.status != CollaborationStatus.PAUSED.value:
             return
         self.repo.collaborations.update_status(collaboration_id, CollaborationStatus.RUNNING.value)
+        if collab.task_id:
+            self.repo.tasks.set_status(collab.task_id, "running")
         for session_id in self.repo.collaborations.members(collaboration_id):
             if self.repo.deliveries.pending_count(session_id):
                 await self.bus.notify_pending(session_id)
@@ -273,6 +314,8 @@ class RuntimeManager:
         if collab is None:
             raise KeyError("协作不存在")
         self.repo.collaborations.update_status(collaboration_id, CollaborationStatus.ENDED.value, reason=reason)
+        if collab.task_id:
+            self.repo.tasks.set_status(collab.task_id, "cancelled", finished=True)
         self.repo.deliveries.cancel_for_collaboration(collaboration_id, reason)
         for session_id in self.repo.collaborations.members(collaboration_id):
             worker = self.workers.get(session_id)
@@ -291,6 +334,8 @@ class RuntimeManager:
         self.repo.collaborations.update_status(
             collaboration_id, CollaborationStatus.ENDED.value, reason=reason or "模型结束协作"
         )
+        if collab.task_id:
+            self.repo.tasks.set_status(collab.task_id, "completed", finished=True)
         self.repo.deliveries.cancel_for_collaboration(collaboration_id, reason or "模型结束协作")
         for session_id in self.repo.collaborations.members(collaboration_id):
             self.event_bus.emit("collaboration", session_id, status="ended", collaboration_id=collaboration_id, reason=reason)
@@ -324,6 +369,7 @@ class RuntimeManager:
             body=content,
             source_turn_id=source_turn_id,
             causation_id=source_turn_id,
+            task_id=collab.task_id,
         )
         if delivery is None:
             return {"status": "denied" if "状态" in reason or "授权" in reason else "error", "error": reason}

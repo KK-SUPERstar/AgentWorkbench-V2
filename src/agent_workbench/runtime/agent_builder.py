@@ -65,7 +65,7 @@ def build_agent(
         capabilities.append(
             Memory(
                 store,
-                namespace=f"session:{session.id}",
+                namespace=f"session-{session.id}",
                 agent_name="workbench",
                 inject_memory=True,
             )
@@ -97,6 +97,14 @@ def build_agent(
             "Use list_peers to see authorized targets, send_message to hand work to a peer, and "
             "finish_collaboration when the task is complete. Only those targets are authorized. "
             "Do not invent messages or claim a peer replied.\n"
+        )
+    if deps.memory_context.strip():
+        instructions += (
+            "\n<project-and-shared-memory>\n"
+            f"{deps.memory_context.strip()}\n"
+            "</project-and-shared-memory>\n"
+            "This block is durable project/task context from previous sessions. "
+            "Use it as background; current tool results and user instructions take precedence.\n"
         )
     if session.system_prompt.strip():
         instructions += "\nSession-specific instructions:\n" + session.system_prompt.strip() + "\n"

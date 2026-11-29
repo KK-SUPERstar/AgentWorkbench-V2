@@ -9,14 +9,16 @@ from agent_workbench.config import (
     conversations_db_path,
     db_path,
     ensure_dirs,
+    memory_dir,
 )
-from agent_workbench.domain.entities import Collaboration, ModelConfig, Session
+from agent_workbench.domain.entities import Collaboration, ExternalEffect, ModelConfig, Session, Task
 from agent_workbench.domain.enums import DEFAULT_PERMISSIONS, SessionStatus
 from agent_workbench.providers.probe import ProbeResult, probe_model
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.execution_recorder import ExecutionEventRecorder
 from agent_workbench.runtime.manager import RuntimeManager
+from agent_workbench.runtime.memory import MemoryService
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
@@ -36,6 +38,7 @@ class AppService:
         event_bus: EventBus,
         runtime: RuntimeManager,
         execution_recorder: ExecutionEventRecorder | None = None,
+        memory: MemoryService | None = None,
     ):
         self.repo = repo
         self.credentials = credentials
@@ -43,6 +46,7 @@ class AppService:
         self.event_bus = event_bus
         self.runtime = runtime
         self.execution_recorder = execution_recorder or ExecutionEventRecorder(repo, event_bus)
+        self.memory = memory or runtime.memory
 
     @classmethod
     def create(cls) -> "AppService":
@@ -57,12 +61,17 @@ class AppService:
             repo.settings.get("max_concurrent_inference", str(DEFAULT_MAX_CONCURRENT_INFERENCE))
             or DEFAULT_MAX_CONCURRENT_INFERENCE
         )
+        memory = MemoryService(
+            memory_dir() / "memory.db",
+            project_id=repo.settings.get("project_id", "default") or "default",
+        )
         runtime = RuntimeManager(
             repo=repo,
             credentials=credentials,
             event_bus=event_bus,
             conversations=conversations,
             max_concurrent_inference=max_concurrent,
+            memory=memory,
         )
         return cls(
             repo=repo,
@@ -70,6 +79,7 @@ class AppService:
             conversations=conversations,
             event_bus=event_bus,
             runtime=runtime,
+            memory=memory,
         )
 
     async def start(self) -> None:
@@ -262,6 +272,125 @@ class AppService:
 
     def list_collaborations(self, session_id: str | None = None) -> list[Collaboration]:
         return self.repo.collaborations.list(session_id=session_id)
+
+    # ---- tasks ----------------------------------------------------------
+    def create_task(
+        self,
+        *,
+        title: str,
+        goal: str = "",
+        owner_session_id: str | None = None,
+        session_ids: list[str] | None = None,
+        constraints: dict[str, Any] | None = None,
+        budget: dict[str, Any] | None = None,
+        acceptance: dict[str, Any] | None = None,
+        status: str = "draft",
+    ) -> Task:
+        if not title.strip():
+            raise ValueError("任务标题不能为空")
+        task = Task(
+            id=new_id("task"), title=title.strip()[:200], goal=goal,
+            status=status, owner_session_id=owner_session_id,
+            constraints=constraints or {}, budget=budget or {},
+            acceptance=acceptance or {},
+        )
+        participants = list(session_ids or [])
+        if owner_session_id:
+            participants.insert(0, owner_session_id)
+        return self.repo.tasks.create(task, participants)
+
+    def get_task(self, task_id: str) -> Task | None:
+        return self.repo.tasks.get(task_id)
+
+    def list_tasks(self, *, status: str | None = None, session_id: str | None = None) -> list[Task]:
+        return self.repo.tasks.list(status=status, session_id=session_id)
+
+    def task_sessions(self, task_id: str) -> list[str]:
+        return self.repo.tasks.sessions(task_id)
+
+    def pause_task(self, task_id: str, reason: str = "用户暂停任务") -> Task:
+        task = self.repo.tasks.get(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status == "running":
+                self.runtime.pause_collaboration(collab.id)
+        return self.repo.tasks.set_status(task_id, "paused", progress={
+            **task.progress, "last_pause_reason": reason,
+        }) or task
+
+    async def resume_task(self, task_id: str) -> Task:
+        task = self.repo.tasks.get(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status == "paused":
+                await self.runtime.resume_collaboration(collab.id)
+        return self.repo.tasks.set_status(task_id, "running") or task
+
+    def cancel_task(self, task_id: str, reason: str = "用户取消任务") -> Task:
+        task = self.repo.tasks.get(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status in ("running", "paused"):
+                self.runtime.stop_collaboration(collab.id, reason)
+        return self.repo.tasks.set_status(task_id, "cancelled", finished=True,
+                                          progress={**task.progress, "cancel_reason": reason}) or task
+
+    # ---- recovery -------------------------------------------------------
+    def uncertain_deliveries(self):
+        return self.repo.recovery.list_uncertain()
+
+    def recovery_actions(self, delivery_id: str):
+        return self.repo.recovery.actions(delivery_id)
+
+    def external_effects(self, delivery_id: str) -> list[ExternalEffect]:
+        return self.repo.external_effects.list_by_delivery(delivery_id)
+
+    async def resolve_uncertain_delivery(
+        self,
+        delivery_id: str,
+        action: str,
+        *,
+        note: str | None = None,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        delivery, reason = self.repo.recovery.resolve(
+            delivery_id, action, note=note, force=force,
+        )
+        if delivery is None:
+            return {"status": "error", "error": reason}
+        if action == "requeue":
+            await self.runtime.bus.notify_pending(delivery.recipient_session_id)
+        return {
+            "status": "ok", "delivery_id": delivery.id,
+            "delivery_status": delivery.status, "action": action,
+        }
+
+    # ---- memory ---------------------------------------------------------
+    async def list_memory_records(self, scope_prefix: str | None = None):
+        return await self.memory.list_records(scope_prefix)
+
+    async def read_memory(self, scope: str, name: str = "MEMORY.md"):
+        return await self.memory.read(scope, name)
+
+    async def write_memory(self, scope: str, content: str, name: str = "MEMORY.md"):
+        return await self.memory.write(scope, content, name)
+
+    async def delete_memory(self, scope: str, name: str = "MEMORY.md") -> bool:
+        return await self.memory.delete(scope, name)
+
+    async def memory_context(self, *, session_id: str, task_id: str | None = None) -> str:
+        return await self.memory.context(session_id=session_id, task_id=task_id)
+
+    def memory_scope_choices(self) -> list[tuple[str, str]]:
+        choices = [(self.memory.project_scope, "项目记忆")]
+        for session in self.repo.sessions.list(include_archived=True):
+            choices.append((self.memory.session_scope(session.id), f"会话：{session.name}"))
+        for task in self.repo.tasks.list(limit=100):
+            choices.append((self.memory.task_scope(task.id), f"共享任务：{task.title[:40]}"))
+        return choices
 
     # ---- settings -------------------------------------------------------
     def get_setting(self, key: str, default: str | None = None) -> str | None:

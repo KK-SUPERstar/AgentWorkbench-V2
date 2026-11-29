@@ -27,3 +27,4 @@ class SessionDeps:
     max_output_chars: int = 20_000
     default_command_timeout: float = 120.0
     collaboration: ActiveCollaboration | None = None
+    memory_context: str = ""

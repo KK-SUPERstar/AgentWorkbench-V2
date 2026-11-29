@@ -2,7 +2,7 @@
 
 ## 0. 当前阶段
 
-- 阶段：P0 完成（API Agent）；P1/P2/P3 开发中；P4/P5 未开始。
+- 阶段：P0 完成（API Agent）；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0 与 Task/记忆基础完成；P5 未开始。
 - 当前分支：`main`（唯一开发主线，不建 worktree）。
 - 当前虚拟环境：`G:\AgentWorkbench\.venv`（Python 3.12.16）。
 - 运行数据：`%LOCALAPPDATA%\AgentWorkbench`（不要提交）。

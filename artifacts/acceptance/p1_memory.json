@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "project_code": "IRONWOOD",
+  "session_token": "SESSION-TOKEN-55",
+  "project_memory_path": "project-default/workbench/MEMORY.md",
+  "project_memory_version": "1",
+  "task_shared_memory": {
+    "task_id": "task_f200b4cb10fa9087",
+    "context_injected": true,
+    "context_preview": "## 项目记忆\n项目代号是 IRONWOOD；发布分支是 release/ironwood。\n\n## 共享任务记忆\n### Turn seed-turn · sess_a43a562787e7ad98\n共享结论：库存接口使用 snake_case，交接令牌 TASK-HANDOFF-88。"
+  },
+  "turns": [
+    {
+      "phase": "deepseek_project_memory",
+      "turn": {
+        "id": "turn_5041712b7f8a4eae",
+        "session_id": "sess_a43a562787e7ad98",
+        "seq": 1,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":521,\"output_tokens\":33,\"requests\":1,\"tool_calls\":0,\"cost\":\"0.000082544\",\"details\":{\"prompt_cache_hit_tokens\":512,\"prompt_cache_miss_tokens\":9,\"reasoning_tokens\":28}}",
+        "started_at": "2026-11-29T16:42:00.809+00:00",
+        "finished_at": "2026-11-29T16:42:04.629+00:00",
+        "created_at": "2026-11-29T16:42:00.588+00:00",
+        "task_id": null
+      },
+      "assistant": "IRONWOOD"
+    },
+    {
+      "phase": "deepseek_session_token",
+      "turn": {
+        "id": "turn_500ea930f8b2d2ab",
+        "session_id": "sess_a43a562787e7ad98",
+        "seq": 2,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":1096,\"output_tokens\":100,\"requests\":2,\"tool_calls\":0,\"cost\":\"0.000268048\",\"details\":{\"prompt_cache_hit_tokens\":1024,\"prompt_cache_miss_tokens\":72,\"reasoning_tokens\":91}}",
+        "started_at": "2026-11-29T16:42:07.131+00:00",
+        "finished_at": "2026-11-29T16:42:10.179+00:00",
+        "created_at": "2026-11-29T16:42:06.973+00:00",
+        "task_id": null
+      },
+      "assistant": "REMEMBERED"
+    },
+    {
+      "phase": "ark_cross_model_context",
+      "turn": {
+        "id": "turn_e458d58bf552a97c",
+        "session_id": "sess_a43a562787e7ad98",
+        "seq": 3,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":1808,\"output_tokens\":158,\"requests\":3,\"tool_calls\":0,\"cost\":\"0.000268048\",\"details\":{\"prompt_cache_hit_tokens\":1024,\"prompt_cache_miss_tokens\":72,\"reasoning_tokens\":139}}",
+        "started_at": "2026-11-29T16:42:13.473+00:00",
+        "finished_at": "2026-11-29T16:42:17.786+00:00",
+        "created_at": "2026-11-29T16:42:13.304+00:00",
+        "task_id": null
+      },
+      "assistant": "IRONWOOD SESSION-TOKEN-55"
+    }
+  ],
+  "final_model": {
+    "id": "model_3801856ac11039e0",
+    "name": "Ark Memory"
+  }
+}

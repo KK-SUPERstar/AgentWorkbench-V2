@@ -1,0 +1,153 @@
+{
+  "ok": true,
+  "session_id": "sess_3530bf17f194b784",
+  "model_id": "model_f69dd01f753e3bb6",
+  "token": "NET-CTX-7319",
+  "fault_results": [
+    {
+      "phase": "baseline",
+      "turn": {
+        "id": "turn_f15558ffa6471827",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 1,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":469,\"output_tokens\":30,\"requests\":1,\"tool_calls\":0,\"cost\":\"0.000123948\",\"details\":{\"prompt_cache_hit_tokens\":384,\"prompt_cache_miss_tokens\":85,\"reasoning_tokens\":26}}",
+        "started_at": "2026-11-29T16:35:31.459+00:00",
+        "finished_at": "2026-11-29T16:35:35.381+00:00",
+        "created_at": "2026-11-29T16:35:31.197+00:00",
+        "task_id": null
+      },
+      "assistant": "REMEMBERED",
+      "ok": true
+    },
+    {
+      "phase": "dns_failure",
+      "base_url": "http://agent-workbench-nonexistent.invalid",
+      "turn": {
+        "id": "turn_5bbfbc74f7e8fb58",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 2,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "failed",
+        "error": "ModelConnectionError: Connection error. <- APIConnectionError: Connection error. <- ConnectError: [Errno 11001] getaddrinfo failed <- ConnectError: [Errno 11001] getaddrinfo failed <- gaierror: [Errno 11001] getaddrinfo failed",
+        "usage_json": null,
+        "started_at": "2026-11-29T16:35:38.089+00:00",
+        "finished_at": "2026-11-29T16:35:41.913+00:00",
+        "created_at": "2026-11-29T16:35:37.860+00:00",
+        "task_id": null
+      },
+      "assistant": "REMEMBERED",
+      "ok": true
+    },
+    {
+      "phase": "dns_recovery",
+      "turn": {
+        "id": "turn_ac5a5e59e150e7e5",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 3,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":987,\"output_tokens\":63,\"requests\":2,\"tool_calls\":0,\"cost\":\"0.000286176\",\"details\":{\"prompt_cache_hit_tokens\":768,\"prompt_cache_miss_tokens\":219,\"reasoning_tokens\":52}}",
+        "started_at": "2026-11-29T16:35:43.322+00:00",
+        "finished_at": "2026-11-29T16:35:46.607+00:00",
+        "created_at": "2026-11-29T16:35:43.120+00:00",
+        "task_id": null
+      },
+      "assistant": "NET-CTX-7319",
+      "ok": true
+    },
+    {
+      "phase": "tls_interruption",
+      "base_url": "https://127.0.0.1:22555",
+      "turn": {
+        "id": "turn_432d5c556929227b",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 4,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "failed",
+        "error": "ModelConnectionError: Connection error. <- APIConnectionError: Connection error. <- ConnectError:  <- ConnectError:  <- EndOfStream: ",
+        "usage_json": null,
+        "started_at": "2026-11-29T16:35:48.980+00:00",
+        "finished_at": "2026-11-29T16:35:51.857+00:00",
+        "created_at": "2026-11-29T16:35:48.739+00:00",
+        "task_id": null
+      },
+      "assistant": "NET-CTX-7319",
+      "ok": true
+    },
+    {
+      "phase": "tls_recovery",
+      "turn": {
+        "id": "turn_d83635be09bc674e",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 5,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":1557,\"output_tokens\":86,\"requests\":3,\"tool_calls\":0,\"cost\":\"0.000381260\",\"details\":{\"prompt_cache_hit_tokens\":1280,\"prompt_cache_miss_tokens\":277,\"reasoning_tokens\":68}}",
+        "started_at": "2026-11-29T16:35:53.428+00:00",
+        "finished_at": "2026-11-29T16:35:56.977+00:00",
+        "created_at": "2026-11-29T16:35:53.211+00:00",
+        "task_id": null
+      },
+      "assistant": "NET-CTX-7319",
+      "ok": true
+    },
+    {
+      "phase": "response_lost",
+      "base_url": "http://127.0.0.1:22566",
+      "turn": {
+        "id": "turn_100f960d354be0cb",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 6,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "failed",
+        "error": "ModelConnectionError: Connection error. <- APIConnectionError: Connection error. <- RemoteProtocolError: Server disconnected without sending a response. <- RemoteProtocolError: Server disconnected without sending a response.",
+        "usage_json": null,
+        "started_at": "2026-11-29T16:36:01.133+00:00",
+        "finished_at": "2026-11-29T16:36:03.748+00:00",
+        "created_at": "2026-11-29T16:36:00.944+00:00",
+        "task_id": null
+      },
+      "assistant": "NET-CTX-7319",
+      "ok": true
+    },
+    {
+      "phase": "response_lost_recovery",
+      "turn": {
+        "id": "turn_fd689d74808a33a0",
+        "session_id": "sess_3530bf17f194b784",
+        "seq": 7,
+        "trigger": "user",
+        "collaboration_id": null,
+        "source_delivery_id": null,
+        "status": "completed",
+        "error": null,
+        "usage_json": "{\"input_tokens\":2169,\"output_tokens\":116,\"requests\":4,\"tool_calls\":0,\"cost\":\"0.000517924\",\"details\":{\"prompt_cache_hit_tokens\":1792,\"prompt_cache_miss_tokens\":377,\"reasoning_tokens\":91}}",
+        "started_at": "2026-11-29T16:36:06.807+00:00",
+        "finished_at": "2026-11-29T16:36:09.951+00:00",
+        "created_at": "2026-11-29T16:36:06.618+00:00",
+        "task_id": null
+      },
+      "assistant": "NET-CTX-7319",
+      "ok": true
+    }
+  ],
+  "final_model_base_url": "https://api.deepseek.com",
+  "turn_count": 7
+}

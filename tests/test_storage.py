@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_workbench.domain.entities import Collaboration, ModelConfig, Session, Turn
+from agent_workbench.domain.entities import Collaboration, ModelConfig, Session, Task, Turn
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations, current_version
 from agent_workbench.storage.repositories import Repository
@@ -30,7 +30,37 @@ def make_session(model: ModelConfig) -> Session:
 
 
 def test_migration_version(repo):
-    assert current_version(repo.db) == 3
+    assert current_version(repo.db) == 4
+
+
+def test_task_turn_delivery_are_separate(repo):
+    model = repo.models.create(make_model())
+    s1 = repo.sessions.create(make_session(model))
+    s2 = repo.sessions.create(Session(id="s2", name="S2", model_config_id=model.id, model_snapshot=model.snapshot()))
+    task = repo.tasks.create(Task(
+        id="task1", title="库存模块", goal="实现库存模块", status="running",
+        owner_session_id=s1.id, budget={"max_turns": 10},
+    ), [s1.id, s2.id])
+    assert repo.tasks.get(task.id).title == "库存模块"
+    assert repo.tasks.sessions(task.id) == [s1.id, s2.id]
+
+    collab = repo.collaborations.create(Collaboration(
+        id="c1", mode="relay", initiator_session_id=s1.id, partner_session_id=s2.id,
+        direction="two_way", status="running", task_id=task.id,
+    ))
+    turn = repo.turns.create(
+        turn_id="turn1", session_id=s1.id, trigger="user", collaboration_id=collab.id,
+        task_id=task.id, status="completed",
+    )
+    delivery, _ = repo.deliveries.enqueue_checked(
+        delivery_id="d1", collaboration_id=collab.id, sender_session_id=s1.id,
+        recipient_session_id=s2.id, source_turn_id=turn.id, causation_id=turn.id,
+        body="next", task_id=task.id,
+    )
+    assert turn.task_id == task.id
+    assert delivery is not None and delivery.task_id == task.id
+    assert repo.tasks.set_status(task.id, "paused").status == "paused"
+    assert repo.tasks.set_status(task.id, "completed", finished=True).finished_at
 
 
 def test_model_and_session_crud(repo):
@@ -102,3 +132,28 @@ def test_recover_running_delivery_to_uncertain(repo):
     assert claimed is not None
     assert repo.deliveries.recover_startup() == 1
     assert repo.deliveries.get("d1").status == "uncertain"
+
+
+def test_uncertain_delivery_requires_manual_action(repo):
+    model = repo.models.create(make_model())
+    s1 = repo.sessions.create(make_session(model))
+    s2 = repo.sessions.create(Session(id="s2", name="S2", model_config_id=model.id, model_snapshot=model.snapshot()))
+    repo.collaborations.create(Collaboration(
+        id="c1", mode="relay", initiator_session_id=s1.id, partner_session_id=s2.id,
+        direction="two_way", status="running", max_deliveries=10,
+    ))
+    repo.deliveries.enqueue_checked(
+        delivery_id="d1", collaboration_id="c1", sender_session_id=s1.id,
+        recipient_session_id=s2.id, source_turn_id="t1", causation_id="t1", body="hi",
+    )
+    repo.deliveries.claim_next(s2.id)
+    repo.deliveries.recover_startup()
+    assert [d.id for d in repo.recovery.list_uncertain()] == ["d1"]
+
+    # An uncertain delivery is not picked up automatically.
+    assert repo.deliveries.claim_next(s2.id) is None
+    delivery, reason = repo.recovery.resolve("d1", "requeue")
+    assert delivery is not None and reason == "ok"
+    assert delivery.status == "queued"
+    assert repo.recovery.actions("d1")[0].action == "requeue"
+    assert repo.deliveries.claim_next(s2.id).id == "d1"

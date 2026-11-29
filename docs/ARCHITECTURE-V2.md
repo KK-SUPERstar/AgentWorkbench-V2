@@ -59,9 +59,18 @@ class AgentAdapter(ABC):
 - `SessionWorker` 阻塞在 `asyncio.Queue.get()`；空闲时不调用模型、不消耗 token。
 - 投递写入 SQLite 后 `asyncio.Event`/队列唤醒目标 worker；数据库是事实来源。
 - 应用启动扫描 `queued` 投递并唤醒；`claimed/running` 视为 `uncertain`，不自动重放外部操作。
+- 强杀恢复：启动时把未完成 turn 标 `interrupted`，把 running 工具和 `started` 外部副作用标 `uncertain`；人工 `accept/discard/requeue` 写入 `recovery_actions`，replay 必须显式 force。
 - Runtime 每 180 秒执行一次 `scan_pending()`，补偿丢失的 asyncio 唤醒；默认值可由 `AGENT_WORKBENCH_IDLE_SCAN_SECONDS` 覆盖。扫描只读 SQLite，不调用模型。
 - `ExecutionEventRecorder` 订阅 EventBus，把 turn、tool、command、file_change、test_result、model_output、usage 写入 `execution_events`；原始流式 token 不逐条落库，最终输出以 `model_output` 为准。
 - Web Adapter 的“完成”必须综合多个信号（输入已发送、生成中、停止按钮消失、复制按钮可用），不能单靠固定等待。
+
+## 5.1 Task / Turn / Delivery 与记忆
+
+- `tasks` 是完整工作；`turns` 是一次模型推理及工具执行；`deliveries` 是一次 Agent 间投递。三者使用独立 ID，`turns/deliveries/tool_calls/collaborations` 均保留 `task_id`。
+- 一个 Task 可关联多个会话（`task_sessions`）、多个 Turn 和多次 Delivery；`pause/resume/cancel` 由 Task 生命周期统一驱动关联协作。
+- `external_effects` 记录外部副作用的幂等键、参数哈希、结果与人工处置；进程中断后 `started` 转 `uncertain`，不自动重放。
+- 项目记忆路径 `project-<id>/workbench/MEMORY.md`，共享任务记忆 `task-<task_id>/workbench/MEMORY.md`，会话记忆 `session-<session_id>/workbench/MEMORY.md`；路径段不得包含冒号。
+- 每轮运行注入项目记忆和当前 Task 的共享记忆；每轮完成将输出摘要追加到 Task 记忆，形成跨会话交接背景。会话历史仍由官方 `SqliteConversationStore` 按 `session_id` 持有，跨模型切换不重建历史。
 
 ## 6. 单进程 vs 独立后台进程
 
@@ -87,5 +96,6 @@ V1.1 若确实需要“GUI 崩溃后任务继续”，再引入本地 supervisor
 - 2026-11-29：采纳统一 Adapter、事件驱动、用户自定义有向拓扑。
 - 2026-11-29：V1.0 不实现 Web Agent；Playwright 仅做机制可行性验证。
 - 2026-11-29：V1.0 保持单进程；Runtime 代码层与 GUI 解耦，独立进程留 V1.1。
+- 2026-11-30：Task/Turn/Delivery 分离；强杀后 `uncertain` 人工处置，不自动重放；项目/共享任务记忆按 Task 注入，Supervisor 继续冻结。
 - 2026-11-29：Pydantic AI 只是 `PydanticAIAdapter` 的内部实现，不是产品 Runtime。
 - 2026-11-29：执行事件成为监督数据基础；Supervisor 设计为普通 Agent 能力配置，不拆独立进程，不创建子 Agent。V1.0 不实现，见产品文档第 07 章。

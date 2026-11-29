@@ -211,6 +211,120 @@ MIGRATIONS: list[tuple[int, str]] = [
             ON execution_events(kind, created_at);
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE IF NOT EXISTS tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            goal TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'draft',
+            owner_session_id TEXT,
+            constraints_json TEXT NOT NULL DEFAULT '{}',
+            budget_json TEXT NOT NULL DEFAULT '{}',
+            progress_json TEXT NOT NULL DEFAULT '{}',
+            acceptance_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            started_at TEXT,
+            finished_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, updated_at);
+        CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_session_id, updated_at);
+
+        CREATE TABLE IF NOT EXISTS task_sessions (
+            task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            role TEXT NOT NULL DEFAULT 'member',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (task_id, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_task_sessions_session ON task_sessions(session_id);
+
+        ALTER TABLE turns ADD COLUMN task_id TEXT;
+        ALTER TABLE deliveries ADD COLUMN task_id TEXT;
+        ALTER TABLE tool_calls ADD COLUMN task_id TEXT;
+        ALTER TABLE collaborations ADD COLUMN task_id TEXT;
+
+        CREATE TABLE IF NOT EXISTS recovery_actions (
+            id TEXT PRIMARY KEY,
+            delivery_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT 'user',
+            note TEXT,
+            before_status TEXT NOT NULL,
+            after_status TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_recovery_delivery
+            ON recovery_actions(delivery_id, created_at);
+
+        CREATE TABLE IF NOT EXISTS external_effects (
+            id TEXT PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            delivery_id TEXT,
+            session_id TEXT NOT NULL,
+            turn_id TEXT,
+            task_id TEXT,
+            tool_call_id TEXT,
+            tool_name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'started',
+            args_hash TEXT,
+            result_json TEXT,
+            error TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_external_effects_delivery
+            ON external_effects(delivery_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_external_effects_turn
+            ON external_effects(turn_id, created_at);
+
+        INSERT OR IGNORE INTO tasks(
+            id, title, goal, status, owner_session_id, constraints_json,
+            budget_json, progress_json, acceptance_json, created_at, updated_at,
+            started_at, finished_at
+        )
+        SELECT
+            'task_legacy_' || c.id,
+            substr(COALESCE(c.initial_task, '协作任务'), 1, 120),
+            COALESCE(c.initial_task, ''),
+            CASE c.status
+                WHEN 'running' THEN 'running'
+                WHEN 'paused' THEN 'paused'
+                WHEN 'ended' THEN 'completed'
+                WHEN 'failed' THEN 'failed'
+                ELSE 'draft'
+            END,
+            c.initiator_session_id,
+            '{}', '{}',
+            json_object('legacy_collaboration_id', c.id),
+            json_object('legacy', 1),
+            c.created_at, c.updated_at, c.created_at,
+            CASE WHEN c.status IN ('ended','failed') THEN c.updated_at ELSE NULL END
+        FROM collaborations c;
+
+        INSERT OR IGNORE INTO task_sessions(task_id, session_id, role, created_at)
+            SELECT 'task_legacy_' || m.collaboration_id, m.session_id, m.role, m.created_at
+            FROM collaboration_members m;
+
+        UPDATE collaborations
+            SET task_id = 'task_legacy_' || id
+            WHERE task_id IS NULL;
+
+        UPDATE turns
+            SET task_id = 'task_legacy_' || collaboration_id
+            WHERE collaboration_id IS NOT NULL AND task_id IS NULL;
+
+        UPDATE deliveries
+            SET task_id = 'task_legacy_' || collaboration_id
+            WHERE collaboration_id IS NOT NULL AND task_id IS NULL;
+
+        UPDATE tool_calls
+            SET task_id = (SELECT t.task_id FROM turns t WHERE t.id = tool_calls.turn_id)
+            WHERE task_id IS NULL AND turn_id IS NOT NULL;
+        """,
+    ),
 ]
 
 

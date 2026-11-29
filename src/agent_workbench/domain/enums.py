@@ -18,6 +18,7 @@ class TurnStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    INTERRUPTED = "interrupted"
     CANCELLED = "cancelled"
 
 
@@ -41,6 +42,7 @@ class ToolCallStatus(str, Enum):
     SUCCESS = "success"
     ERROR = "error"
     DENIED = "denied"
+    UNCERTAIN = "uncertain"
     CANCELLED = "cancelled"
 
 

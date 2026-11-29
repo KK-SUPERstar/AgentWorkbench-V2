@@ -1,0 +1,162 @@
+{
+  "ok": true,
+  "hard_kill": true,
+  "turn": {
+    "id": "turn_21136f0d14858069",
+    "session_id": "sess_f7b462c708beb1d2",
+    "seq": 1,
+    "trigger": "delivery",
+    "collaboration_id": "collab_p0_running",
+    "source_delivery_id": "dlv_p0_running",
+    "status": "interrupted",
+    "error": "应用上次退出时该轮次未完成，需人工确认",
+    "usage_json": null,
+    "started_at": "2026-11-29T16:48:04.962+00:00",
+    "finished_at": "2026-11-29T16:48:26.116+00:00",
+    "created_at": "2026-11-29T16:48:04.790+00:00",
+    "task_id": "task_41f86a19c2bfa4da"
+  },
+  "tool": {
+    "id": "tc_a1908e5c7ed7b412",
+    "session_id": "sess_f7b462c708beb1d2",
+    "turn_id": "turn_21136f0d14858069",
+    "call_id": "call_00_S8steJx7vex9qV7U9YSs9228",
+    "tool_name": "run_command",
+    "args_json": "{\"command\":\"$i=0; while ($i -lt 180) { Add-Content -LiteralPath 'kill_probe.log' -Value $i; Start-Sleep -Seconds 1; $i++ }\",\"timeout\":240}",
+    "status": "uncertain",
+    "stdout": null,
+    "stderr": null,
+    "exit_code": null,
+    "result_text": null,
+    "error": "进程中断，工具执行结果未知",
+    "duration_ms": null,
+    "attachment_path": null,
+    "created_at": "2026-11-29T16:48:10.673+00:00",
+    "finished_at": "2026-11-29T16:48:26.308+00:00",
+    "task_id": "task_41f86a19c2bfa4da"
+  },
+  "external_effect": {
+    "id": "fx_1cd7190031b5f9d7",
+    "idempotency_key": "dlv_p0_running:call_00_S8steJx7vex9qV7U9YSs9228:run_command:dd9a946c864c2b6fdc7d231943aacc3c52c1909f0be6a38327f934a425a8cbb4",
+    "delivery_id": "dlv_p0_running",
+    "session_id": "sess_f7b462c708beb1d2",
+    "turn_id": "turn_21136f0d14858069",
+    "task_id": "task_41f86a19c2bfa4da",
+    "tool_call_id": "call_00_S8steJx7vex9qV7U9YSs9228",
+    "tool_name": "run_command",
+    "status": "uncertain",
+    "args_hash": "dd9a946c864c2b6fdc7d231943aacc3c52c1909f0be6a38327f934a425a8cbb4",
+    "result_json": null,
+    "error": "进程中断，外部操作结果未知",
+    "created_at": "2026-11-29T16:48:12.160+00:00",
+    "updated_at": "2026-11-29T16:48:26.507+00:00"
+  },
+  "external_effect_after_resolve": {
+    "id": "fx_1cd7190031b5f9d7",
+    "idempotency_key": "dlv_p0_running:call_00_S8steJx7vex9qV7U9YSs9228:run_command:dd9a946c864c2b6fdc7d231943aacc3c52c1909f0be6a38327f934a425a8cbb4",
+    "delivery_id": "dlv_p0_running",
+    "session_id": "sess_f7b462c708beb1d2",
+    "turn_id": "turn_21136f0d14858069",
+    "task_id": "task_41f86a19c2bfa4da",
+    "tool_call_id": "call_00_S8steJx7vex9qV7U9YSs9228",
+    "tool_name": "run_command",
+    "status": "accepted",
+    "args_hash": "dd9a946c864c2b6fdc7d231943aacc3c52c1909f0be6a38327f934a425a8cbb4",
+    "result_json": null,
+    "error": "P0 强杀验收：人工核验外部操作未确认，接受为已完成",
+    "created_at": "2026-11-29T16:48:12.160+00:00",
+    "updated_at": "2026-11-29T16:48:30.009+00:00"
+  },
+  "running_delivery_before_resolve": {
+    "id": "dlv_p0_running",
+    "collaboration_id": "collab_p0_running",
+    "sender_session_id": "sess_fc120ed41dd3ea31",
+    "recipient_session_id": "sess_f7b462c708beb1d2",
+    "source_turn_id": null,
+    "causation_id": null,
+    "body": "Call run_command exactly once with command \"$i=0; while ($i -lt 180) { Add-Content -LiteralPath 'kill_probe.log' -Value $i; Start-Sleep -Seconds 1; $i++ }\" and timeout 240. Do not call any other tool.",
+    "status": "uncertain",
+    "attempt_count": 1,
+    "created_at": "2026-11-29T16:48:02.871+00:00",
+    "claimed_at": "2026-11-29T16:48:04.545+00:00",
+    "completed_at": "2026-11-29T16:48:26.749+00:00",
+    "error": "应用重启时投递正在执行，外部操作结果未知，未自动重放",
+    "task_id": "task_41f86a19c2bfa4da"
+  },
+  "queued_delivery": {
+    "id": "dlv_p0_queued",
+    "collaboration_id": "collab_p0_queued",
+    "sender_session_id": "sess_fc120ed41dd3ea31",
+    "recipient_session_id": "sess_9d53b4d865a374b1",
+    "source_turn_id": null,
+    "causation_id": null,
+    "body": "queued delivery probe",
+    "status": "queued",
+    "attempt_count": 2,
+    "created_at": "2026-11-29T16:48:03.614+00:00",
+    "claimed_at": null,
+    "completed_at": null,
+    "error": null,
+    "task_id": "task_41f86a19c2bfa4da"
+  },
+  "uncertain_auto_claimed": null,
+  "recovery_actions_before": [],
+  "recovery_actions_after": [
+    {
+      "id": "rec_79ba53fef1e31470",
+      "delivery_id": "dlv_p0_running",
+      "action": "accept",
+      "actor": "user",
+      "note": "P0 强杀验收：人工核验外部操作未确认，接受为已完成",
+      "before_status": "uncertain",
+      "after_status": "completed",
+      "created_at": "2026-11-29T16:48:30.009+00:00"
+    }
+  ],
+  "resolve_reason": "ok",
+  "resolved_delivery": {
+    "id": "dlv_p0_running",
+    "status": "completed"
+  },
+  "task": {
+    "id": "task_41f86a19c2bfa4da",
+    "title": "P0 强杀恢复任务",
+    "goal": "验证强杀后 uncertain 人工处置与 Task/Turn/Delivery 分离",
+    "status": "running",
+    "owner_session_id": "sess_fc120ed41dd3ea31",
+    "constraints_json": "{}",
+    "budget_json": "{\"max_deliveries\":10}",
+    "progress_json": "{}",
+    "acceptance_json": "{}",
+    "created_at": "2026-11-29T16:48:02.072+00:00",
+    "updated_at": "2026-11-29T16:48:02.072+00:00",
+    "started_at": null,
+    "finished_at": null
+  },
+  "task_sessions": [
+    {
+      "session_id": "sess_9d53b4d865a374b1",
+      "role": "member"
+    },
+    {
+      "session_id": "sess_f7b462c708beb1d2",
+      "role": "member"
+    },
+    {
+      "session_id": "sess_fc120ed41dd3ea31",
+      "role": "owner"
+    }
+  ],
+  "task_ids": {
+    "turn_task_id": "task_41f86a19c2bfa4da",
+    "tool_task_id": "task_41f86a19c2bfa4da",
+    "delivery_task_id": "task_41f86a19c2bfa4da",
+    "collab_task_id": "task_41f86a19c2bfa4da"
+  },
+  "task_lifecycle": {
+    "paused": "paused",
+    "resumed": "running",
+    "cancelled": "cancelled",
+    "finished_at": "2026-11-29T16:48:37.454+00:00"
+  }
+}

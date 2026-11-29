@@ -2,7 +2,7 @@
 
 Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
 
-> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；P5 待开始。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/P3-P4-ACCEPTANCE.md`、`docs/MEMORY-AUDIT.md`。
+> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0、Task/Turn/Delivery 分离、项目/共享任务记忆基础完成；P5 待开始。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/RELIABILITY-P0.md`、`docs/MEMORY-AUDIT.md`。
 
 ## 核心能力（V1.0）
 
@@ -14,6 +14,11 @@ Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程�
 - 会话通信：relay 自动接力 / active 主动通信；用户可配置有向通信边，支持双向、顺序、循环、广播；持久化投递、去重、预算与异常状态。
 - 执行事件审计：`execution_events` 持久化 turn、工具、命令、文件变更、测试结果、模型输出与 usage，供后续 Supervisor 消费。
 - 断线恢复：SQLite WAL + 待处理投递扫描 + 180 秒空闲 watchdog；结果未知的外部操作标记 `uncertain`，不自动重放。
+- 强杀恢复：运行中进程被强制结束后，turn 标记 `interrupted`，工具/外部副作用/在途投递标记 `uncertain`；提供人工核验、接受、放弃、强制重新排队。
+- Task/Turn/Delivery 分离：Task 有独立生命周期、参与会话、目标、预算、进度与验收；一个 Task 可包含多个 Agent、多个 Turn 和多次 Delivery。
+- 本地记忆：项目记忆、共享任务记忆、会话记忆；每轮注入项目/任务背景，任务轮次自动写交接摘要；支持记忆查看、编辑、删除。
+- 跨模型上下文：同一会话切换供应商/模型后保留对话历史与项目/任务记忆。
+- 外部副作用审计：`write_file`、`apply_patch`、`run_command` 记录幂等键、参数哈希、执行状态与人工处置结果。
 - 关闭主窗口隐藏到托盘，后台 worker 继续运行。
 
 ## 技术基线
@@ -76,6 +81,8 @@ artifacts/p0/    P0 真实证据 JSON
 - `AGENTS.md`：开发纪律与接手说明
 - `docs/P0-VERIFICATION.md`：P0 真实技术验证报告
 - `docs/ARCHITECTURE-V2.md`：统一 Adapter、事件驱动 Runtime、有向拓扑决策
+- `docs/RELIABILITY-P0.md`：强杀、uncertain 恢复、DNS/TLS/响应丢失、Task 实体
+- `docs/MEMORY-AUDIT.md`：项目/共享/会话记忆与跨模型上下文
 - `docs/V1.1-WEB-SESSION-AGENT.md`：Web 登录 Agent 的 V1.1 设计提案（不在 V1.0 范围）
 
 ## 安全说明
