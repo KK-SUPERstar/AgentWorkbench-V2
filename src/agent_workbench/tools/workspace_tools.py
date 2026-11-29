@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,13 @@ _DANGEROUS = [
     re.compile(r"(?i)\b(curl|wget|invoke-webrequest|invoke-restmethod)\b.*(-x\s*post|--data|-d\s|--upload-file|-t\s|upload)"),
     re.compile(r"(?i)\b(scp|sftp|ftp|nc|ncat|telnet)\b"),
 ]
+
+
+_ANSI_ESCAPE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+
+
+def _strip_ansi(value: str) -> str:
+    return _ANSI_ESCAPE.sub("", value or "")
 
 
 def _json(data: dict[str, Any]) -> str:
@@ -119,6 +127,13 @@ def _reused_result(tool: str, decision) -> str:
     return _json(value)
 
 
+def _file_sha256(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 async def _begin_effect(deps: SessionDeps, tool: str, args: dict[str, Any]):
     if deps.side_effects is None:
         return None
@@ -136,9 +151,11 @@ def _finish_effect(deps: SessionDeps, decision, result: str, status: str = "succ
 async def write_file(ctx: RunContext[SessionDeps], path: str, content: str) -> str:
     """Write UTF-8 text to a file inside the session workspace.
 
-    Identical writes in the same Task reuse a recorded successful result
-    instead of touching the file again. This is a local-cache guarantee, not a
-    claim that arbitrary external systems are idempotent.
+    A repeated identical write in the same delivery/turn may reuse the recorded
+    result, but only after re-reading the file and confirming it still contains
+    exactly the requested text. A changed or missing file is written again.
+    This is a local-cache guarantee, not a claim that arbitrary external systems
+    are idempotent.
     """
     deps = ctx.deps
     if not deps.permissions.get("write", False):
@@ -153,7 +170,18 @@ async def write_file(ctx: RunContext[SessionDeps], path: str, content: str) -> s
     args = {"path": path, "content": content}
     decision = await _begin_effect(deps, "write_file", args)
     if decision is not None and decision.action == "reuse":
-        return _reused_result("write_file", decision)
+        try:
+            current = await ctx.workspace.read_text(str(target))
+        except (FileNotFoundError, OSError):
+            current = None
+        if current == content:
+            return _reused_result("write_file", decision)
+        # The file was changed by another tool/process; the old success is no
+        # longer a valid statement about the current file. Reopen and write.
+        if deps.side_effects is not None:
+            deps.side_effects.prepare_retry(
+                decision.key, "缓存命中但文件内容已变化，重新写入",
+            )
     if decision is not None and decision.action == "block":
         return _error("write_file", f"幂等保护阻止重复写入：{decision.reason}")
 
@@ -183,9 +211,11 @@ async def run_command(
 
     Uses PowerShell on Windows. Requires the session's terminal permission.
     Output is truncated for the model; the full log is saved as an attachment.
-    `retry_safe` is advisory only: actual cache reuse is decided by the
-    read-only command whitelist in `runtime/side_effects.py`. Arbitrary commands
-    are blocked on a duplicate key and require human recovery.
+    `retry_safe` is advisory only. Read-only commands may be retried safely;
+    arbitrary commands are blocked only when the previous attempt is still
+    `started` or `uncertain`, never merely because the same command succeeded
+    earlier. A successful command is always re-executed on a new call so test
+    and build results are never stale.
     """
     deps = ctx.deps
     if not deps.permissions.get("terminal", False):
@@ -238,10 +268,12 @@ async def run_command(
         return _error("run_command", message, elapsed)
 
     elapsed = int((time.perf_counter() - started) * 1000)
-    full = f"[stdout]\n{result.stdout}\n[stderr]\n{result.stderr}\n[exit code: {result.exit_code}]"
+    stdout_text = _strip_ansi(result.stdout)
+    stderr_text = _strip_ansi(result.stderr)
+    full = f"[stdout]\n{stdout_text}\n[stderr]\n{stderr_text}\n[exit code: {result.exit_code}]"
     attachment = _save_attachment(deps, "run_command", full)
-    stdout, trunc_out = _truncate(result.stdout, deps.max_output_chars // 2)
-    stderr, trunc_err = _truncate(result.stderr, deps.max_output_chars // 2)
+    stdout, trunc_out = _truncate(stdout_text, deps.max_output_chars // 2)
+    stderr, trunc_err = _truncate(stderr_text, deps.max_output_chars // 2)
     payload = _json({
         "status": "success" if result.exit_code == 0 else "error",
         "tool": "run_command",
@@ -302,7 +334,20 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
     args = {"path": path, "patch": patch}
     decision = await _begin_effect(deps, "apply_patch", args)
     if decision is not None and decision.action == "reuse":
-        return _reused_result("apply_patch", decision)
+        # A cached patch result is only valid if the file is still in the exact
+        # post-patch state that was recorded. Otherwise re-apply against the
+        # current file (and let the patch fail honestly on a conflict).
+        try:
+            cached = json.loads(decision.result) if decision.result else {}
+        except Exception:
+            cached = {}
+        expected = cached.get("post_sha256") if isinstance(cached, dict) else None
+        if expected and expected == _file_sha256(target):
+            return _reused_result("apply_patch", decision)
+        if deps.side_effects is not None:
+            deps.side_effects.prepare_retry(
+                decision.key, "缓存命中但文件状态已变化，重新校验补丁",
+            )
     if decision is not None and decision.action == "block":
         return _error("apply_patch", f"幂等保护阻止重复应用：{decision.reason}")
 
@@ -337,6 +382,7 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
         "added": result.added,
         "removed": result.removed,
         "hunks": result.hunks,
+        "post_sha256": _file_sha256(target),
         "duration_ms": elapsed,
     })
     _finish_effect(deps, decision, payload)

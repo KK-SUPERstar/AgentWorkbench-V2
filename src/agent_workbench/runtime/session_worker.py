@@ -84,6 +84,9 @@ class SessionWorker:
         self._tool_effects: dict[str, str] = {}
         self._side_effects: SideEffectManager | None = None
         self._adapter: Any | None = None
+        self._current_request: TurnRequest | None = None
+        self._turn_tool_calls = 0
+        self._budget_stop = False
 
     @property
     def pending_count(self) -> int:
@@ -220,6 +223,9 @@ class SessionWorker:
         )
         self._current_turn_id = turn.id
         self._tool_effects.clear()
+        self._current_request = request
+        self._turn_tool_calls = 0
+        self._budget_stop = False
         self._side_effects = SideEffectManager(
             self.repo,
             self.event_bus,
@@ -398,9 +404,12 @@ class SessionWorker:
             self.event_bus.emit("error", self.session_id, message=f"协作调度失败：{redact(str(exc))}")
 
     def _on_tool_call(self, turn: Turn, data: dict[str, Any]) -> None:
+        if self._check_mid_turn_budget(turn, phase="tool_call"):
+            return
         call_id = str(data.get("call_id") or new_id("call"))
         args = data.get("args") if isinstance(data.get("args"), dict) else {"raw": str(data.get("args"))}
         self._tool_started[call_id] = time.perf_counter()
+        self._turn_tool_calls += 1
         tool_name = str(data.get("tool_name") or "unknown")
         call = self.repo.tool_calls.start(
             tool_call_id=new_id("tc"),
@@ -477,11 +486,58 @@ class SessionWorker:
         if row is not None:
             from agent_workbench.storage.repositories import _tool_call  # local import keeps mapping in one place
             self.event_bus.emit("tool_result", self.session_id, turn_id=turn.id, tool_call=dataclasses.asdict(_tool_call(row)))
+        # The next event in a Pydantic AI run is another model request. Check
+        # here, not only after the whole Turn, so a tool loop cannot continue
+        # indefinitely past the Task budget.
+        self._check_mid_turn_budget(turn, phase="tool_result")
+
+    def _check_mid_turn_budget(self, turn: Turn, *, phase: str) -> bool:
+        if not turn.task_id or self._budget_stop:
+            return False
+        provisional: dict[str, int] = {}
+        if phase == "tool_result":
+            # All completed tool calls are already persisted, but the current
+            # Turn's model-request count is not. At least one request produced
+            # each completed tool call, and one more request is about to run.
+            # This is a conservative lower bound, not exact token usage.
+            provisional["model_calls"] = self._turn_tool_calls + 1
+        report = self.manager.check_task_budget(
+            turn.task_id, pause=True, stop_workers=False, provisional=provisional,
+        )
+        if report is None or not report.blocked:
+            return False
+        self._budget_stop = True
+        self._append_note(
+            f"任务预算在轮次内达到上限，已暂停：{report.reason()}",
+            turn_id=turn.id,
+        )
+        request = self._current_request
+        if request is not None and request.delivery_id:
+            self.bus.requeue(request.delivery_id, f"预算暂停：{report.reason()}")
+        adapter = self._adapter
+        if adapter is not None:
+            asyncio.create_task(adapter.cancel())
+        return True
 
     def _finalize_cancelled(self, turn: Turn, request: TurnRequest) -> None:
+        budget_stop = self._budget_stop
+        self._budget_stop = False
         self.repo.tool_calls.mark_running_as_cancelled(self.session_id)
-        self.repo.external_effects.mark_turn_uncertain(turn.id, "用户取消，外部操作结果未知")
+        self.repo.external_effects.mark_turn_uncertain(turn.id, "轮次取消，外部操作结果未知")
         self._clear_effects()
+        if budget_stop:
+            self.repo.turns.finish(
+                turn.id, TurnStatus.CANCELLED.value,
+                error="任务预算在轮次内达到上限，已暂停",
+            )
+            self._set_status(SessionStatus.PAUSED.value)
+            self.event_bus.emit(
+                "turn_finished", self.session_id, turn_id=turn.id,
+                status=TurnStatus.CANCELLED.value, budget_stop=True,
+            )
+            if request.delivery_id:
+                self.bus.requeue(request.delivery_id, "任务预算暂停，等待恢复")
+            return
         self.repo.turns.finish(turn.id, TurnStatus.CANCELLED.value, error="用户停止")
         self._append_note("本轮已由用户停止；已保存的工具调用记录保留。", turn_id=turn.id)
         self._set_status(SessionStatus.IDLE.value)

@@ -96,12 +96,21 @@ class TaskBudgetService:
     def __init__(self, repo: Repository):
         self.repo = repo
 
-    def evaluate(self, task_id: str) -> BudgetReport | None:
+    def evaluate(
+        self, task_id: str, *, provisional: dict[str, int] | None = None,
+    ) -> BudgetReport | None:
         task = self.repo.tasks.get(task_id)
         if task is None:
             return None
         usage = self.repo.tasks.usage(task_id)
         usage["wall_seconds"] = _wall_seconds(task)
+        if provisional:
+            # Mid-turn checks cannot see the still-running Turn's persisted
+            # usage. Add a conservative lower bound for the current turn so a
+            # long tool/model loop cannot continue indefinitely past budget.
+            for key, value in provisional.items():
+                if key in usage:
+                    usage[key] = int(usage[key]) + max(0, int(value))
         limits: dict[str, float] = {}
         for key in BUDGET_KEYS:
             value = _as_non_negative(task.budget.get(key))

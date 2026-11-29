@@ -19,6 +19,7 @@ from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.execution_recorder import ExecutionEventRecorder
 from agent_workbench.runtime.manager import RuntimeManager
 from agent_workbench.runtime.memory import MemoryService
+from agent_workbench.runtime.supervisor import SupervisorService
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
@@ -47,6 +48,7 @@ class AppService:
         self.runtime = runtime
         self.execution_recorder = execution_recorder or ExecutionEventRecorder(repo, event_bus)
         self.memory = memory or runtime.memory
+        self.supervisor = SupervisorService(self)
 
     @classmethod
     def create(cls) -> "AppService":
@@ -83,9 +85,11 @@ class AppService:
         )
 
     async def start(self) -> None:
+        await self.supervisor.start()
         await self.runtime.start()
 
     async def shutdown(self) -> None:
+        await self.supervisor.stop()
         await self.runtime.shutdown()
 
     # ---- models ---------------------------------------------------------
@@ -397,6 +401,40 @@ class AppService:
             "status": "ok", "delivery_id": delivery.id,
             "delivery_status": delivery.status, "action": action,
         }
+
+    # ---- supervisor ------------------------------------------------------
+    def list_supervisors(self) -> list[dict[str, Any]]:
+        return self.supervisor.list_supervisors()
+
+    def create_supervisor(self, **kwargs) -> dict[str, Any]:
+        return self.supervisor.create_supervisor(**kwargs)
+
+    def update_supervisor(self, supervisor_id: str, **changes) -> dict[str, Any]:
+        return self.supervisor.update_supervisor(supervisor_id, **changes)
+
+    def delete_supervisor(self, supervisor_id: str) -> None:
+        self.supervisor.delete_supervisor(supervisor_id)
+
+    def supervisor_alerts(self, supervisor_id: str | None = None, limit: int = 100):
+        return self.supervisor.alerts(supervisor_id=supervisor_id, limit=limit)
+
+    def supervisor_digest(self, supervisor_id: str, target_session_id: str | None = None) -> str:
+        return self.supervisor.digest(supervisor_id, target_session_id)
+
+    def is_supervisor_session(self, session_id: str) -> bool:
+        return self.supervisor.is_supervisor_session(session_id)
+
+    def supervisor_for_session(self, session_id: str) -> dict[str, Any] | None:
+        return self.supervisor.supervisor_for_session(session_id)
+
+    def send_supervisor_question(
+        self, session_id: str, question: str, target_session_id: str | None = None,
+    ) -> None:
+        config = self.supervisor.supervisor_for_session(session_id)
+        if config is None:
+            self.send_message(session_id, question)
+            return
+        self.supervisor.ask(config["id"], question, target_session_id)
 
     # ---- memory ---------------------------------------------------------
     async def list_memory_records(self, scope_prefix: str | None = None):

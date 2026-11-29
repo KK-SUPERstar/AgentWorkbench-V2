@@ -33,6 +33,8 @@ from agent_workbench.ui.bridge import UiBridge
 from agent_workbench.ui.collaboration_dialog import CollaborationDialog
 from agent_workbench.ui.dialogs import ModelManagerDialog, SessionDialog
 from agent_workbench.ui.memory_dialog import MemoryDialog
+from agent_workbench.ui.session_window import SessionWindow
+from agent_workbench.ui.supervisor_dialog import SupervisorDialog
 from agent_workbench.ui.task_dialogs import RecoveryDialog, TaskManagerDialog
 
 
@@ -49,6 +51,7 @@ class MainWindow(QMainWindow):
         self._stream_text = ""
         self._stream_turn_id: str | None = None
         self._tool_rows: dict[str, int] = {}
+        self._session_windows: dict[str, SessionWindow] = {}
         self._tray_hint_shown = False
         self._really_quit = False
 
@@ -65,25 +68,32 @@ class MainWindow(QMainWindow):
         self.addToolBar(bar)
         new_session = QAction("新建会话", self)
         new_session.triggered.connect(self._new_session)
+        open_window = QAction("独立窗口", self)
+        open_window.triggered.connect(self._open_current_window)
         models = QAction("模型管理", self)
         models.triggered.connect(self._manage_models)
         collab = QAction("新建协作", self)
         collab.triggered.connect(self._new_collaboration)
         tasks = QAction("任务", self)
         tasks.triggered.connect(self._manage_tasks)
+        supervisor = QAction("监督", self)
+        supervisor.triggered.connect(self._manage_supervisors)
         recovery = QAction("恢复", self)
         recovery.triggered.connect(self._manage_recovery)
         memory = QAction("记忆", self)
         memory.triggered.connect(self._manage_memory)
         refresh = QAction("刷新", self)
         refresh.triggered.connect(self.refresh_sessions)
-        for action in (new_session, models, collab, tasks, recovery, memory, refresh):
+        for action in (new_session, open_window, models, collab, tasks, supervisor, recovery, memory, refresh):
             bar.addAction(action)
 
     def _build_ui(self) -> None:
         self.session_list = QListWidget()
         self.session_list.setMinimumWidth(230)
         self.session_list.currentItemChanged.connect(self._select_session)
+        self.session_list.itemDoubleClicked.connect(self._open_item_window)
+        self.session_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.session_list.customContextMenuRequested.connect(self._session_context_menu)
 
         self.header = QLabel("未选择会话")
         self.header.setStyleSheet("font-size:16px;font-weight:600;padding:6px")
@@ -169,6 +179,9 @@ class MainWindow(QMainWindow):
         for session in self.service.list_sessions():
             item = QListWidgetItem(f"{session.name}\n{session.status}  ·  {session.adapter_type}")
             item.setData(Qt.ItemDataRole.UserRole, session.id)
+            item.setToolTip(
+                f"工作目录：{session.workspace_path or '未绑定'}\n会话 ID：{session.id}"
+            )
             self.session_list.addItem(item)
             if session.id == current:
                 self.session_list.setCurrentItem(item)
@@ -203,11 +216,91 @@ class MainWindow(QMainWindow):
         if session is None:
             return
         model = self.service.get_model(session.model_config_id)
-        self.header.setText(f"{session.name}  ·  {model.display_name if model else '模型缺失'}")
+        workspace = session.workspace_path or "未绑定工作目录"
+        self.header.setText(
+            f"{session.name}  ·  {model.display_name if model else '模型缺失'}\n"
+            f"工作目录：{workspace}"
+        )
         self._load_messages()
         self._load_tools()
         self._set_busy(session.status in ("running", "tool", "queued"))
         self._update_pending()
+
+    def _session_context_menu(self, pos) -> None:
+        item = self.session_list.itemAt(pos)
+        if item is None:
+            return
+        session_id = item.data(Qt.ItemDataRole.UserRole)
+        if not session_id:
+            return
+        menu = QMenu(self)
+        open_action = menu.addAction("打开独立窗口")
+        supervisor_action = menu.addAction("监督此 Agent")
+        menu.addSeparator()
+        refresh_action = menu.addAction("刷新")
+        chosen = menu.exec(self.session_list.viewport().mapToGlobal(pos))
+        if chosen == open_action:
+            self._open_session_window(session_id)
+        elif chosen == supervisor_action:
+            self._open_supervisor_for_session(session_id)
+        elif chosen == refresh_action:
+            self.refresh_sessions()
+
+    def _open_current_window(self) -> None:
+        if self._current_session_id:
+            self._open_session_window(self._current_session_id)
+
+    def _open_item_window(self, item: QListWidgetItem) -> None:
+        session_id = item.data(Qt.ItemDataRole.UserRole)
+        if session_id:
+            self._open_session_window(session_id)
+
+    def _open_session_window(self, session_id: str) -> None:
+        existing = self._session_windows.get(session_id)
+        if existing is not None:
+            existing.showNormal()
+            existing.raise_()
+            existing.activateWindow()
+            return
+        try:
+            window = SessionWindow(self.service, self.bridge, session_id)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, "打开独立窗口失败", f"{type(exc).__name__}: {exc}")
+            return
+        window.closed.connect(self._session_window_closed)
+        window.open_supervisor.connect(self._open_supervisor_for_session)
+        self._session_windows[session_id] = window
+        window.show()
+
+    def _session_window_closed(self, session_id: str) -> None:
+        self._session_windows.pop(session_id, None)
+
+    def _open_supervisor_for_session(self, session_id: str) -> None:
+        if self.service.is_supervisor_session(session_id):
+            self._open_session_window(session_id)
+            return
+        self._manage_supervisors(preselected_session_id=session_id)
+
+    def _manage_supervisors(self, *, preselected_session_id: str | None = None) -> None:
+        if not self.service.list_models(enabled_only=True):
+            QMessageBox.information(self, "没有模型", "请先配置一个可用模型。")
+            return
+        try:
+            dialog = SupervisorDialog(
+                self.service, self, preselected_session_id=preselected_session_id,
+            )
+            dialog.open_session.connect(self._open_session_window)
+            dialog.open_target.connect(self._open_session_window)
+            dialog.exec()
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, "打开监督界面失败", f"{type(exc).__name__}: {exc}")
+            return
+        self.refresh_sessions()
+
+    def _close_session_windows(self) -> None:
+        for window in list(self._session_windows.values()):
+            window.close()
+        self._session_windows.clear()
 
     def _load_messages(self) -> None:
         if not self._current_session_id:
@@ -313,7 +406,10 @@ class MainWindow(QMainWindow):
         if not text:
             return
         try:
-            self.service.send_message(self._current_session_id, text)
+            if self.service.is_supervisor_session(self._current_session_id):
+                self.service.send_supervisor_question(self._current_session_id, text)
+            else:
+                self.service.send_message(self._current_session_id, text)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "发送失败", str(exc))
             return
@@ -429,4 +525,5 @@ class MainWindow(QMainWindow):
 
     def _quit(self) -> None:
         self._really_quit = True
+        self._close_session_windows()
         self.quit_requested.emit()

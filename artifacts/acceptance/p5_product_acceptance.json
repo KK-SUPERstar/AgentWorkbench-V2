@@ -1,0 +1,75 @@
+{
+  "generated_at": "2026-11-29T18:15:00+00:00",
+  "base_commit": "2a96514",
+  "test_suite": {
+    "command": ".venv\\Scripts\\python.exe -m pytest -q",
+    "result": "38 passed"
+  },
+  "real_desktop": {
+    "model": {
+      "id": "model_desktop_deepseek",
+      "display_name": "DeepSeek 桌面验收",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro"
+    },
+    "sessions": [
+      {"id": "sess_desktop_a", "name": "桌面 Agent A"},
+      {"id": "sess_desktop_b", "name": "桌面 Agent B"},
+      {"id": "sess_2331e941a34b", "name": "监督 · Delivery Supervisor"}
+    ],
+    "independent_window": {
+      "status": "passed",
+      "evidence": "artifacts/acceptance/p5_installed_app.png",
+      "note": "独立 SessionWindow 从主窗口打开，显示聊天、工具调用表、实时事件和暂停/恢复/取消入口。"
+    },
+    "repeated_command": {
+      "status": "passed",
+      "description": "真实模型在 Agent B 连续两次执行 Get-Content repeat.txt。第二次命中同一幂等键时等待首次结束，然后重新执行，未复用旧输出，也未阻塞。",
+      "tool_calls": [
+        {"id": "tc_9080becd84603838", "exit_code": 0, "duration_ms": 293, "stdout": "abc"},
+        {"id": "tc_95944cfdea310b9a", "exit_code": 0, "duration_ms": 303, "stdout": "abc"}
+      ]
+    },
+    "supervisor": {
+      "status": "passed",
+      "config_id": "sup_bbce4fd8e859",
+      "mode": "remind",
+      "target_session": "sess_desktop_b",
+      "real_failures": [
+        "nonexistent-alpha",
+        "nonexistent-beta",
+        "nonexistent-gamma"
+      ],
+      "alert": {
+        "id": "2da8867e6781",
+        "severity": "warning",
+        "kind": "repeated_failure",
+        "target_name": "桌面 Agent B",
+        "message": "最近 10 分钟内连续出现 3 次工具失败",
+        "status": "open"
+      },
+      "chat": {
+        "status": "passed",
+        "note": "监督会话注入本地记录摘要后调用真实模型，模型能复述 Agent B 的 idle 状态和连续 3 次失败。"
+      },
+      "recursion_guard": "监督自身 Session 事件被忽略；tests/test_supervisor.py 覆盖。"
+    },
+    "packaging": {
+      "status": "passed",
+      "installer": "dist/installer/AgentWorkbench-Setup-0.1.0.exe",
+      "installer_size_bytes": 85690401,
+      "installer_sha256": "82F1C33D102D581704D682E3097662498E3CE919AE4B85C39FBDDE714B68846F",
+      "installed_app": "C:\\Users\\admin\\AppData\\Local\\Programs\\AgentWorkbench\\AgentWorkbench.exe",
+      "silent_install": "passed",
+      "launch_after_install": "passed"
+    }
+  },
+  "remaining_issues": [
+    "监督告警表双击跳转目标 Agent 尚未接线。",
+    "删除监督配置不会归档监督会话。",
+    "暂停/恢复/取消已在代码和独立窗口提供，但本轮真实桌面未完成长任务中途点击验收。",
+    "协作关系列表/关系图与投递状态总览仍是局部能力。",
+    "HTTP/API 幂等仅预留 server_idempotent 分支，当前无对应工具。",
+    "监督会话把本地摘要作为用户消息展示，信息正确但呈现方式可进一步收敛。"
+  ]
+}

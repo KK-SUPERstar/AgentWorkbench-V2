@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from agent_workbench.domain.entities import Collaboration, ModelConfig, Session, Task, Turn
@@ -163,7 +165,7 @@ def test_uncertain_delivery_requires_manual_action(repo):
 
 
 @pytest.mark.asyncio
-async def test_side_effect_reuses_only_safe_policy_result(repo):
+async def test_side_effect_reuses_only_same_delivery_and_never_blocks_new_work(repo):
     model = repo.models.create(make_model())
     session = repo.sessions.create(make_session(model))
     task = repo.tasks.create(Task(
@@ -180,29 +182,73 @@ async def test_side_effect_reuses_only_safe_policy_result(repo):
     assert decision.action == "execute"
     first.finish(decision.key, status="succeeded", result='{"status":"success"}', error=None)
 
+    # A new delivery is a new user/agent operation: same arguments must run.
     second = SideEffectManager(
         repo, bus, session_id=session.id, turn_id="turn2", task_id=task.id, delivery_id="d2",
     )
     second.reserve("write_file", args, "call2")
-    reused = await second.begin("write_file", args)
+    fresh = await second.begin("write_file", args)
+    assert fresh.action == "execute"
+
+    # The exact same delivery replaying the same call may reuse the file result
+    # (the tool itself still re-validates the file contents).
+    replay = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn1", task_id=task.id, delivery_id="d1",
+    )
+    replay.reserve("write_file", args, "call3")
+    reused = await replay.begin("write_file", args)
     assert reused.action == "reuse"
     assert reused.result == '{"status":"success"}'
 
+    # A successful non-read-only command does not block a later intentional
+    # retry (for example: edit code, run pytest again).
     unsafe = {"command": "$x = 1; Add-Content a.log $x", "retry_safe": False}
     unsafe_manager = SideEffectManager(
         repo, bus, session_id=session.id, turn_id="turn3", task_id=task.id, delivery_id="d3",
     )
-    unsafe_manager.reserve("run_command", unsafe, "call3")
+    unsafe_manager.reserve("run_command", unsafe, "call4")
     first_run = await unsafe_manager.begin("run_command", unsafe)
     assert first_run.action == "execute"
     unsafe_manager.finish(first_run.key, status="succeeded", result='{"status":"success"}', error=None)
-    duplicate = SideEffectManager(
+    retry = SideEffectManager(
         repo, bus, session_id=session.id, turn_id="turn4", task_id=task.id, delivery_id="d3",
     )
-    duplicate.reserve("run_command", unsafe, "call4")
-    blocked = await duplicate.begin("run_command", unsafe)
-    assert blocked.action == "block"
-    assert "不能盲目重放" in (blocked.reason or "")
+    retry.reserve("run_command", unsafe, "call5")
+    rerun = await retry.begin("run_command", unsafe)
+    assert rerun.action == "execute"
+
+
+@pytest.mark.asyncio
+async def test_parallel_same_command_waits_then_runs_again(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="并行命令", goal="test", status="running",
+        owner_session_id=session.id, budget={},
+    ), [session.id])
+    bus = EventBus()
+    args = {"command": "pytest -q", "retry_safe": True}
+    first = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn1", task_id=task.id, delivery_id="d1",
+    )
+    first.reserve("run_command", args, "call1")
+    decision = await first.begin("run_command", args)
+    assert decision.action == "execute"
+
+    second = SideEffectManager(
+        repo, bus, session_id=session.id, turn_id="turn1", task_id=task.id, delivery_id="d1",
+    )
+    second.reserve("run_command", args, "call2")
+
+    async def settle_first():
+        await asyncio.sleep(0.1)
+        first.finish(decision.key, status="succeeded", result='{"status":"success"}', error=None)
+
+    settle = asyncio.create_task(settle_first())
+    rerun = await second.begin("run_command", args)
+    await settle
+    assert rerun.action == "execute"
+    assert rerun.key == decision.key
 
 
 @pytest.mark.asyncio
@@ -237,6 +283,20 @@ def test_budget_zero_limit_is_enforced(repo):
     report = TaskBudgetService(repo).evaluate(task.id)
     assert report is not None and report.blocked
     assert {item.kind for item in report.exceeded} == {"max_tool_calls"}
+
+
+def test_budget_provisional_usage_blocks_mid_turn(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="轮内预算", goal="test", status="running",
+        owner_session_id=session.id, budget={"max_model_calls": 2},
+    ), [session.id])
+    service = TaskBudgetService(repo)
+    assert not service.evaluate(task.id).blocked
+    mid = service.evaluate(task.id, provisional={"model_calls": 2})
+    assert mid is not None and mid.blocked
+    assert mid.exceeded[0].kind == "max_model_calls"
 
 
 def test_effect_finish_preserves_first_result_and_reopen_clears(repo):

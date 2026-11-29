@@ -231,8 +231,11 @@ class RuntimeManager:
             )
         return flagged
 
-    def check_task_budget(self, task_id: str, *, pause: bool = True, stop_workers: bool = True) -> BudgetReport | None:
-        report = self.budget.evaluate(task_id)
+    def check_task_budget(
+        self, task_id: str, *, pause: bool = True, stop_workers: bool = True,
+        provisional: dict[str, int] | None = None,
+    ) -> BudgetReport | None:
+        report = self.budget.evaluate(task_id, provisional=provisional)
         if report is None:
             return None
         task = self.repo.tasks.get(task_id)

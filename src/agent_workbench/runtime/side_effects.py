@@ -65,9 +65,10 @@ def scope_for(
     task_id: str | None,
     session_id: str,
 ) -> str:
-    if tool_name == "write_file" and policy == LOCAL_CACHE:
-        # Same task + same path/content is safe to collapse across deliveries.
-        return f"task:{task_id}" if task_id else f"session:{session_id}"
+    # Identity is one logical delivery/turn, not a permanent property of the
+    # arguments. A new user request gets a new delivery and must be allowed to
+    # run the same test/build command again; only an abnormal replay of the same
+    # delivery/turn shares this idempotency scope.
     if delivery_id:
         return f"delivery:{delivery_id}"
     return f"turn:{turn_id}"
@@ -192,24 +193,38 @@ class SideEffectManager:
             created = True
 
         if effect.status == "succeeded":
-            if policy in {LOCAL_CACHE, SERVER_IDEMPOTENT}:
+            if tool_name in {"write_file", "apply_patch"}:
+                # The tool re-validates the current file state before returning
+                # this cached result. A changed/missing file invalidates it.
                 return EffectDecision("reuse", key, policy, result=effect.result_json)
-            return EffectDecision(
-                "block", key, policy,
-                reason="该操作已有成功记录，但策略不允许自动缓存复用，不能盲目重放",
+            if policy == SERVER_IDEMPOTENT:
+                return EffectDecision("reuse", key, policy, result=effect.result_json)
+            # Command output is a historical observation, not a reusable
+            # result. A new intentional test/build must actually run again;
+            # returning yesterday's exit code would be worse than a duplicate.
+            self.repo.external_effects.reopen(
+                key, "命令或外部操作已成功；新调用重新执行，不复用历史输出",
             )
+            return EffectDecision("execute", key, policy)
 
         if effect.status == "accepted":
-            return EffectDecision(
-                "reuse", key, policy,
-                result=effect.result_json or json.dumps({
-                    "status": "success", "reused": True,
-                    "note": "人工已确认该外部操作完成，未重复执行",
-                }, ensure_ascii=False),
+            if tool_name in {"write_file", "apply_patch"}:
+                return EffectDecision("reuse", key, policy, result=effect.result_json)
+            self.repo.external_effects.reopen(
+                key, "人工已确认历史结果；新调用按新操作执行",
             )
+            return EffectDecision("execute", key, policy)
 
         if effect.status == "requeued":
             self.repo.external_effects.reopen(key, "人工核验后重新投递")
+            return EffectDecision("execute", key, policy)
+
+        if effect.status in {"failed", "denied", "discarded"}:
+            # A failed test/build is exactly what a developer retries after a
+            # fix. Treat it as a new attempt, not a permanent block.
+            self.repo.external_effects.reopen(
+                key, f"上次执行状态为 {effect.status}；允许重新执行",
+            )
             return EffectDecision("execute", key, policy)
 
         if effect.status == "started":
@@ -217,31 +232,53 @@ class SideEffectManager:
             if own_call:
                 return EffectDecision("execute", key, policy)
             # Parallel tool calls can reserve the same key before the first
-            # finishes. For local-cache file operations, wait briefly for the
-            # recorded outcome instead of executing a duplicate.
-            if policy == LOCAL_CACHE and tool_name in {"write_file", "apply_patch"}:
-                for _ in range(200):
-                    await asyncio.sleep(0.05)
-                    current = self.repo.external_effects.get_by_key(key)
-                    if current is None or current.status != "started":
-                        effect = current
-                        break
-                if effect is not None and effect.status == "succeeded":
+            # finishes. Wait for that first call to settle; a deliberate
+            # retry of a test/build must then execute again rather than be
+            # returned from cache or permanently blocked.
+            for _ in range(600):
+                await asyncio.sleep(0.05)
+                current = self.repo.external_effects.get_by_key(key)
+                if current is None or current.status != "started":
+                    effect = current
+                    break
+            if effect is None:
+                return EffectDecision("execute", key, policy)
+            if effect.status == "succeeded":
+                if tool_name in {"write_file", "apply_patch"} or policy == SERVER_IDEMPOTENT:
                     return EffectDecision("reuse", key, policy, result=effect.result_json)
-                if effect is not None and effect.status not in {"started", "succeeded"}:
-                    return EffectDecision(
-                        "block", key, policy,
-                        reason=f"同一幂等键的首次执行状态为 {effect.status}，不自动重放",
-                    )
+                self.repo.external_effects.reopen(
+                    key, "并行的相同命令已结束；新调用重新执行，不复用历史输出",
+                )
+                return EffectDecision("execute", key, policy)
+            if effect.status in {"failed", "denied", "discarded", "requeued"}:
+                self.repo.external_effects.reopen(
+                    key, f"并行的相同调用已结束，状态为 {effect.status}；允许重新执行",
+                )
+                return EffectDecision("execute", key, policy)
+            if effect.status == "uncertain":
+                return EffectDecision(
+                    "block", key, policy,
+                    reason="同一幂等键的首次执行结果不确定，必须人工核验后再继续",
+                )
             return EffectDecision(
                 "block", key, policy,
-                reason="同一幂等键已有执行中的记录，等待人工确认，不重复执行",
+                reason="同一幂等键仍在执行；请等待该调用结束后重新发起",
+            )
+
+        if effect.status == "uncertain":
+            return EffectDecision(
+                "block", key, policy,
+                reason="上次执行结果不确定，必须人工核验后再继续",
             )
 
         return EffectDecision(
             "block", key, policy,
             reason=f"外部副作用状态为 {effect.status}，等待人工核验，不自动重放",
         )
+
+    def prepare_retry(self, key: str, reason: str) -> None:
+        """Reopen a cached file effect after the tool detects stale state."""
+        self.repo.external_effects.reopen(key, reason)
 
     def finish(self, key: str, *, status: str, result: str | None, error: str | None) -> None:
         self.repo.external_effects.finish(
