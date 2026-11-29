@@ -80,3 +80,17 @@ P3 20 次 relay 的 usage 汇总：input 86,140；output 7,055；requests 121；
 
 - `python -m pytest -q`：26 passed（执行事件新增 1 项测试）。
 - 所有验收均使用真实 `deepseek-v4-pro`；脚本不含 mock/fixture 替代模型执行。
+
+## 七、Git 记录
+
+验收代码、脚本与证据提交：
+
+- `0a07d41` `feat: real P3/P4 acceptance, execution audit, supervisor design`
+
+前置架构提交：
+
+- `bc5a500` `feat: editable directed collaboration edges in UI`
+- `4ca3b2a` `feat: real Playwright web adapter contract behind adapter boundary`
+- `2ca76b3` `feat: event-driven multi-agent runtime with unified adapters`
+
+本报告随后可能单独提交文档修正，不改变上述验收代码与证据的归属。
