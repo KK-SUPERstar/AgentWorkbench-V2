@@ -30,7 +30,7 @@
 - 仓库：`G:\AgentWorkbench`，git 仓库，origin `https://github.com/KK-SUPERstar/AgentWorkbench.git`，迁移前 HEAD `0a2d644`（分支 main，工作树干净）。
 - 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration` + bundle `.snapshots/pre-flutter-migration.bundle`（16MB，含全部历史）。
 - Python：项目 venv `.venv`（Python 3.12.16，pyproject 要求 >=3.12,<3.13）；系统 python 3.13.13 不用于本项目。
-- 现有 UI：`src/agent_workbench/ui/` 28 个文件、13,312 行 PySide6 代码（主窗口 v2、工作台、拓扑、任务、监督、记忆中心、设置、约 15 个对话框）。
+- 现有 UI：src/agent_workbench/ui/ 27 个 .py 文件、13,312 行 PySide6 代码（主窗口 v2、工作台、拓扑、任务、监督、记忆中心、设置、约 15 个对话框）。【2026-12-01 已移除】
 - 现有后端：`application/service.py` 1,785 行（约 150 个用例方法）、`runtime/` 5,055 行、`storage/` 3,949 行（39 张表 / Migration 11）、`adapters/`、`providers/`、`tools/`。
 - 事件机制：`runtime/events.py` 的进程内 `EventBus`（订阅/分发 RuntimeEvent，含 journal 持久化），现由 `ui/bridge.py`（Qt Signal）消费 → 迁移后需改为 WebSocket 推送。
 - 测试基线：`tests/` 41 个测试文件（含 UI 测试，迁移后 UI 测试需替换）。
@@ -49,7 +49,7 @@
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
 - [x] S6 七类日志 + 崩溃报告：后端执行事件镜像 agent/tool、前端 comm/process/perf/crash、跨进程同 trace（两侧验收 ok=true）
-- [~] S7 全量验收与旧 GUI 移除（进行中，仅剩 B8-09 被引擎阻塞）：构建链路已修复（ISSUE-018/020 结论推翻并改写），`flutter build windows --release` 33.3 s 成功、`app.so` 7,635,928 B；清单 70 项 **68 ✅ / 1 WIP（B8-09）/ 1 N/A**；托盘 B1-07/B9-07（`s7c/tray_result.json` ok=true）、B2-02 Markdown（`s7b3/capture/printwindow.png`）已转正；`pytest` 330 passed/1 skipped、`flutter test` 4/4、`flutter analyze` 无 error；旧 GUI 按 r11 保留。
+- [x] S7 全量验收与旧 GUI 移除（2026-12-01 完成）：构建链路已修复（ISSUE-018/020 结论推翻并改写），`flutter build windows --release` 成功、`app.so` 7,685,080 B；清单 70 项 **69 ✅ / 1 DEFERRED（B8-09）**；S7e 全量回归 `pytest` 330 passed/1 skipped、`flutter analyze` 0 error / 0 warning、`flutter test` 4/4，S1/S3/记忆/S4/S5/S6/S7a/S7b/S7b3/S7c/S7d 全部重跑通过；独立验收 Agent 复核后移除旧 PySide6 GUI（回滚点 `backup/pre-gui-removal`）。
 
 ### 未解决项与下一步
 
@@ -59,7 +59,7 @@
 - S5 已完成并验收：8 个对话框各自真实启动并渲染（`--dialog=` 钩子 + `RepaintBoundary` 读回 64–90KB），模型探测三项通过，Agent/会话/协作/订阅/Web 账号/归档写路径全部落库。
 - S6 已完成并验收：七类日志字段完整（含统一 Trace/Session/Task/Turn ID），前端崩溃报告含堆栈与最后执行位置，UI 与后端记录可用同一 trace 关联（36 条）。
 - S7 现状（未完成，不可移除旧 GUI）：
-  - 已通过：`pytest -q` 330 passed / 1 skipped；清单逐项比对完成（`01-FEATURE-INVENTORY` 实际 70 项：33 MIGRATED、23 PARTIAL、13 MISSING、1 N_A）。
+  - 已通过：`pytest -q` 330 passed / 1 skipped（移除旧 GUI 后为 241 passed / 1 skipped，删掉的 89 条均为 Qt 控件测试）；清单逐项比对完成（`01-FEATURE-INVENTORY` 实际 70 项：69 ✅ / 1 DEFERRED（B8-09））。
   - 已实现但未验收：i18n 机制（`AppStore.isZh/t/setLanguage`，外壳/顶栏/侧栏已接入）、主题三态 system/dark/light + 启动读取、侧栏宽度拖拽与 `settings.sidebar_width` 持久化、Ctrl+K/Ctrl+Shift+N/Ctrl+Shift+I/Ctrl+1..6、命令面板 `ui/dialogs/command_palette.dart`、Inspector `ui/workbench/inspector.dart`；`flutter build windows --release` 通过。
   - S7a 已通过：`acceptance_ui_s7a.py` 五个 probe 各起真实 UI，命令面板/Inspector/语言/主题/侧栏宽度均生效并落库（`s7a_result.json` ok=true）。
   - S7b 已通过（`artifacts/migration/s7b/memory_api.json` 15/15、`ui_result.json` 3 页截图 ok）：启动闪屏（B1-10，`ui/boot_splash.dart`）、Spark 柱状图（B4-04）、任务 Owner/进度百分比（B4-02）、拓扑记忆摘要与入口（B3-05）、记忆条目详情（B6-02）/归档硬删（B6-03）/审计筛选与详情（B6-05）/事件去抖刷新（B6-10）、MEMORY.md 读/写/删对话框（B8-06）、工作目录必需提示（B8-11）；`flutter analyze` 无 error/warning。

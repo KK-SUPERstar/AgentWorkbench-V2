@@ -16,9 +16,9 @@
       "session_windows": 0,
       "session_count": 1,
       "selected_id": "sess_8694a8f54beeb491",
-      "window_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-021), null, null)"
+      "window_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-022), null, null)"
     },
-    "probe_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-021), null, null)",
+    "probe_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-022), null, null)",
     "probe_windows": 0,
     "window_count": 1,
     "window_titles": [

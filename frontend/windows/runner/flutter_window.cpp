@@ -30,7 +30,7 @@ bool TrayEnabled() {
 }
 
 // Independent session windows are gated: creating a second Flutter engine in
-// this toolchain faults with 0xC0000005 (ISSUE-021), so the shipped build must
+// this toolchain faults with 0xC0000005 (ISSUE-022), so the shipped build must
 // never enter that path. AW_SESSION_WINDOWS=1 enables it for diagnostics.
 bool SessionWindowsEnabled() {
   wchar_t value[8] = {};
@@ -173,7 +173,7 @@ void FlutterWindow::OpenSessionWindow(
   }
   if (!SessionWindowsEnabled()) {
     result->Error("unsupported",
-                  "independent session windows are disabled (ISSUE-021)");
+                  "independent session windows are disabled (ISSUE-022)");
     return;
   }
   // Focus the existing window instead of duplicating it.

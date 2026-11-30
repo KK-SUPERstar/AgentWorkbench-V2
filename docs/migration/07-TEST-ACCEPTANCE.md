@@ -9,7 +9,7 @@
 | 后端单元/集成 | 既有 41 个测试文件不改语义继续通过 | `pytest` |
 | API 契约 | REST 状态码/字段/错误、鉴权、trace 透传 | `pytest` + `httpx.ASGITransport` |
 | WS 契约 | 连接鉴权、事件序列、过滤、心跳、重连 | `pytest` + `websockets` |
-| 生命周期 | 拉起→健康→shutdown→进程与子进程回收 | `scripts/acceptance_lifecycle.py` |
+| 生命周期 | 拉起→健康→shutdown→进程与子进程回收 | `scripts/acceptance_api_s1.py`（`shutdown_accepted` + `process_exited`）与 `scripts/acceptance_api_s3.py`（`backend_exit code=0`） |
 | 前端 widget | 关键组件渲染与交互 | `flutter test` |
 | 前端真实桌面 | 启动、登录态、对话流式、停止、切页 | 手工 + 截图 + 日志 |
 | 功能清单核对 | `01-FEATURE-INVENTORY.md` 逐项 | 人工 + 证据链接 |
@@ -53,8 +53,8 @@
 | 2026-12-01 | S5 | `scripts/acceptance_ui_s5.ps1`：8 个对话框各自真实启动（渲染图 64–90KB、`sessions_loaded=true`、关闭后 `backend.json` 删除且 python 退出），模型探测三项（文本流/工具调用/错误返回）通过，Agent 创建/改名/归档/删除、会话创建/删除（purge_all）、协作双向边 2 条、订阅创建/停用/删除、Web 账号创建/列出/删除、Codex 状态可读、记忆归档可读 | 通过（`artifacts/migration/s5/s5_ui_result.json` ok=true） |
 
 | 2026-12-01 | S7c | `scripts/acceptance_ui_s7c_tray.py`：默认构建（无测试钩子）真实启动；`WM_CLOSE` 后窗口隐藏、进程与 HWND 存活、`tray_hint_shown` 落盘；再次 `WM_CLOSE` 仍不退出；`ShowWindow(SW_SHOW)` 恢复可见；phase2 重启后提示不重复（mtime 未变）、菜单退出（`WM_COMMAND 40002`）exit=0 且 `backend.json` 删除 | `artifacts/migration/s7c/tray_result.json` ok=true |
-| 2026-12-01 | S7d | `scripts/acceptance_ui_s7d_window.py`：默认构建下 probe 收到 `PlatformException(unsupported…)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；开关打开时可稳定拉出第二窗口（标题 `<会话名> - AgentWorkbench`）并记录 `0xC0000005` 复现 | `artifacts/migration/s7d/window_result.json` `gated.ok=true`（B8-09 仍 WIP） |
-| 2026-12-01 | S7d | 构建链路复验：`flutter build windows --release` 33.3 s 成功；`app.so` 7,635,928 B（05:11:53）；`flutter analyze` 无 error；`pytest -q` 330 passed / 1 skipped | 通过（ISSUE-018/020 结论已改写） |
+| 2026-12-01 | S7d | `scripts/acceptance_ui_s7d_window.py`：默认构建下 probe 收到 `PlatformException(unsupported…)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；开关打开（`AW_SESSION_WINDOWS=1`）时能拉出第二窗口。该次 `crash_repro` 为 `second_window_seen=true / crashed=false / reproduced=false`——崩溃是随机竞态，当次未触发，完整复现证据在 `06-ISSUES.md` ISSUE-022 | `artifacts/migration/s7d/window_result.json` `gated.ok=true`（B8-09 已转为 DEFERRED） |
+| 2026-12-01 | S7d | 构建链路复验：`flutter build windows --release` 成功；`app.so` 7,685,080 B（06:26:32）；`flutter analyze` 0 error / 0 warning；`pytest -q` 330 passed / 1 skipped | 通过（ISSUE-018/020 结论已改写） |
 | 2026-12-01 | S7d | `scripts/acceptance_ui_s7b.py` 回归 4 页 + `s7b3_markdown.py`（73,307 B）+ `s7b3_printwindow.py`（5,184,054 B BMP / 61,489 B PNG） | 全部 ok=true |
 ## 4. 已知不验收项（如存在）
 

@@ -1,13 +1,13 @@
 """S7d: independent session windows (B8-09) — gated capability check.
 
-The second Flutter engine faults on this toolchain (ISSUE-021), so the runner
+The second Flutter engine faults on this toolchain (ISSUE-022), so the runner
 only exposes the feature behind AW_SESSION_WINDOWS=1 and reports
 `supportsSessionWindows=false` otherwise. This script proves that:
 
 1. the default build keeps running when the probe asks for a window,
 2. the probe receives the "unsupported" error instead of a native crash,
 3. exactly one window remains and the backend is still supervised,
-4. `AW_SESSION_WINDOWS=1` still reproduces the crash (evidence for ISSUE-021)
+4. `AW_SESSION_WINDOWS=1` still reproduces the crash (evidence for ISSUE-022)
    without touching the shipped default path.
 
 Run: .venv/Scripts/python.exe scripts/acceptance_ui_s7d_window.py
@@ -153,7 +153,7 @@ def gated_phase(root: Path) -> dict[str, object]:
 
 
 def crash_phase(root: Path) -> dict[str, object]:
-    """Reproduces ISSUE-021 behind the flag; documents, does not gate the build."""
+    """Reproduces ISSUE-022 behind the flag; documents, does not gate the build."""
     result: dict[str, object] = {}
     ui, _env = launch(root, enable_windows=True)
     try:

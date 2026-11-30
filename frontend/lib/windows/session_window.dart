@@ -17,7 +17,7 @@ const MethodChannel windowChannel = MethodChannel('agent_workbench/windows');
 /// True when the runner is built with independent windows enabled.
 ///
 /// The Windows embedder faults when a second engine starts on this toolchain
-/// (ISSUE-021), so the runner reports `false` and the UI hides the entry point.
+/// (ISSUE-022), so the runner reports `false` and the UI hides the entry point.
 Future<bool> sessionWindowsSupported() async {
   try {
     return await windowChannel.invokeMethod<bool>('supportsSessionWindows') ??
