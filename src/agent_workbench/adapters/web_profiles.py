@@ -224,12 +224,14 @@ class WebSessionStore:
     def __init__(self, path: Path | None = None):
         self.path = path or (app_data_dir() / "web_sessions.json")
 
-    def _load(self) -> dict[str, dict[str, str]]:
+    def _load(self, *, strict: bool = False) -> dict[str, dict[str, str]]:
         if not self.path.exists():
             return {}
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
+            if strict:
+                raise
             return {}
         return {
             str(k): {str(vk): str(vv) for vk, vv in v.items()}
@@ -259,7 +261,7 @@ class WebSessionStore:
         self._save(data)
 
     def clear(self, session_id: str) -> None:
-        data = self._load()
+        data = self._load(strict=True)
         if data.pop(session_id, None) is not None:
             self._save(data)
 

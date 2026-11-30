@@ -268,3 +268,9 @@
 - UI：侧栏会话中心、配置库、新建会话语义、三状态 Pill、订阅面板、通用有向图协作创建、人工核验入口；拓扑同对会话多协作保留平行边。
 - 验证：全量 `pytest -q` **109 passed（R6 final 49.61s）**；`compileall` 通过。真实 Codex 单轮、同 AgentProfile 多会话、双 active 协作、双订阅、8 秒空闲零模型调用、自动唤醒、多轮协作、跨进程重启续读均通过；R6 补 **600 秒空闲 Observe**（turns/messages/usage/tool_calls/adapter_instances/model_events 全 0）与 **运行中强杀恢复**（Turn→interrupted、`turn_verifications` pending、无自动重放）。DeepSeek 仍为 402，未伪装成功。
 - 未完成（非阻塞边界）：真实鼠标拖动拓扑/托盘/多窗口手工操作仍以 offscreen 冒烟为主；外部 Codex/Web 断线重连依赖 Adapter 上报，未做网络故障注入；`wake_ledger` 24h 清理未做长时运行；拓扑仍是 Session 节点 + 每协作平行边，未升级每协作独立图层；`idx_inbox_collab_event` 由 `InboxRepository.__init__` 启动时创建，是临时兼容措施，未纳入 Migration 8；Migration 9 必须正式纳入迁移体系。
+
+## 会话删除与记忆生命周期（增量 P2）
+
+- 主窗口会话右键可选择保留或抹除专属记忆。两种模式都会先阻止该会话接收新工作、等待 Worker 关闭，再清除本地聊天、模型历史和 Adapter 映射。外部平台历史和登录账号保留。
+- Migration 9 保存删除请求、用户选择与完成时间。跨存储清理中断时按原选择重试，启动时先恢复未完成删除。保留的文件可在记忆页“已删除会话记忆”查看、导入或永久删除。
+- 验证见 `tests/test_session_deletion.py`。测试使用隔离 SQLite 数据、官方历史和记忆存储、实际 Runtime 和 Qt 离屏窗口。运行中删除通过本机 HTTP 连接验证请求中断，覆盖待执行消息、独立窗口关闭、共享作用域隔离、双路线本地映射、归档导入与失败重启恢复。全套回归 119 项通过。

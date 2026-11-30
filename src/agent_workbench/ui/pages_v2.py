@@ -551,6 +551,9 @@ class MemoryPage(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         head = PageHeader(t("记忆", "Memory"), t("按项目 / 会话 / 任务作用域管理的本地记忆", "Local memory scoped by project / session / task"))
+        archived = QPushButton(t("已删除会话记忆", "Archived session memories"))
+        archived.clicked.connect(self._open_archives)
+        head.actions.addWidget(archived)
         refresh = IconButton("refresh", 30, t("刷新", "Refresh"))
         refresh.clicked.connect(self.refresh)
         head.actions.addWidget(refresh)
@@ -599,6 +602,11 @@ class MemoryPage(QWidget):
         right.addLayout(actions)
         body.addLayout(right, 1)
         lay.addLayout(body, 1)
+
+    def _open_archives(self):
+        from agent_workbench.ui.session_memory_archive import ArchiveDialog
+
+        ArchiveDialog(self.service, self).exec()
 
     def refresh(self) -> None:
         choices = self.service.memory_scope_choices()

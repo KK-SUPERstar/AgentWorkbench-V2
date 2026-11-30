@@ -55,6 +55,9 @@ class AppService:
         self.runtime = runtime
         self.execution_recorder = execution_recorder or ExecutionEventRecorder(repo, event_bus)
         self.memory = memory or runtime.memory
+        from agent_workbench.application.session_deletion import SessionDeletionService
+
+        self.deletions = SessionDeletionService(self)
         self.supervisor = SupervisorService(self)
 
     @classmethod
@@ -93,6 +96,7 @@ class AppService:
         )
 
     async def start(self) -> None:
+        await self.deletions.recover()
         await self.supervisor.start()
         await self.runtime.start()
 
@@ -495,24 +499,8 @@ class AppService:
             self.event_bus.emit("subscription", session_id, status="watching")
         self.event_bus.emit("session_updated", session_id)
 
-    def delete_session(self, session_id: str) -> None:
-        self.repo.subscriptions.delete_for_session(session_id)
-        self.repo.sessions.delete(session_id)
-        try:
-            # Keep the Codex thread map from growing forever; the thread itself
-            # stays in Codex and can still be resumed from the Codex app.
-            from agent_workbench.adapters.codex_native import CodexThreadStore
-
-            CodexThreadStore().clear(session_id)
-        except Exception:
-            pass
-        try:
-            from agent_workbench.adapters.web_profiles import WebSessionStore
-
-            WebSessionStore().clear(session_id)
-        except Exception:
-            pass
-        self.event_bus.emit("session_deleted", session_id)
+    async def delete_session(self, session_id: str, *, keep_memory: bool = True) -> None:
+        await self.deletions.delete(session_id, keep_memory)
 
     # ---- chat -----------------------------------------------------------
     def send_message(self, session_id: str, text: str) -> None:
@@ -923,10 +911,16 @@ class AppService:
         return await self.memory.read(scope, name)
 
     async def write_memory(self, scope: str, content: str, name: str = "MEMORY.md"):
-        return await self.memory.write(scope, content, name)
+        async with self.deletions.lock:
+            if scope.startswith("session-") and self.repo.db.scalar(
+                "SELECT 1 FROM session_deletions WHERE session_id=?", (scope.removeprefix("session-"),)
+            ):
+                raise ValueError("会话正在删除或已删除")
+            return await self.memory.write(scope, content, name)
 
     async def delete_memory(self, scope: str, name: str = "MEMORY.md") -> bool:
-        return await self.memory.delete(scope, name)
+        async with self.deletions.lock:
+            return await self.memory.delete(scope, name)
 
     async def memory_context(self, *, session_id: str, task_id: str | None = None) -> str:
         return await self.memory.context(session_id=session_id, task_id=task_id)

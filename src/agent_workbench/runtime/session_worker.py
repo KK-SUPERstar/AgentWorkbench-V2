@@ -84,6 +84,7 @@ class SessionWorker:
         self._queue: asyncio.Queue[TurnRequest] = asyncio.Queue()
         self._loop_task: asyncio.Task | None = None
         self._turn_task: asyncio.Task | None = None
+        self._cancel_task: asyncio.Task | None = None
         self._current_turn_id: str | None = None
         self._closed = False
         self._tool_started: dict[str, float] = {}
@@ -135,8 +136,8 @@ class SessionWorker:
         task = self._turn_task
         if task is not None and not task.done():
             adapter = self._adapter
-            if adapter is not None:
-                asyncio.create_task(adapter.cancel())
+            if adapter is not None and (self._cancel_task is None or self._cancel_task.done()):
+                self._cancel_task = asyncio.create_task(adapter.cancel())
             task.cancel()
             return True
         return False
@@ -151,6 +152,9 @@ class SessionWorker:
             except (asyncio.CancelledError, Exception):
                 pass
         self._loop_task = None
+        if self._cancel_task is not None:
+            await self._cancel_task
+            self._cancel_task = None
 
     async def _run_loop(self) -> None:
         while not self._closed:

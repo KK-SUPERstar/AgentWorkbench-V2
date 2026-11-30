@@ -587,6 +587,20 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_wake_ledger_created
             ON session_wake_ledger(created_at);
         """),
+    (9, """
+        CREATE TABLE IF NOT EXISTS session_deletions (
+            session_id TEXT PRIMARY KEY, keep_memory INTEGER NOT NULL,
+            requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS archived_session_memories (
+            session_id TEXT PRIMARY KEY REFERENCES session_deletions(session_id),
+            name TEXT NOT NULL, agent TEXT NOT NULL, workspace TEXT NOT NULL,
+            files_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_inbox_collab_event ON session_inbox(session_id,status,
+            COALESCE(json_extract(CASE WHEN json_valid(payload_json) THEN payload_json ELSE '{}' END,
+            '$.collaboration_id'), ''),event_seq);
+    """),
 ]
 
 
