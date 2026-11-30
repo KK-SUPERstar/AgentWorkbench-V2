@@ -42,7 +42,7 @@
 | B1-04 | 布局持久化（侧栏/Inspector 宽度、显隐） | `#_save_layout/_restore_layout` | `frontend/lib/ui/shell.dart` | ✅ |
 | B1-05 | 明/暗主题切换（设计令牌、随系统） | `ui/design.py`、`ui/theme.py` | `frontend/lib/ui/theme.dart` | ✅ |
 | B1-06 | 中/英双语切换（`t()`） | `ui/i18n.py` | `frontend/lib/core/app_store.dart` | ✅ |
-| B1-07 | 托盘：关闭隐藏、双击恢复、退出菜单 | `#_build_tray/#_tray_activated` | `lib/shell/tray.dart`（Windows 托盘插件） | — |
+| B1-07 | 托盘：关闭隐藏、双击恢复、退出菜单 | `#_build_tray/#_tray_activated` | `frontend/windows/runner/tray_icon.cpp`（Win32 自研） | ✅ |
 | B1-08 | 快捷键（新建/搜索/切页等） | `#_install_shortcuts` | `frontend/lib/ui/shell.dart` | ✅ |
 | B1-09 | 命令面板（会话/任务/命令跳转） | `dialogs_v2.py#CommandPalette` | `frontend/lib/ui/dialogs/command_palette.dart` | ✅ |
 | B1-10 | 启动闪屏 + 启动探针 | `app.py` | `frontend/lib/ui/boot_splash.dart` | ✅ |
@@ -52,7 +52,7 @@
 | ID | 功能 | 源 | 目标 | 状态 |
 |---|---|---|---|---|
 | B2-01 | 线程头：会话标题、元信息、Peer 状态、连接/订阅/在线三个 Pill | `#WorkbenchPage` | `frontend/lib/ui/pages/workbench_page.dart` | ✅ |
-| B2-02 | 消息流：用户/助手气泡、Markdown、复制、继续按钮 | `components.py#ChatView/MessageWidget` | `frontend/lib/ui/workbench/markdown_text.dart` | WIP |
+| B2-02 | 消息流：用户/助手气泡、Markdown、复制、继续按钮 | `components.py#ChatView/MessageWidget` | `frontend/lib/ui/workbench/markdown_text.dart` | ✅ |
 | B2-03 | 流式增量渲染（text_delta 累积） | `#update_stream` | `frontend/lib/core/live_turn.dart` | ✅ |
 | B2-04 | 工具调用卡（名称/参数/输出/耗时/状态/折叠） | `#ToolCard` | `frontend/lib/ui/workbench/tool_card.dart` | ✅ |
 | B2-05 | 错误卡（中文解释/原始错误/诊断/重试倒计时/恢复动作/查看 turn/查看日志/复制） | `#ErrorCard`（约 540 行） | `frontend/lib/ui/workbench/error_card.dart` | ✅ |
@@ -130,7 +130,7 @@
 | B8-06 | 记忆对话框（旧版单会话记忆编辑） | `memory_dialog.py` | `frontend/lib/ui/dialogs/memory_file_dialog.dart` | ✅ |
 | B8-07 | 会话记忆归档对话框 | `session_memory_archive.py` | `frontend/lib/ui/dialogs/session_dialogs.dart` | ✅ |
 | B8-08 | 删除会话确认（归档/彻底删除/保留记忆） | `#_prompt_delete_session` | `frontend/lib/ui/dialogs/session_dialogs.dart` | ✅ |
-| B8-09 | 独立会话窗口（大窗会话，可多开） | `session_window.py`、`focus_window_v2.py` | `lib/windows/session_window.dart` | — |
+| B8-09 | 独立会话窗口（大窗会话，可多开） | `session_window.py`、`focus_window_v2.py` | `frontend/lib/windows/session_window.dart` + `frontend/windows/runner/session_window.cpp` | WIP（引擎阻塞，ISSUE-022） |
 | B8-10 | 连接对话框（本机/远端连接信息） | `dialogs_v2.py#ConnectDialog` | `frontend/lib/ui/dialogs/accounts_dialog.dart` | ✅ |
 | B8-11 | 工作目录必需提示 | `#_prompt_workspace_required` | `frontend/lib/ui/pages/workbench_page.dart` | ✅ |
 
@@ -144,7 +144,7 @@
 | B9-04 | 权限提示（写入/终端未授权时的 inline 提示） | `#_prompt_workspace_required`、Composer 权限菜单 | ✅ |
 | B9-05 | 记忆 chip 文本（读授权摘要/降级说明） | `Composer#memory_status_text/_grant_summary` | ✅ |
 | B9-06 | 会话上下文加载（模型/目录/权限/订阅/peer） | `#_load_context` | ✅ |
-| B9-07 | 托盘提示仅一次 | `#_tray_hint_shown` | — |
+| B9-07 | 托盘提示仅一次 | `#_tray_hint_shown` | `frontend/windows/runner/tray_icon.cpp#ShowBalloonOnce` | ✅ |
 | B9-08 | 主题切换后整窗重建 | `#_rebuild_for_theme` | ✅ |
 
 ## C. 日志与可观测（新增，非旧功能）
@@ -164,3 +164,9 @@
 
 - 后端能力 22 项；前端功能 68 项（B1–B9）+ 日志 8 项。
 - 完成度以本表状态为准，S7 逐条核对，任何 `—`/`WIP` 不得移除旧 GUI。
+
+### S7d 核对结果（2026-12-01）
+
+- 70 项功能：**68 ✅ / 1 WIP（B8-09）/ 1 N/A**，未完成项仅剩独立会话窗口。
+- 本轮转正：`B1-07`（托盘三项行为，`s7c/tray_result.json` ok=true）、`B9-07`（提示仅一次，phase2 `hint_not_repeated=true`）、`B2-02`（真实桌面 Markdown，`s7b3/capture/printwindow.png`）。
+- `B8-09` 的 Dart/原生实现与通道已就绪，但第二引擎间歇 `0xC0000005`（ISSUE-022），默认构建以下：`supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏。

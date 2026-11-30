@@ -127,36 +127,50 @@
 - 修复：运行 Flutter 工具时把 `APPDATA` 指向可写临时目录，并设 `FLUTTER_SUPPRESS_ANALYTICS=true`。
 - 验证：`flutter doctor` 正常输出（Visual Studio Community 2026 18.12.1 ✓），`flutter analyze` 无 error/warning。
 
-## ISSUE-018 MSBuild ZERO_CHECK FileTracker 崩溃阻塞构建
+## ISSUE-018 MSBuild ZERO_CHECK FileTracker 崩溃（**结论已推翻，非工具链故障**）
 
-- 现象：`flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 报 `MSB4018 System.IndexOutOfRangeException`（`FileTracker.FileIsUnderNormalizedPath`），构建中断。
-- 排查：清空 `frontend/build` 后 CMake 重新配置改为报 `No CMAKE_CXX_COMPILER`（VS2026 18 + CMake 4.3.1 检测失败）；恢复原构建目录后错误回到 ZERO_CHECK。
-- 修复：`flutter assemble` 已产出最新 `app.so`，改用 MSBuild 直接构建主工程并跳过依赖与文件跟踪：
-  `MSBuild.exe build/windows/x64/runner/agent_workbench_ui.vcxproj -p:Configuration=Release -p:Platform=x64 -p:TrackFileAccess=false -p:BuildProjectReferences=false`；
-  另需先结束残留 UI 进程，否则链接报 `LNK1104`。
-- 验证：`agent_workbench_ui.exe` 链接成功；S7b 三页截图与干净退出全部通过。
-- 遗留：属本机 VS/CMake 工具链问题，源码与工程配置未改；正式构建需修复工具链或在其他机器复验。
+- 原记录：`flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 报 `MSB4018 System.IndexOutOfRangeException`（`FileTracker.FileIsUnderNormalizedPath`），被归因为「VS2026 18 + CMake 4.3.1 工具链故障」。
+- **真实根因（2026-12-01 复测）**，三层，全部是运行环境问题：
+  1. **PATH 被裁剪**：本会话 `PATH` 只有 1,598 字符的 connector/sandbox 目录，缺 `C:\Windows\System32` 与 Git。于是 `flutter.bat` 报 `'WHERE' is not recognized` / `Unable to find git in your PATH`，`tool_backend.bat` 子进程用 cmd 以 GBK 输出中文错误，Dart 工具按 UTF-8 解码抛 `FormatException: Unexpected extension byte`，进程 exit 255——这就是「tool_backend 静默退出、不产出 app.so」的真相。
+  2. **kernel 缓存陈旧**：`frontend/.dart_tool/flutter_build` 331 MB，与源码/引擎版本错配，触发 SDK 自身错误（`SatelliteWindowControllerWin32.notifyListeners` 未定义）。用最小工程 `flutter create aw_probe && flutter build windows --release` 47.2 s 成功，证明工具链本身可用（ZERO_CHECK 仅 warning MSB8029）。
+  3. **pub 缓存指向半空临时目录**：`package_config.json` 指向 `%TEMP%\aw-pub-cache`（仅 29 个包，缺 `http-1.6.0`、`web_socket_channel-3.0.3`），导致 `Method not found: 'get'`。
+- 修复：命令前补 `PATH="C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows;…"`；删除 `frontend/.dart_tool/flutter_build`；`Remove-Item Env:PUB_CACHE` 后 `flutter pub get --offline` 指向全局 `%LOCALAPPDATA%\Pub\Cache`（299 个包）。
+- 验证：`flutter build windows --release` 一次成功（33.3 s，`√ Built …\agent_workbench_ui.exe`，EXIT=0），`app.so` 7,635,928 B（05:11:53）。
+- **不再需要换机/CI**：该结论已作废。
 
-## ISSUE-019 托盘/多窗口插件改为 nativeapi 架构，无法按常规插件注册
+## ISSUE-019 托盘/多窗口插件改为 nativeapi 架构，无法按常规插件注册（**托盘已用自研解决**）
 
-- 现象：`flutter pub add tray_manager`（0.9.1）与 `window_manager`（0.7.1）成功解析，但包内没有 `windows/` 原生目录，`pubspec.yaml` 只有 `platforms:` 而无 `flutter: plugin:` 段；`windows/flutter/generated_plugins.cmake` 的插件列表仍为空，构建不会产出插件 DLL。
-- 根因：两包新版本改用 `nativeapi`/`nativeapi_flutter` 运行时方案，不再提供传统 CMake 原生插件工程；需要额外原生集成（或等待上游提供 Windows 构建说明）。
-- 处置：回退两个依赖，托盘接线代码移出工作树（保留设计方案），B1-07/B9-07/B8-09 暂列阻塞项；可选路径为 `dart:ffi` 自研托盘（Shell_NotifyIcon）或改用旧版传统插件包并验证 Flutter 3.50 兼容性。
-- 关联：`docs/migration/05-FILE-CHANGES.md#S7b2`。
+- 现象：`tray_manager` 0.9.1 与 `window_manager` 0.7.1 解析成功，但包内没有 `windows/` 原生目录，`generated_plugins.cmake` 插件列表为空，构建不产出插件 DLL。
+- 根因：两包改用 `nativeapi`/`nativeapi_flutter` 运行时方案，不再提供传统 CMake 原生插件工程。
+- 处置（2026-12-01）：**放弃插件，改为 runner 内 Win32 自研**。
+  - 托盘：`frontend/windows/runner/tray_icon.{h,cpp}`（`Shell_NotifyIconW` + `NOTIFYICONDATAW`，回调 `WM_APP+101`，菜单 40001 显示 / 40002 退出，`%LOCALAPPDATA%\AgentWorkbench\tray_hint_shown` 控制提示仅一次）。
+  - 多窗口：`session_window.{h,cpp}` + `flutter_window` 的 `agent_workbench/windows` 方法通道（见 ISSUE-022）。
+  - 源文件保持纯 ASCII（中文以 `\uXXXX` 转义），否则 MSVC 在代码页 936 下按 GBK 解析触发 `C4819`（被当作错误）+ `C2001 字符串字面量中的换行符`。
+- 验收：`scripts/acceptance_ui_s7c_tray.py` → `artifacts/migration/s7c/tray_result.json` `ok=true`。
 
-## ISSUE-020 本机无法重新生成 `app.so`（flutter_assemble/tool_backend 失败）
+## ISSUE-020 `app.so` 无法重新生成（**已解决，根因同 ISSUE-018**）
 
-- 现象：源码改动后 `flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 失败（ISSUE-018）；`cmake --build --target flutter_assemble` 与直接调用 `tool_backend.bat windows-x64 Release`（补 `PROJECT_DIR`）均未产出新的 `build/windows/x64/runner/Release/data/app.so`，且 `tool_backend` 静默退出。
-- 影响：当前 exe 仍加载 03:07 生成的 `app.so`；S7b2 的 Markdown 渲染只能由 `flutter analyze` + `flutter test`（4/4）验证，未能进入真实桌面运行。
-- 处置：恢复原 `app.so` 保证可运行；在 ISSUE-020 修复前，任何 Dart 侧改动都无法打包进桌面产物。
-- 已尝试（均未产出新 `app.so`）：`flutter build`（ZERO_CHECK 中断）、`cmake --build --target flutter_assemble`、
-  `tool_backend.bat windows-x64 Release`（补 `PROJECT_DIR`）、直接 `dart tool_backend.dart windows-x64 Release`、
-  移走 `.dart_tool/flutter_build` 强制全量重建 —— 最后一步已恢复缓存，避免影响后续工具。
-- 后续：需要修复 VS2026/CMake 工具链（ZERO_CHECK FileTracker + 编译器探测），或换机/容器/CI 重新生成产物后复验。
+- 原记录：源码改动后 `flutter build` 失败（ZERO_CHECK），`flutter assemble` / `tool_backend.bat` / 直接 `dart tool_backend.dart` 均静默退出、不产出 `app.so`，据此判断「Dart 改动无法进产物」。
+- **真实根因**：与 ISSUE-018 同源——PATH 缺 Git/System32 使 `tool_backend` 的子进程失败，GBK 输出被按 UTF-8 解码后 exit 255；叠加 `.dart_tool/flutter_build` 陈旧缓存与 pub 缓存硬编码到 `%TEMP%`。
+- 修复后 `flutter build windows --release` 33.3 s 成功：`app.so` 7,357,400 B → **7,635,928 B**（05:11:53），exe 91,136 B（05:11:56）。
+- 验证：新产物跑通 `scripts/acceptance_ui_s7b.py`（4 页 `ok=true`，36,200/37,537/43,564/64,662 B，`ui_exit_code=0`，`backend_removed=true`）与 B2-02 真实桌面复验（`artifacts/migration/s7b3/capture/printwindow.png`，61,489 B）。
+- 复现要点：构建命令必须带 `PATH`（Git cmd + System32 + Windows）、`APPDATA` 指向可写临时目录、`FLUTTER_SUPPRESS_ANALYTICS=true`，且**不要设置 `PUB_CACHE`**。
 
 ## ISSUE-021 启动闪屏容器引入括号错误导致 kernel 编译失败
 
 - 现象：`Target kernel_snapshot_program failed: lib/ui/shell.dart(257,33): Can't find ')' to match '('`。
 - 根因：S7b 把 `body: Row(...)` 包成 `Stack` 时少补一个 `)`（`flutter analyze` 未能及时暴露，直到 assemble 才报）。
 - 修复：补齐 `Focus` 的闭合括号（`shell.dart` build 结尾）。
-- 验证：`flutter analyze` 无 error；`flutter test` 4/4 通过；但产物打包仍受 ISSUE-020 阻塞。
+- 验证：`flutter analyze` 无 error；`flutter test` 4/4 通过。
+
+## ISSUE-022 第二个 Flutter 引擎间歇性 0xC0000005（B8-09 阻塞项，已加开关）
+
+- 现象：`AW_SESSION_WINDOWS=1` 打开第二个会话窗口后，进程在数秒内以 `0xC0000005`（Access Violation，退出码 -1073741819 = `0xC0000005`）退出；5 次复现中 3 次崩溃、2 次存活（约 60 s 内未崩），属竞态型故障。
+- 范围确认：
+  - 崩溃发生在**第二窗口创建成功之后**（`runtime/window_ready.json` 已写出、终端可枚举到 2 个 `FLUTTER_RUNNER_WIN32_WINDOW` 窗口、标题为 `<会话名> - AgentWorkbench`）。
+  - 换成最小入口 `minimalSessionMain`（只渲染一个 Text，不碰 store/后端/网络）仍然崩溃 → 与 Dart 业务代码无关。
+  - 关闭 Impeller（`AW_SESSION_IMPELLER=0`）、切 `UIThreadPolicy::RunOnSeparateThread` 均未消除，说明不是渲染后端或线程策略单点。
+  - 原生面包屑（`AW_SESSION_TRACE=1` → `%TEMP%\aw_session_trace.log`）显示 `on_create_begin → controller_created → on_create_end`，之后无 `on_destroy_*`，崩溃发生在引擎/视图存活期，而非我们的销毁路径。
+- 处置：能力开关化。`flutter_window.cpp` 的 `SessionWindowsEnabled()` 只认 `AW_SESSION_WINDOWS=1`；默认构建 `openSession` 直接返回 `unsupported`，Dart 侧通过 `supportsSessionWindows` 隐藏入口按钮，**默认产物不会走到该路径**。
+- 验收（默认路径安全）：`scripts/acceptance_ui_s7d_window.py` → `artifacts/migration/s7d/window_result.json`，`gated.ok=true`：probe 收到 `PlatformException(unsupported, …)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；同脚本 `crash_repro` 在开关打开时复现第二窗口（是否崩溃按运行记录，属竞态）。
+- 结论：B8-09 功能未交付，阻塞在本机 Flutter Windows 多引擎实例；源码、通道与 UI 已就绪，待引擎侧修复或改用「单引擎多 View」方案后打开开关复验。

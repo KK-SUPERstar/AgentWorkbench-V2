@@ -48,7 +48,7 @@
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
 - [x] S6 七类日志 + 崩溃报告：后端执行事件镜像 agent/tool、前端 comm/process/perf/crash、跨进程同 trace（两侧验收 ok=true）
-- [~] S7 全量验收与旧 GUI 移除（进行中，环境阻塞后暂缓）：pytest 330 passed/1 skipped；清单 70 项已逐项复核，67 项 ✅（B2-02 Markdown 代码完成、widget 测试通过，运行时打包待 ISSUE-020 修复）；S7a 外壳验收 ok=true；S7b 功能补齐验收 ok=true（`memory_api.json` 15/15、4 页渲染图）；`flutter test` 4/4；剩余 B1-07/B9-07 托盘与 B8-09 独立窗口（插件架构阻塞，ISSUE-019）；已按用户决定暂停，旧 GUI 保留。
+- [~] S7 全量验收与旧 GUI 移除（进行中，仅剩 B8-09 被引擎阻塞）：构建链路已修复（ISSUE-018/020 结论推翻并改写），`flutter build windows --release` 33.3 s 成功、`app.so` 7,635,928 B；清单 70 项 **68 ✅ / 1 WIP（B8-09）/ 1 N/A**；托盘 B1-07/B9-07（`s7c/tray_result.json` ok=true）、B2-02 Markdown（`s7b3/capture/printwindow.png`）已转正；`pytest` 330 passed/1 skipped、`flutter test` 4/4、`flutter analyze` 无 error；旧 GUI 按 r11 保留。
 
 ### 未解决项与下一步
 
@@ -65,8 +65,11 @@
   - S7b2：消息气泡改用轻量 Markdown 渲染（`ui/workbench/markdown_text.dart`，4/4 widget 测试通过）；`shell.dart` 闪屏容器括号错误已修（ISSUE-021）。
   - 剩余缺失项：托盘（B1-07/B9-07）与独立会话窗口（B8-09）——`tray_manager 0.9.1`/`window_manager 0.7.1` 已改 nativeapi 架构、无 `windows/` 原生插件目录，CMake 不注册（ISSUE-019）；备选为 FFI 自研托盘或旧版插件兼容性验证。B2-02 需在 ISSUE-020（无法重新生成 `app.so`）修复后做真实桌面复验。
   - 用户决定（2026-12-01）：暂缓托盘/多窗口与打包复验，先做其余收尾；已完成 pyproject 依赖声明（fastapi/uvicorn/websockets）、`.gitignore` 忽略验收 scratch 目录、登记回滚点 `35b9213`，文档 02/07/08 同步为“暂停（阻塞）”。
-  - 恢复条件：修复 VS/CMake 打包链路（ISSUE-020）或换机/CI 生成 `app.so` 后，再补 B1-07/B9-07托盘与 B8-09 独立窗口，并做 B2-02 真实桌面复验。
-  - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留，待 S7 完整验收后再移除。
+  - 恢复进展（2026-12-01 晚）：打包阻塞已解除（根因是 PATH 缺 Git/System32、331 MB 陈旧 kernel 缓存、pub 缓存指向 `%TEMP%`），托盘与 B2-02 已完成，剩余 B8-09 单点被第二引擎 `0xC0000005` 阻塞（ISSUE-022）。
+  - 恢复条件（已更新）：B8-09 待 Flutter Windows 多引擎问题修复，或改「单引擎多 View」方案后打开 `AW_SESSION_WINDOWS=1` 复验；其余功能不再有待恢复项。
+  - S7c（托盘，2026-12-01）：`frontend/windows/runner/tray_icon.{h,cpp}` 用 `Shell_NotifyIconW` 自研，关闭 → 隐藏 + 一次性气泡（`%LOCALAPPDATA%\AgentWorkbench\tray_hint_shown`），双击/菜单 40001 → 恢复，菜单 40002 → 销毁退出；`acceptance_ui_s7c_tray.py` 两阶段全过（隐藏后进程与 HWND 存活、提示不重复、退出 exit=0、`backend.json` 删除）。`AW_TRAY=0` 或带 `--page=`/`--capture=` 时自动关闭托盘，保持既有验收语义。
+  - S7d（独立窗口，2026-12-01）：Dart 第二入口 `sessionWindowMain`（`lib/windows/session_window.dart`，`AttachedBackendSupervisor` 复用主窗口后端）、原生 `SessionWindow`（独立 `DartProject` + `FlutterViewController`）、`agent_workbench/windows` 通道（`supportsSessionWindows/openSession/closeSession/listSessions`）全部就绪；但第二个引擎间歇 `0xC0000005`（最小入口同样复现），故默认关闭：`supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏，`AW_SESSION_WINDOWS=1` 才启用（ISSUE-022）。
+  - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留；B8-09 交付前不得移除。
 
 ## 关键证据及证据分析
 

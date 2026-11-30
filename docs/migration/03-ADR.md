@@ -63,3 +63,10 @@
 
 - 决策：`src/agent_workbench/ui/` 在 S1–S6 期间保留可运行（用 `python -m agent_workbench` 仍可启动 Qt），Flutter 版独立 `frontend/`；S7 验收通过后同一提交移除 `ui/`、`qasync/PySide6` 依赖与 Qt 专用测试。
 - 理由：r11 要求验收后才移除；双轨期便于对照功能与回滚。
+## ADR-012 托盘与独立窗口改用 runner 内 Win32 实现
+
+- 决策：不用 `tray_manager`/`window_manager` 插件，直接在 `frontend/windows/runner/` 写 Win32：
+  - 托盘用 `Shell_NotifyIconW`（`tray_icon.cpp`），关闭 → 隐藏、双击/菜单恢复、菜单退出，提示仅一次用 `%LOCALAPPDATA%\AgentWorkbench\tray_hint_shown`。
+  - 独立窗口用 `SessionWindow`（第二 `FlutterViewController` + `sessionWindowMain` 入口）+ `agent_workbench/windows` 方法通道。
+- 理由：两个插件已改 nativeapi 架构，包里没有 `windows/` 原生工程，CMake 插件列表为空（ISSUE-019）；自研不引入新依赖、不改变 Dart/后端契约。
+- 代价：原生代码进 runner（需保持 ASCII 源码以规避 MSVC 936 代码页错误）；第二引擎在本机间歇 `0xC0000005`（ISSUE-022），故默认关闭，仅 `AW_SESSION_WINDOWS=1` 启用。
