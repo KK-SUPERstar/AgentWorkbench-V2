@@ -249,10 +249,13 @@ def test_tool_layer_exposes_no_memory_paths(tmp_path, monkeypatch):
             assert token not in text, f"工具层暴露记忆库标识：{file.name} -> {token}"
 
 
-# 15. 迁移幂等，版本为 10 -----------------------------------------------------
+# 15. 迁移幂等，版本为当前最高 ----------------------------------------------
 def test_migration_idempotent_and_version_10(tmp_path):
+    from agent_workbench.storage.migrations import MIGRATIONS
+
+    expected = max(version for version, _ in MIGRATIONS)
     db = Database(tmp_path / "idempotent.db")
     apply_migrations(db)
-    assert current_version(db) == 10
+    assert current_version(db) == expected
     apply_migrations(db)
-    assert current_version(db) == 10
+    assert current_version(db) == expected

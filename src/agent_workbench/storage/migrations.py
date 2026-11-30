@@ -686,6 +686,67 @@ MIGRATIONS: list[tuple[int, str]] = [
             value TEXT NOT NULL
         );
     """),
+    (11, """
+        -- H1 Budget 多维聚合 + Execution Guard。只新增表，不修改既有列。
+        -- 每次记录一行，聚合在查询侧完成；cost 仅在供应商真实返回时记为 known，
+        -- 其余一律 cost_usd=NULL、cost_status='unknown'，不编造价格。
+
+        CREATE TABLE IF NOT EXISTS harness_budget_usage (
+            id TEXT PRIMARY KEY,
+            scope_kind TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            session_id TEXT,
+            task_id TEXT,
+            provider TEXT,
+            model TEXT,
+            input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0,
+            cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+            cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+            cost_usd REAL,
+            cost_status TEXT NOT NULL DEFAULT 'unknown',
+            requests INTEGER NOT NULL DEFAULT 1,
+            at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hbu_scope_time
+            ON harness_budget_usage(scope_kind, scope_id, at);
+        CREATE INDEX IF NOT EXISTS idx_hbu_provider_time
+            ON harness_budget_usage(provider, at);
+
+        CREATE TABLE IF NOT EXISTS harness_guard_events (
+            id TEXT PRIMARY KEY,
+            session_id TEXT,
+            turn_id TEXT,
+            kind TEXT NOT NULL,
+            tool_name TEXT,
+            fingerprint TEXT,
+            count INTEGER NOT NULL DEFAULT 1,
+            detail_json TEXT NOT NULL DEFAULT '{}',
+            at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hge_session_turn
+            ON harness_guard_events(session_id, turn_id);
+
+        CREATE TABLE IF NOT EXISTS harness_checkpoints (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            turn_id TEXT,
+            step INTEGER NOT NULL,
+            state_json TEXT NOT NULL,
+            at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hcp_session_turn_step
+            ON harness_checkpoints(session_id, turn_id, step);
+
+        -- H0 §4 统一引擎配置：(engine, key) 主键；value_json 为 JSON 文本。
+        CREATE TABLE IF NOT EXISTS harness_settings (
+            engine TEXT NOT NULL,
+            key TEXT NOT NULL,
+            value_json TEXT NOT NULL DEFAULT 'null',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(engine, key)
+        );
+    """),
 ]
 
 
