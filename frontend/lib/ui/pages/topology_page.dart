@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
+import '../dialogs/collaboration_dialog.dart';
 import '../theme.dart';
 import '../topology/topology_canvas.dart';
 import '../widgets.dart';
@@ -224,45 +225,20 @@ class _TopologyPageState extends State<TopologyPage> {
   }
 
   Future<void> _connect(String fromId, String toId) async {
-    final api = widget.store.api;
-    if (api == null) return;
-    final request = await showDialog<_ConnectRequest>(
+    final id = await showDialog<String>(
       context: context,
-      builder: (context) => _ConnectDialog(
-        fromName: _sessionName(fromId),
-        toName: _sessionName(toId),
+      builder: (context) => CollaborationBuilderDialog(
+        store: widget.store,
+        presetFrom: fromId,
+        presetTo: toId,
       ),
     );
-    if (request == null) return;
-    setState(() => _busy = true);
-    try {
-      await api.post('/collaborations', body: {
-        'member_session_ids': [fromId, toId],
-        'initiator_session_id': fromId,
-        'partner_session_id': toId,
-        'mode': request.mode,
-        'direction': request.direction,
-        'objective': request.objective,
-        'max_deliveries': request.maxDeliveries,
-        'edges': request.direction == 'two_way'
-            ? [
-                {'from': fromId, 'to': toId},
-                {'from': toId, 'to': fromId},
-              ]
-            : [
-                {'from': fromId, 'to': toId},
-              ],
-      });
-      await _load();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('协作已启动，可在详情面板暂停或结束')),
-        );
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = '$error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (id == null) return;
+    await _load();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('协作已启动，可在详情面板暂停或结束')),
+      );
     }
   }
 
@@ -580,115 +556,4 @@ class _TopologyPageState extends State<TopologyPage> {
           ],
         ),
       );
-}
-
-class _ConnectRequest {
-  _ConnectRequest(this.mode, this.direction, this.objective, this.maxDeliveries);
-
-  final String mode;
-  final String direction;
-  final String objective;
-  final int maxDeliveries;
-}
-
-class _ConnectDialog extends StatefulWidget {
-  const _ConnectDialog({required this.fromName, required this.toName});
-
-  final String fromName;
-  final String toName;
-
-  @override
-  State<_ConnectDialog> createState() => _ConnectDialogState();
-}
-
-class _ConnectDialogState extends State<_ConnectDialog> {
-  String _mode = 'relay';
-  String _direction = 'one_way';
-  final _objective = TextEditingController();
-  int _maxDeliveries = 20;
-
-  @override
-  void dispose() {
-    _objective.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('建立协作', style: TextStyle(fontSize: 14)),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${widget.fromName} → ${widget.toName}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            const Text('确认后会真实启动协作，发起会话将收到初始任务并开始执行。',
-                style: TextStyle(fontSize: 10.5)),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _mode,
-              decoration: const InputDecoration(labelText: '模式', isDense: true),
-              items: const [
-                DropdownMenuItem(value: 'relay', child: Text('自动接力 relay', style: TextStyle(fontSize: 11))),
-                DropdownMenuItem(value: 'active', child: Text('主动通信 active', style: TextStyle(fontSize: 11))),
-              ],
-              onChanged: (value) => setState(() => _mode = value ?? 'relay'),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: _direction,
-              decoration: const InputDecoration(labelText: '方向', isDense: true),
-              items: const [
-                DropdownMenuItem(value: 'one_way', child: Text('单向', style: TextStyle(fontSize: 11))),
-                DropdownMenuItem(value: 'two_way', child: Text('双向', style: TextStyle(fontSize: 11))),
-              ],
-              onChanged: (value) => setState(() => _direction = value ?? 'one_way'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _objective,
-              minLines: 2,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: '初始任务', isDense: true, border: OutlineInputBorder()),
-              style: const TextStyle(fontSize: 11),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Text('最大投递', style: TextStyle(fontSize: 11)),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 90,
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _maxDeliveries,
-                    decoration: const InputDecoration(isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: 10, child: Text('10', style: TextStyle(fontSize: 11))),
-                      DropdownMenuItem(value: 20, child: Text('20', style: TextStyle(fontSize: 11))),
-                      DropdownMenuItem(value: 50, child: Text('50', style: TextStyle(fontSize: 11))),
-                      DropdownMenuItem(value: 100, child: Text('100', style: TextStyle(fontSize: 11))),
-                    ],
-                    onChanged: (value) => setState(() => _maxDeliveries = value ?? 20),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(
-            _ConnectRequest(_mode, _direction, _objective.text.trim(), _maxDeliveries),
-          ),
-          child: const Text('启动协作'),
-        ),
-      ],
-    );
-  }
 }

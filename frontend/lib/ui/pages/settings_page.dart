@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
+import '../dialogs/accounts_dialog.dart';
+import '../dialogs/agent_dialog.dart';
+import '../dialogs/model_dialog.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -310,8 +313,20 @@ class _SettingsPageState extends State<SettingsPage> {
           Row(
             children: [
               Expanded(child: Text('${_models.length} 个模型', style: TextStyle(fontSize: 11, color: colors.text2))),
-              Text('API Key 由后端加密保存；新增/探测在模型管理中',
-                  style: TextStyle(fontSize: 9.5, color: colors.text3)),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => ModelManagerDialog(store: widget.store),
+                ),
+                child: const Text('管理模型', style: TextStyle(fontSize: 10)),
+              ),
+              TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AgentManagerDialog(store: widget.store),
+                ),
+                child: const Text('Agent 库', style: TextStyle(fontSize: 10)),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -336,6 +351,23 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         const SizedBox(height: 10),
         _card(colors, '账号', [
+          Wrap(spacing: 6, children: [
+            OutlinedButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AccountsDialog(store: widget.store, initialTab: 0),
+              ),
+              child: const Text('管理 Web 账号', style: TextStyle(fontSize: 10)),
+            ),
+            OutlinedButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AccountsDialog(store: widget.store, initialTab: 1),
+              ),
+              child: const Text('Codex 账号', style: TextStyle(fontSize: 10)),
+            ),
+          ]),
+          const SizedBox(height: 6),
           Text('Web 账号：${_webAccounts.length} 个', style: TextStyle(fontSize: 11, color: colors.text2)),
           Text(
             'Codex：${_codex['ok'] == true ? '已登录 ${_codex['account']?['email'] ?? ''}' : (_codex['error'] ?? '未登录/不可用')}',

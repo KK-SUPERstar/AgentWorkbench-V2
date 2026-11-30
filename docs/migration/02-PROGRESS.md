@@ -11,7 +11,7 @@
 | S2 Flutter 外壳 | 完成 | 2026-12-01 | `b072edb` | 桌面启动/渲染/WS/优雅关闭 |
 | S3 工作台 | 完成 | 2026-12-01 | `7bd6568` | 17/17 API、14 增量、工具卡、截图 |
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
-| S5 对话框全集 | 未开始 | — | — | — |
+| S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
 | S6 七类日志 | 未开始 | — | — | — |
 | S7 验收与移除旧 GUI | 未开始 | — | — | — |
 
@@ -142,6 +142,27 @@
 - 结果：`artifacts/migration/s4/s4_ui_result.json`（ok=true）、`artifacts/migration/s4/capture/page1..5.png`。
 
 修复：页面在 `AppStore.boot()` 完成前初始化导致数据为空（ISSUE-009）；屏幕捕获在 VM 上白屏，改为 `RepaintBoundary.toImage` 内部渲染捕获（ISSUE-010）；任务页默认选中带执行预算的任务，避免协作任务的 `max_deliveries` 遮蔽预算条（ISSUE-011）。
+
+## S5 对话框全集（完成）
+
+实现（`frontend/lib/ui/dialogs/`，2,826 行）：
+
+- 模型管理：真实 `/models` 列表与详情，新建/编辑（名称、供应商、base_url、模型 ID、上下文、输出、超时、API Key），探测（`/models/probe` 展示文本流/工具调用/错误返回三项结果），启停、删除。
+- Agent 配置库：`/agents` 列表与详情、四路线（pydantic_ai/codex/web_playwright）与权限、记忆作用域、新建/编辑/归档/取消归档/删除。
+- 新建会话：四路线选择（API Agent / Web Agent / Native Agent / A2A 保留）+ 名称、Agent 配置、模型、工作目录、权限（写入/终端/危险命令）、长期记忆与记忆隔离、系统提示；写入走 `POST /sessions`。
+- 协作 Builder：成员勾选、发起/配对、模式（中继/广播）、方向（单向/双向）、最大投递、Token/模型调用/工具调用/时长预算、初始任务、有向边增删，提交 `POST /collaborations`。
+- 会话订阅与监听：现有订阅列表、协作与触发模式（observe/wake）、事件范围、来源会话、批量窗口/每次唤醒上限/每分钟唤醒/冷却/链深/待处理上限/优先级；创建、停用、删除，状态行显示 `state/total/watching/paused`。
+- 账号：Web 账号（名称/URL/平台/新增/删除/忙碌）与 Codex 账号（状态、登录、登出）两个 Tab。
+- 会话确认框：删除会话三选一记忆模式、删除后记忆归档（导入目标/导入/永久删除）、Turn 人工核验（confirmed_done / confirmed_not_done / abandoned）。
+- 入口接线：顶栏“新建会话”、侧栏“配置库”、会话右键菜单（打开工作台/订阅监听/监督此会话/人工核验/记忆归档/归档/删除/刷新）、设置页四个管理入口、拓扑页连线建协作。
+
+验收（`scripts/acceptance_ui_s5.ps1`，同一数据根 + 真实后端 + `RepaintBoundary` 渲染捕获）：
+
+- 8 个对话框各自启动一次，`--dialog=<name>` 打开目标对话框，渲染图 64–90KB，均显示真实数据（模型列表与详情、Agent 列表、两会话成员、协作下拉、订阅表单、账号双 Tab、空归档、删除会话三选项）。
+- 写路径断言：模型探测 `ok=true`（文本流 7 增量 + `probe_echo` 工具调用 + 非法模型 404）、Agent 创建/PATCH 角色/归档/取消归档/删除、会话创建与 `memory_mode=purge_all` 删除、协作双向边 2 条、订阅创建/停用/删除、Web 账号创建/列出/删除、Codex 状态可读、`/memory/archives` 可读。
+- 每次关闭 UI 后 `backend.json` 删除、python 子进程退出；结果 `artifacts/migration/s5/s5_ui_result.json`（ok=true）。
+
+修复：订阅来源误传订阅者自身（ISSUE-012）；模型探测需假服务支持工具调用与非法模型错误（ISSUE-013）；验收脚本中文比较串导致 PowerShell 解析失败（ISSUE-014）；对话框截图互相覆盖（ISSUE-015）。
 
 ## 阶段记录模版
 

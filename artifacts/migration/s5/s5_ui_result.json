@@ -1,0 +1,126 @@
+﻿{
+    "ok":  true,
+    "state_root":  "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s5_ui_e4f6c229",
+    "seed":  {
+                 "model_id":  "model_d9d3bdd02c7a7a02",
+                 "session_ids":  [
+                                     "sess_c3f1d2cc8f8e7444",
+                                     "sess_01aede4d32702250"
+                                 ],
+                 "space_id":  "s5-project",
+                 "collaboration_id":  "collab_8c385ffc6ac2a313"
+             },
+    "seed_close":  {
+                       "ui_exited":  true,
+                       "backend_json_removed":  true
+                   },
+    "dialogs":  [
+                    {
+                        "dialog":  "model",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\model\\page0.png",
+                        "capture_bytes":  80486,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "agent",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\agent\\page0.png",
+                        "capture_bytes":  80881,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "new_session",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\new_session\\page0.png",
+                        "capture_bytes":  89721,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "collaboration",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\collaboration\\page0.png",
+                        "capture_bytes":  84114,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "subscription",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\subscription\\page0.png",
+                        "capture_bytes":  88113,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "accounts",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\accounts\\page0.png",
+                        "capture_bytes":  67611,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "memory_archive",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\memory_archive\\page0.png",
+                        "capture_bytes":  64305,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    },
+                    {
+                        "dialog":  "session_delete",
+                        "ui_ready_page":  0,
+                        "sessions":  2,
+                        "sessions_loaded":  true,
+                        "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s5\\capture\\session_delete\\page0.png",
+                        "capture_bytes":  77759,
+                        "closed":  true,
+                        "backend_json_removed":  true
+                    }
+                ],
+    "checks":  {
+                   "model_probe_ok":  true,
+                   "model_probe_check_count":  3,
+                   "model_probe_text_ok":  true,
+                   "model_probe_tool_call_ok":  true,
+                   "model_probe_capabilities":  true,
+                   "model_probe_text_detail":  "æ¶å° 7 ä¸ªå¢éï¼æç»ææ¬ï¼æµå¼åºç­ï¼ç¬¬ä¸æ®µï¼ç¬¬äºæ®µï¼å®æã",
+                   "agent_created":  true,
+                   "agent_patched_role":  "reviewer",
+                   "agent_deleted":  true,
+                   "session_created":  true,
+                   "session_deleted":  true,
+                   "collaboration_edges":  2,
+                   "subscription_created":  true,
+                   "subscription_disabled":  true,
+                   "subscription_deleted":  true,
+                   "web_account_created":  true,
+                   "web_account_listed":  true,
+                   "web_account_deleted":  true,
+                   "codex_status_readable":  true,
+                   "memory_archives_readable":  true,
+                   "memory_archives_count":  0
+               },
+    "final_close":  {
+                        "ui_exited":  true,
+                        "backend_json_removed":  true
+                    }
+}

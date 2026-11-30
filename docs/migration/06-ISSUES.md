@@ -79,6 +79,34 @@
 - 修复：默认优先选择包含 `max_tokens/max_model_calls/max_tool_calls/max_wall_seconds` 的任务。
 - 验证：截图显示 `S4 task with budget` 与 4 条预算进度（0/200000、0/100、0/3600、0/100）。
 
+## ISSUE-012 订阅创建返回 400“订阅来源必须是同一协作中的其他会话”
+
+- 现象：S5 验收 phase 3 `POST /sessions/{alpha}/subscriptions` 返回 400 `invalid_request`。
+- 根因：验收脚本把订阅者自身（S5 alpha）同时作为 `source_session_ids`，而服务端要求来源是同一协作内、有指向订阅者入边的**其他**会话。
+- 修复：脚本改用 S5 beta 作为来源；创建订阅前先把协作置为 paused，满足“只能订阅进行中或暂停的协作”。
+- 验证：`subscription_created/disabled/deleted` 均为 true。
+
+## ISSUE-013 模型探测在假服务下工具调用检查失败
+
+- 现象：`POST /models/probe` 返回 `ok=false`，工具调用检查为“模型未发起 probe_echo 工具调用”。
+- 根因：`providers/probe.py` 要求模型真实发起 `probe_echo(value=P0)` 调用；原 `fake_openai_stream.py` 只识别 `TOOL`→`list_files`，且对任意 model_id 都正常应答，错误返回检查也无法通过。
+- 修复：假服务识别 `probe_echo` 返回对应 tool_calls，并对 `__agent_workbench_invalid_model__` 返回 404。
+- 验证：`model_probe_ok=true`、3 项检查全通过、`capabilities` 返回。
+
+## ISSUE-014 PowerShell 验收脚本因中文字符串解析失败
+
+- 现象：`acceptance_ui_s5.ps1` 报 `UnexpectedToken`（第 242 行），脚本未执行，输出仍是上一轮的结果 JSON。
+- 根因：脚本为 UTF-8 无 BOM，PowerShell 5.1 按 GBK 解析；新增的中文比较串（“文本流”“工具调用”）被截断为非法 token。
+- 修复：改为按 `checks` 顺序索引取值，脚本保持纯 ASCII（`grep -P '[^\x00-\x7F]'` 计数为 0）。
+- 验证：`run_exit=0`，`s5_ui_result.json` ok=true。
+
+## ISSUE-015 8 个对话框截图互相覆盖
+
+- 现象：首轮验收 `artifacts/migration/s5/capture/` 只剩最后一张 `page0.png`，无法逐对话框复核。
+- 根因：`--capture` 目录固定，每次启动写同名 `page0.png` 并删除旧文件。
+- 修复：`Start-Ui` 为每个对话框建 `capture/<dialog>/` 子目录，`Wait-Capture` 增加目录参数。
+- 验证：`capture/{model,agent,new_session,collaboration,subscription,accounts,memory_archive,session_delete}/page0.png` 各自存在（64–90KB），逐张核对内容正确。
+
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。

@@ -96,6 +96,26 @@
 | 新增 | `artifacts/migration/s4/` | 五页 PNG、结果 JSON、诊断证据 |
 | 修改 | `src/agent_workbench/api/routers/collab.py` | 新增 `GET /collaborations/{id}/edges` |
 
+## S5（2026-12-01）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `frontend/lib/ui/dialogs/model_dialog.dart` | 模型管理（列表/详情/新建/编辑/探测/启停/删除） |
+| 新增 | `frontend/lib/ui/dialogs/agent_dialog.dart` | Agent 配置库（列表/详情/新建/编辑/归档/删除） |
+| 新增 | `frontend/lib/ui/dialogs/new_session_dialog.dart` | 新建会话四路线（API/Web/Native/A2A）+ 权限与记忆选项 |
+| 新增 | `frontend/lib/ui/dialogs/collaboration_dialog.dart` | 协作 Builder（成员/发起配对/模式/方向/投递/预算/初始任务/有向边） |
+| 新增 | `frontend/lib/ui/dialogs/subscription_dialog.dart` | 会话订阅与监听（触发模式/事件范围/来源/批量与限流参数/收件箱） |
+| 新增 | `frontend/lib/ui/dialogs/accounts_dialog.dart` | 账号（Web 账号 CRUD + Codex 账号状态/登录/登出） |
+| 新增 | `frontend/lib/ui/dialogs/session_dialogs.dart` | 会话相关确认框（删除会话记忆模式、记忆归档、人工核验） |
+| 修改 | `frontend/lib/ui/shell.dart` | 对话框入口接线（新建会话、配置库、会话右键菜单、`--dialog=` 验收钩子） |
+| 修改 | `frontend/lib/ui/pages/settings_page.dart` | 管理模型 / Agent 库 / 管理 Web 账号 / Codex 账号入口 |
+| 修改 | `frontend/lib/ui/pages/topology_page.dart` | 连线建立协作改走 CollaborationBuilderDialog |
+| 修改 | `frontend/lib/main.dart` | `--dialog=<name>` 初始对话框钩子 |
+| 修改 | `src/agent_workbench/api/routers/memory.py` | 新增归档记忆列表/导入/永久删除端点 |
+| 修改 | `scripts/fake_openai_stream.py` | 支持 `probe_echo` 工具调用与非法 model_id 404（供模型探测验收） |
+| 新增 | `scripts/acceptance_ui_s5.ps1` | 8 个对话框真实启动 + 渲染捕获 + REST 写路径断言 |
+| 新增 | `artifacts/migration/s5/` | 8 个对话框 PNG、`s5_ui_result.json` |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。
