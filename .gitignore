@@ -43,3 +43,6 @@ flutter_backup
 
 # acceptance scratch roots (recreated per run)
 artifacts/migration/**/root_*/
+artifacts/migration/**/root/
+# large raw captures: keep the PNG, drop the BMP
+artifacts/migration/**/*.bmp

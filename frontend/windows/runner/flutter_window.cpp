@@ -1,8 +1,80 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Posted by a SessionWindow once it is destroyed so the owner can free it
+// outside of that window's own message dispatch.
+constexpr UINT kSessionWindowClosed = WM_APP + 103;
+
+// Acceptance runs pass test hooks (--capture= / --page=) and expect the window
+// to exit on WM_CLOSE; AW_TRAY=0 forces the same behaviour for probes.
+bool TrayEnabled() {
+  wchar_t value[8] = {};
+  if (::GetEnvironmentVariableW(L"AW_TRAY", value, 8) > 0 &&
+      wcscmp(value, L"0") == 0) {
+    return false;
+  }
+  const std::wstring command_line = ::GetCommandLineW();
+  if (command_line.find(L"--capture=") != std::wstring::npos ||
+      command_line.find(L"--page=") != std::wstring::npos) {
+    return false;
+  }
+  return true;
+}
+
+// Independent session windows are gated: creating a second Flutter engine in
+// this toolchain faults with 0xC0000005 (ISSUE-021), so the shipped build must
+// never enter that path. AW_SESSION_WINDOWS=1 enables it for diagnostics.
+bool SessionWindowsEnabled() {
+  wchar_t value[8] = {};
+  return ::GetEnvironmentVariableW(L"AW_SESSION_WINDOWS", value, 8) > 0 &&
+         wcscmp(value, L"1") == 0;
+}
+
+std::wstring ToWide(const std::string& value) {
+  if (value.empty()) {
+    return std::wstring();
+  }
+  const int size = ::MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
+                                         static_cast<int>(value.size()), nullptr,
+                                         0);
+  std::wstring out(static_cast<size_t>(size), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
+                        static_cast<int>(value.size()), out.data(), size);
+  return out;
+}
+
+std::string ToUtf8(const std::wstring& value) {
+  if (value.empty()) {
+    return std::string();
+  }
+  const int size = ::WideCharToMultiByte(CP_UTF8, 0, value.c_str(),
+                                         static_cast<int>(value.size()), nullptr,
+                                         0, nullptr, nullptr);
+  std::string out(static_cast<size_t>(size), '\0');
+  ::WideCharToMultiByte(CP_UTF8, 0, value.c_str(),
+                        static_cast<int>(value.size()), out.data(), size,
+                        nullptr, nullptr);
+  return out;
+}
+
+std::string StringArg(const flutter::EncodableMap& args, const char* key) {
+  const auto it = args.find(flutter::EncodableValue(key));
+  if (it == args.end()) {
+    return std::string();
+  }
+  const auto* value = std::get_if<std::string>(&it->second);
+  return value == nullptr ? std::string() : *value;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -36,10 +108,115 @@ bool FlutterWindow::OnCreate() {
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
 
+  if (TrayEnabled()) {
+    tray_ = std::make_unique<TrayIcon>(GetHandle());
+    if (tray_->Add()) {
+      tray_->ShowBalloonOnce();
+    } else {
+      tray_.reset();
+    }
+  }
+
+  RegisterWindowChannel();
+
   return true;
 }
 
+void FlutterWindow::RegisterWindowChannel() {
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "agent_workbench/windows",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* args =
+            std::get_if<flutter::EncodableMap>(call.arguments());
+        if (call.method_name() == "supportsSessionWindows") {
+          result->Success(flutter::EncodableValue(SessionWindowsEnabled()));
+          return;
+        }
+        if (call.method_name() == "openSession") {
+          OpenSessionWindow(args == nullptr ? flutter::EncodableMap() : *args,
+                            std::move(result));
+          return;
+        }
+        if (call.method_name() == "closeSession") {
+          const std::string id =
+              args == nullptr ? std::string() : StringArg(*args, "session_id");
+          CloseSessionWindowFor(id);
+          result->Success(flutter::EncodableValue(true));
+          return;
+        }
+        if (call.method_name() == "listSessions") {
+          flutter::EncodableList ids;
+          for (const auto& entry : session_windows_) {
+            ids.push_back(flutter::EncodableValue(
+                ToUtf8(entry.second->session_id())));
+          }
+          result->Success(flutter::EncodableValue(ids));
+          return;
+        }
+        result->NotImplemented();
+      });
+}
+
+void FlutterWindow::OpenSessionWindow(
+    const flutter::EncodableMap& args,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  const std::string session_id = StringArg(args, "session_id");
+  if (session_id.empty()) {
+    result->Error("bad_args", "session_id is required");
+    return;
+  }
+  if (!SessionWindowsEnabled()) {
+    result->Error("unsupported",
+                  "independent session windows are disabled (ISSUE-021)");
+    return;
+  }
+  // Focus the existing window instead of duplicating it.
+  for (const auto& entry : session_windows_) {
+    if (ToUtf8(entry.second->session_id()) == session_id) {
+      ::ShowWindow(entry.first, SW_SHOW);
+      ::SetForegroundWindow(entry.first);
+      result->Success(flutter::EncodableValue(static_cast<int>(1)));
+      return;
+    }
+  }
+  const std::string title = StringArg(args, "title");
+  auto window = std::make_unique<SessionWindow>(ToWide(title), ToWide(session_id));
+  window->SetOnClosed([this](HWND hwnd) {
+    ::PostMessageW(GetHandle(), kSessionWindowClosed,
+                   reinterpret_cast<WPARAM>(hwnd), 0);
+  });
+  if (!window->Open()) {
+    result->Error("open_failed", "could not create the session window");
+    return;
+  }
+  const HWND hwnd = window->handle();
+  session_windows_[hwnd] = std::move(window);
+  result->Success(flutter::EncodableValue(static_cast<int>(
+      session_windows_.size())));
+}
+
+void FlutterWindow::CloseSessionWindowFor(const std::string& session_id) {
+  for (const auto& entry : session_windows_) {
+    if (ToUtf8(entry.second->session_id()) == session_id) {
+      ::PostMessageW(entry.first, WM_CLOSE, 0, 0);
+      return;
+    }
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  session_windows_.clear();
+  window_channel_.reset();
+  if (tray_) {
+    tray_->Remove();
+    tray_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -59,6 +236,30 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+
+  if (message == kSessionWindowClosed) {
+    session_windows_.erase(reinterpret_cast<HWND>(wparam));
+    return 0;
+  }
+
+  if (tray_ && message == WM_COMMAND) {
+    if (tray_->HandleCommand(wparam)) {
+      return 0;
+    }
+  }
+
+  if (tray_ && message == TrayIcon::kCallbackMessage) {
+    if (tray_->HandleMessage(wparam, lparam)) {
+      return 0;
+    }
+  }
+
+  if (message == WM_CLOSE && tray_ && !tray_->quit_requested()) {
+    // Close hides to the tray instead of quitting; the tray menu owns exit.
+    ::ShowWindow(hwnd, SW_HIDE);
+    tray_->ShowBalloonOnce();
+    return 0;
   }
 
   switch (message) {
