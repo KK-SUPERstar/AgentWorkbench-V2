@@ -149,7 +149,10 @@
 - 现象：源码改动后 `flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 失败（ISSUE-018）；`cmake --build --target flutter_assemble` 与直接调用 `tool_backend.bat windows-x64 Release`（补 `PROJECT_DIR`）均未产出新的 `build/windows/x64/runner/Release/data/app.so`，且 `tool_backend` 静默退出。
 - 影响：当前 exe 仍加载 03:07 生成的 `app.so`；S7b2 的 Markdown 渲染只能由 `flutter analyze` + `flutter test`（4/4）验证，未能进入真实桌面运行。
 - 处置：恢复原 `app.so` 保证可运行；在 ISSUE-020 修复前，任何 Dart 侧改动都无法打包进桌面产物。
-- 后续：需要修复 VS2026/CMake 工具链（ZERO_CHECK FileTracker + 编译器探测），或换机/容器重新生成产物后复验。
+- 已尝试（均未产出新 `app.so`）：`flutter build`（ZERO_CHECK 中断）、`cmake --build --target flutter_assemble`、
+  `tool_backend.bat windows-x64 Release`（补 `PROJECT_DIR`）、直接 `dart tool_backend.dart windows-x64 Release`、
+  移走 `.dart_tool/flutter_build` 强制全量重建 —— 最后一步已恢复缓存，避免影响后续工具。
+- 后续：需要修复 VS2026/CMake 工具链（ZERO_CHECK FileTracker + 编译器探测），或换机/容器/CI 重新生成产物后复验。
 
 ## ISSUE-021 启动闪屏容器引入括号错误导致 kernel 编译失败
 
