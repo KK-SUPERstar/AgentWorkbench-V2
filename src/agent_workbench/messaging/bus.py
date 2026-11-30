@@ -36,6 +36,9 @@ class DurableMessageBus:
         source_turn_id: str | None = None,
         causation_id: str | None = None,
         task_id: str | None = None,
+        chain_depth: int = 0,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         delivery, reason = self.repo.deliveries.enqueue_checked(
             delivery_id=new_id("dlv"),
@@ -46,6 +49,9 @@ class DurableMessageBus:
             causation_id=causation_id,
             body=body,
             task_id=task_id,
+            chain_depth=chain_depth,
+            trace_id=trace_id,
+            correlation_id=correlation_id,
         )
         if delivery is None:
             self.event_bus.emit(
@@ -57,6 +63,9 @@ class DurableMessageBus:
             "delivery", recipient_session_id,
             status="queued", delivery_id=delivery.id,
             collaboration_id=collaboration_id, sender_session_id=sender_session_id,
+            source_session_id=sender_session_id,
+            chain_depth=delivery.chain_depth, trace_id=delivery.trace_id,
+            correlation_id=delivery.correlation_id,
             body_preview=body[:160],
         )
         await self._notify(recipient_session_id)

@@ -1,0 +1,52 @@
+{
+  "data_dir": "G:\\AgentWorkbench\\.p0tmp\\web_platform_data",
+  "workspace": "G:\\AgentWorkbench\\.p0tmp\\web_platform_ws",
+  "url": "http://127.0.0.1:8080",
+  "started_at": "2026-11-30T06:07:58",
+  "steps": {
+    "route": {
+      "available": true,
+      "label": "Web Agent",
+      "adapter": null
+    },
+    "session": {
+      "id": "sess_6743d0ee650f10e3",
+      "adapter_type": "web_playwright",
+      "model_config_id": "web-browser",
+      "name": "Web 平台验收"
+    },
+    "task": {
+      "id": "task_237fb1589d9773ba",
+      "participants": [
+        "sess_6743d0ee650f10e3"
+      ],
+      "contains_web_session": true
+    },
+    "turn": {
+      "status": "idle",
+      "notes": [],
+      "session_turn_count": 1,
+      "task_turns": 0
+    },
+    "supervisor": {
+      "id": "sup_c749810c7a6ce665",
+      "target": "sess_17431b9c67ec10d5",
+      "session_status": "failed",
+      "note": "本轮执行失败：AdapterNotAvailable: 未检测到已登录的对话界面（当前地址 http://127.0.0.1:8080/auth?redirect=%2F）；请先在 profile 目录 C:\\Users\\admin\\AppData\\Local\\AgentWorkbench\\web_profiles\\owui_agent 对应的浏览器里完成登录 <- TimeoutError: Page.wait_for_selector: Timeout 25000ms exceeded.\nCall log:\n  - waiting for locator(\"#chat-input\") to be visible\n <- TimeoutError: Timeout 25000ms exceeded.\nCall log:\n  - waiting for locator(\"#chat-input\") to be visible\n",
+      "alerts": [
+        {
+          "kind": "turn_failed",
+          "message": "Agent 轮次执行失败，任务可能没有进展。",
+          "status": "open"
+        },
+        {
+          "kind": "session_failed",
+          "message": "Agent 会话进入失败状态。",
+          "status": "open"
+        }
+      ],
+      "ok": true
+    }
+  },
+  "ok": true
+}

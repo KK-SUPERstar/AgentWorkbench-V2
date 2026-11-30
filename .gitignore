@@ -14,6 +14,7 @@ dist/
 # Local scratch / secrets / runtime state
 .p0tmp/
 .acceptance/
+.snapshots/
 tmp/
 *.log
 *.db
@@ -22,6 +23,12 @@ tmp/
 .env
 .env.*
 !.env.example
+
+# Acceptance evidence logs are versioned even though logs generally are not.
+!artifacts/acceptance/**/*.log
+
+# Unredacted account screenshot contains a personal email; use the redacted copy.
+artifacts/acceptance/codex_gui_account.png
 
 # Office lock files
 ~$*.docx

@@ -25,6 +25,27 @@ async def list_peers(ctx: RunContext[SessionDeps]) -> str:
     return _json({"status": "success", "peers": peers})
 
 
+async def get_peer_status(ctx: RunContext[SessionDeps], target_session_id: str = "") -> str:
+    """Read the latest status of peers authorized by the current collaboration.
+
+    This is a read-only snapshot. It does not wait, poll, or wake the peer.
+    """
+    collab = ctx.deps.collaboration
+    if collab is None:
+        return _json({"status": "error", "peers": [], "error": "当前会话没有进行中的协作"})
+    if ctx.deps.peer_signals is None:
+        return _json({"status": "error", "peers": [], "error": "协作信号通道未就绪"})
+    target = target_session_id.strip() or None
+    peers = ctx.deps.peer_signals(target)
+    if target and not peers:
+        return _json({
+            "status": "denied",
+            "peers": [],
+            "error": "目标会话不在当前协作的可见范围内",
+        })
+    return _json({"status": "success", "peers": peers})
+
+
 async def send_message(ctx: RunContext[SessionDeps], target_session_id: str, content: str) -> str:
     """Send a message to an authorized peer session. The peer is woken automatically."""
     collab = ctx.deps.collaboration

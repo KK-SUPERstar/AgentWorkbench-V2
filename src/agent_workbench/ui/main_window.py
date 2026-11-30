@@ -3,12 +3,13 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -31,11 +32,13 @@ from agent_workbench.application.service import AppService
 from agent_workbench.runtime.events import RuntimeEvent
 from agent_workbench.ui.bridge import UiBridge
 from agent_workbench.ui.collaboration_dialog import CollaborationDialog
+from agent_workbench.ui.codex_account_dialog import CodexAccountDialog
 from agent_workbench.ui.dialogs import ModelManagerDialog, SessionDialog
 from agent_workbench.ui.memory_dialog import MemoryDialog
 from agent_workbench.ui.session_window import SessionWindow
 from agent_workbench.ui.supervisor_dialog import SupervisorDialog
 from agent_workbench.ui.task_dialogs import RecoveryDialog, TaskManagerDialog
+from agent_workbench.ui.web_account_dialog import WebAccountDialog
 
 
 class MainWindow(QMainWindow):
@@ -72,6 +75,10 @@ class MainWindow(QMainWindow):
         open_window.triggered.connect(self._open_current_window)
         models = QAction("模型管理", self)
         models.triggered.connect(self._manage_models)
+        codex = QAction("Codex 账号", self)
+        codex.triggered.connect(self._manage_codex_account)
+        web = QAction("Web 账号", self)
+        web.triggered.connect(self._manage_web_accounts)
         collab = QAction("新建协作", self)
         collab.triggered.connect(self._new_collaboration)
         tasks = QAction("任务", self)
@@ -84,10 +91,20 @@ class MainWindow(QMainWindow):
         memory.triggered.connect(self._manage_memory)
         refresh = QAction("刷新", self)
         refresh.triggered.connect(self.refresh_sessions)
-        for action in (new_session, open_window, models, collab, tasks, supervisor, recovery, memory, refresh):
+        for action in (
+            new_session, open_window, models, codex, web, collab, tasks, supervisor, recovery, memory, refresh
+        ):
             bar.addAction(action)
 
     def _build_ui(self) -> None:
+        brand = QLabel("AgentWorkbench")
+        brand.setObjectName("brand")
+        subtitle = QLabel("多 Agent 本地工作台")
+        subtitle.setObjectName("subtitle")
+        self.session_search = QLineEdit()
+        self.session_search.setPlaceholderText("搜索 Agent")
+        self.session_search.setClearButtonEnabled(True)
+        self.session_search.textChanged.connect(self._filter_sessions)
         self.session_list = QListWidget()
         self.session_list.setMinimumWidth(230)
         self.session_list.currentItemChanged.connect(self._select_session)
@@ -95,16 +112,32 @@ class MainWindow(QMainWindow):
         self.session_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.session_list.customContextMenuRequested.connect(self._session_context_menu)
 
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setMinimumWidth(250)
+        sidebar.setMaximumWidth(380)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(12, 14, 12, 10)
+        side_layout.setSpacing(8)
+        side_layout.addWidget(brand)
+        side_layout.addWidget(subtitle)
+        side_layout.addSpacing(6)
+        side_layout.addWidget(self.session_search)
+        side_layout.addWidget(self.session_list, 1)
+        side_footer = QLabel("本地 Runtime · 源码运行")
+        side_footer.setObjectName("sidebarFooter")
+        side_layout.addWidget(side_footer)
+
         self.header = QLabel("未选择会话")
-        self.header.setStyleSheet("font-size:16px;font-weight:600;padding:6px")
+        self.header.setObjectName("sessionHeader")
         self.chat = QTextBrowser()
         self.chat.setOpenExternalLinks(True)
-        self.chat.setStyleSheet("QTextBrowser{font-size:14px;padding:8px}")
         self.tools = QTableWidget(0, 5)
         self.tools.setHorizontalHeaderLabels(["工具", "状态", "退出码", "耗时", "结果"])
         self.tools.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tools.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tools.horizontalHeader().setStretchLastSection(True)
+        self.tools.setAlternatingRowColors(True)
         self.tools.setMaximumHeight(190)
 
         self.input = QPlainTextEdit()
@@ -112,8 +145,10 @@ class MainWindow(QMainWindow):
         self.input.setFixedHeight(92)
         self.input.installEventFilter(self)
         self.send_button = QPushButton("发送")
+        self.send_button.setObjectName("primary")
         self.send_button.clicked.connect(self._send)
         self.stop_button = QPushButton("停止")
+        self.stop_button.setObjectName("danger")
         self.stop_button.clicked.connect(self._stop)
         self.stop_button.setEnabled(False)
 
@@ -124,19 +159,23 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.stop_button)
         input_row.addLayout(buttons)
 
+        tools_title = QLabel("工具调用")
+        tools_title.setObjectName("sectionTitle")
         right = QWidget()
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(6, 6, 6, 6)
+        right_layout.setContentsMargins(10, 10, 10, 10)
+        right_layout.setSpacing(8)
         right_layout.addWidget(self.header)
         right_layout.addWidget(self.chat, 1)
-        right_layout.addWidget(QLabel("工具调用"))
+        right_layout.addWidget(tools_title)
         right_layout.addWidget(self.tools)
         right_layout.addLayout(input_row)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(self.session_list)
+        splitter.addWidget(sidebar)
         splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)
+        splitter.setSizes([270, 1010])
         self.setCentralWidget(splitter)
 
         self.status_label = QLabel("就绪")
@@ -176,21 +215,46 @@ class MainWindow(QMainWindow):
         current = self._current_session_id
         self.session_list.blockSignals(True)
         self.session_list.clear()
+        status_labels = {
+            "idle": "空闲", "running": "执行中", "tool": "调用工具",
+            "queued": "排队", "paused": "已暂停", "failed": "失败", "ended": "已结束",
+        }
+        status_colors = {
+            "running": "#1d4ed8", "tool": "#1d4ed8", "paused": "#7c3aed",
+            "failed": "#b42318", "idle": "#15803d", "ended": "#667085",
+        }
         for session in self.service.list_sessions():
-            item = QListWidgetItem(f"{session.name}\n{session.status}  ·  {session.adapter_type}")
+            model = self.service.get_model(session.model_config_id)
+            model_name = model.display_name if model else "模型缺失"
+            status = status_labels.get(session.status, session.status)
+            item = QListWidgetItem(f"{session.name}\n{status}  ·  {model_name}")
             item.setData(Qt.ItemDataRole.UserRole, session.id)
+            item.setData(Qt.ItemDataRole.UserRole + 1, f"{session.name} {session.status} {model_name}")
+            item.setForeground(QColor(status_colors.get(session.status, "#667085")))
+            font = item.font()
+            font.setBold(session.status in ("running", "tool"))
+            item.setFont(font)
             item.setToolTip(
-                f"工作目录：{session.workspace_path or '未绑定'}\n会话 ID：{session.id}"
+                f"工作目录：{session.workspace_path or '未绑定'}\n"
+                f"模型：{model_name}\n会话 ID：{session.id}"
             )
             self.session_list.addItem(item)
             if session.id == current:
                 self.session_list.setCurrentItem(item)
         self.session_list.blockSignals(False)
+        self._filter_sessions(self.session_search.text())
         self._update_recovery_notice()
         if self._current_session_id is None and self.session_list.count():
             self.session_list.setCurrentRow(0)
         elif self._current_session_id:
             self._select_session(self.session_list.currentItem(), None)
+
+    def _filter_sessions(self, text: str) -> None:
+        needle = (text or "").strip().lower()
+        for index in range(self.session_list.count()):
+            item = self.session_list.item(index)
+            haystack = str(item.data(Qt.ItemDataRole.UserRole + 1) or "").lower()
+            item.setHidden(bool(needle) and needle not in haystack)
 
     def _update_recovery_notice(self) -> None:
         tasks = self.service.tasks_needing_recovery()
@@ -221,10 +285,24 @@ class MainWindow(QMainWindow):
             f"{session.name}  ·  {model.display_name if model else '模型缺失'}\n"
             f"工作目录：{workspace}"
         )
-        self._load_messages()
-        self._load_tools()
+        # Paint the selection and header before loading a potentially large
+        # message history / tool table, otherwise a long session makes the
+        # click feel unresponsive.
+        self.chat.setPlainText("正在加载会话…")
+        self.tools.setRowCount(0)
+        self._load_token = getattr(self, "_load_token", 0) + 1
+        token = self._load_token
+        session_id = self._current_session_id
+        QTimer.singleShot(0, lambda: self._load_session_content(session_id, token))
         self._set_busy(session.status in ("running", "tool", "queued"))
         self._update_pending()
+
+    def _load_session_content(self, session_id: str, token: int) -> None:
+        if token != getattr(self, "_load_token", 0) or self._current_session_id != session_id:
+            return
+        self._load_messages()
+        self._load_tools()
+        self._scroll_bottom()
 
     def _session_context_menu(self, pos) -> None:
         item = self.session_list.itemAt(pos)
@@ -306,16 +384,19 @@ class MainWindow(QMainWindow):
         if not self._current_session_id:
             return
         self.chat.setHtml(self._render_messages(self.service.messages(self._current_session_id)))
+        self._scroll_bottom()
 
     def _render_messages(self, messages, stream: str = "") -> str:
         parts = [
-            "<style>body{font-family:Segoe UI,Microsoft YaHei;}"
-            ".msg{margin:0 0 14px 0;padding:8px 10px;border-radius:6px;}"
-            ".user{background:#eef4ff;border-left:3px solid #4a7bd0;}"
-            ".assistant{background:#f5f5f5;border-left:3px solid #6b6b6b;}"
-            ".system{background:#fff7e0;border-left:3px solid #c49a00;color:#555;}"
-            ".role{font-weight:600;font-size:12px;color:#444;margin-bottom:4px;}"
-            "pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font-family:Consolas,Microsoft YaHei;}"
+            "<style>"
+            "body{font-family:'Segoe UI Variable','Microsoft YaHei UI';color:#1f2328;}"
+            ".msg{margin:0 0 12px 0;padding:9px 11px;border-radius:8px;}"
+            ".user{background:#eaf1ff;border-left:3px solid #2563eb;}"
+            ".assistant{background:#f7f8fa;border-left:3px solid #98a2b3;}"
+            ".system{background:#fff8e6;border-left:3px solid #c49a00;color:#5f4b00;}"
+            ".role{font-weight:600;font-size:12px;color:#475467;margin-bottom:4px;}"
+            "pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font-size:13px;"
+            "line-height:1.55;font-family:'Segoe UI Variable','Microsoft YaHei UI';}"
             "</style>"
         ]
         for message in messages:
@@ -379,6 +460,12 @@ class MainWindow(QMainWindow):
 
     def _manage_models(self) -> None:
         ModelManagerDialog(self.service, self).exec()
+
+    def _manage_codex_account(self) -> None:
+        CodexAccountDialog(self).exec()
+
+    def _manage_web_accounts(self) -> None:
+        WebAccountDialog(self.service, self).exec()
 
     def _new_collaboration(self) -> None:
         if len(self.service.list_sessions()) < 2:
@@ -492,15 +579,27 @@ class MainWindow(QMainWindow):
         session = self.service.get_session(session_id)
         if session is None:
             return
+        model = self.service.get_model(session.model_config_id)
+        model_name = model.display_name if model else "模型缺失"
+        labels = {
+            "idle": "空闲", "running": "执行中", "tool": "调用工具",
+            "queued": "排队", "paused": "已暂停", "failed": "失败", "ended": "已结束",
+        }
         for row in range(self.session_list.count()):
             item = self.session_list.item(row)
             if item.data(Qt.ItemDataRole.UserRole) == session_id:
-                item.setText(f"{session.name}\n{session.status}  ·  {session.adapter_type}")
+                item.setText(
+                    f"{session.name}\n{labels.get(session.status, session.status)}  ·  {model_name}"
+                )
                 break
 
     def _scroll_bottom(self) -> None:
-        bar = self.chat.verticalScrollBar()
-        bar.setValue(bar.maximum())
+        # Let Qt finish the HTML layout before scrolling to the last block.
+        def apply() -> None:
+            bar = self.chat.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
+        QTimer.singleShot(0, apply)
 
     # ---- window lifecycle ----------------------------------------------
     def eventFilter(self, obj, event):

@@ -11,7 +11,12 @@ from agent_workbench.adapters.base import AdapterNotAvailable, AgentAdapter
 
 @dataclass(frozen=True)
 class WebChatProfile:
-    """Per-platform selectors. A profile must be verified before it is shipped."""
+    """Per-platform selectors. A profile must be verified before it is shipped.
+
+    除 name/url 与三个必需选择器外，其余选择器都可以留空：留空表示该平台没有这个
+    元素，适配器会退回到通用信号（例如用"回复文本停止变化"判断生成结束）。
+    这样平台专属的 DOM 细节全部收敛在 profile 里，交互逻辑保持通用。
+    """
 
     name: str
     url: str
@@ -19,9 +24,18 @@ class WebChatProfile:
     send_selector: str
     stop_selector: str
     assistant_selector: str
-    copy_selector: str
-    error_selector: str
-    user_selector: str
+    assistant_text_selector: str = ""  # 回复正文所在子节点，留空则取整个容器文本
+    copy_selector: str = ""
+    error_selector: str = ""
+    user_selector: str = ""
+    # 平台专属扩展点，留空即不启用
+    new_chat_selector: str = ""
+    login_selector: str = ""       # 登录后才出现的元素，用于判断登录态
+    login_button_selector: str = ""  # 登录页上的按钮，用于判断未登录
+    model_button_selector: str = ""
+    model_item_selector: str = ""
+    file_input_selector: str = ""
+    dismiss_texts: tuple[str, ...] = ()  # 首次进入时的引导/更新弹窗按钮文案
     headless: bool = True
     user_data_dir: str | None = None
     storage_state: str | None = None
@@ -43,8 +57,10 @@ class WebPlaywrightAdapter(AgentAdapter):
         self._browser = None
         self._context = None
         self._page = None
+        self._owns_browser = True
         self._state: dict[str, Any] = {}
         self._seen_generating = False
+        self._baseline_text = ""
         self._completion = asyncio.Event()
         self._lock = asyncio.Lock()
         self._event_callback: Callable[[dict], None] | None = None
@@ -74,9 +90,64 @@ class WebPlaywrightAdapter(AgentAdapter):
         self._page = await self._context.new_page()
         await self._page.expose_function("__aw_notify", self._on_dom_event)
         self._page.on("load", lambda _: asyncio.create_task(self._install_observer()))
-        await self._page.goto(self.profile.url)
+        await self._page.goto(self.profile.url, wait_until="domcontentloaded")
         await self._install_observer()
+        await self._wait_ready()
         self._status = "idle"
+
+    async def attach(self, page) -> None:
+        """挂到一个已经打开的 page 上（由 WebBrowserPool 按账号复用 context）。"""
+        if self.profile is None:
+            raise AdapterNotAvailable("Web Agent 缺少平台 profile，未通过 P0")
+        self._page = page
+        self._owns_browser = False
+        try:
+            await page.expose_function("__aw_notify", self._on_dom_event)
+        except Exception:
+            pass
+        page.on("load", lambda _: asyncio.create_task(self._install_observer()))
+        await self._install_observer()
+        await self._wait_ready()
+        self._status = "idle"
+
+    async def detach(self) -> None:
+        """离开 page，但不关闭共享 context。"""
+        if self._page is not None:
+            try:
+                await self._page.evaluate(
+                    "() => { if (window.__aw_observer) { window.__aw_observer.disconnect(); window.__aw_observer = null; } }"
+                )
+            except Exception:
+                pass
+        self._page = None
+
+    async def _wait_ready(self, timeout_s: float = 25.0) -> None:
+        """等对话界面出现；等不到就按"未登录"处理，给出可操作的提示。"""
+        if self._page is None or self.profile is None:
+            return
+        try:
+            await self._page.wait_for_selector(self.profile.input_selector, timeout=int(timeout_s * 1000))
+        except Exception as exc:
+            self._status = "login_required"
+            self._emit("login_required", url=self._page.url)
+            raise AdapterNotAvailable(
+                f"未检测到已登录的对话界面（当前地址 {self._page.url}）；"
+                f"请先在 profile 目录 {self.profile.user_data_dir} 对应的浏览器里完成登录"
+            ) from exc
+        await self._dismiss_overlays()
+
+    async def _dismiss_overlays(self) -> None:
+        """关掉"更新日志/首次引导"这类挡住输入的弹窗。"""
+        if self._page is None or self.profile is None:
+            return
+        for text in self.profile.dismiss_texts:
+            try:
+                button = self._page.get_by_role("button", name=text).first
+                if await button.count() and await button.is_visible():
+                    await button.click(timeout=3000)
+                    await asyncio.sleep(0.4)
+            except Exception:
+                continue
 
     async def _install_observer(self) -> None:
         if self._page is None or self.profile is None:
@@ -86,6 +157,7 @@ class WebPlaywrightAdapter(AgentAdapter):
             "send": self.profile.send_selector,
             "stop": self.profile.stop_selector,
             "assistant": self.profile.assistant_selector,
+            "assistantText": self.profile.assistant_text_selector,
             "copy": self.profile.copy_selector,
             "error": self.profile.error_selector,
             "user": self.profile.user_selector,
@@ -93,23 +165,38 @@ class WebPlaywrightAdapter(AgentAdapter):
         script = """
         (() => {
           const sel = %s;
+          function q(s) { try { return s ? document.querySelector(s) : null; } catch (e) { return null; } }
+          function qa(s) { try { return s ? document.querySelectorAll(s) : []; } catch (e) { return []; } }
           function visible(el) { return !!el && el.getClientRects().length > 0; }
+          function lastAssistant() {
+            const els = qa(sel.assistant);
+            return els.length ? els[els.length - 1] : null;
+          }
           function lastText() {
-            const els = document.querySelectorAll(sel.assistant);
-            return els.length ? (els[els.length - 1].innerText || '') : '';
+            const last = lastAssistant();
+            if (!last) return '';
+            if (sel.assistantText) {
+              const node = last.querySelector(sel.assistantText);
+              return node ? (node.innerText || '') : '';
+            }
+            return last.innerText || '';
           }
           const state = window.__aw_state || {};
           function update(reason) {
-            const stop = document.querySelector(sel.stop);
-            const copy = document.querySelector(sel.copy);
-            const error = document.querySelector(sel.error);
-            state.userMessageSeen = !!document.querySelector(sel.user);
+            const last = lastAssistant();
+            const stop = q(sel.stop);
+            const copy = last && sel.copy ? last.querySelector(sel.copy) : null;
+            const error = q(sel.error);
+            state.userMessageSeen = !!q(sel.user);
             state.stopVisible = visible(stop);
             state.copyEnabled = visible(copy);
             state.errorSeen = visible(error);
             state.text = lastText();
             state.textLength = state.text.length;
-            state.status = state.errorSeen ? 'error' : (state.stopVisible ? 'generating' : (state.copyEnabled ? 'done' : 'idle'));
+            state.assistantCount = qa(sel.assistant).length;
+            // 没有 copy 按钮的平台，用"停止按钮消失 + 有正文"判断完成
+            const doneSignal = sel.copy ? state.copyEnabled : state.textLength > 0;
+            state.status = state.errorSeen ? 'error' : (state.stopVisible ? 'generating' : (doneSignal ? 'done' : 'idle'));
             state.reason = reason;
             state.at = Date.now();
             window.__aw_state = state;
@@ -152,15 +239,31 @@ class WebPlaywrightAdapter(AgentAdapter):
             self._output = ""
             self._completion = asyncio.Event()
             self._state = {}
-            await self._page.fill(self.profile.input_selector, message)
-            await self._page.click(self.profile.send_selector)
+            self._baseline_text = await self.get_output()
+            # 用真实键盘事件输入：tiptap / ProseMirror 这类富文本输入框不认 fill()
+            await self._page.click(self.profile.input_selector)
+            await self._page.keyboard.press("Control+A")
+            await self._page.keyboard.press("Delete")
+            await self._page.keyboard.insert_text(message)
+            await asyncio.sleep(0.1)
+            sent = False
+            if self.profile.send_selector:
+                try:
+                    if await self._page.is_visible(self.profile.send_selector):
+                        await self._page.click(self.profile.send_selector)
+                        sent = True
+                except Exception:
+                    sent = False
+            if not sent:
+                # 通用兜底：多数聊天页支持 Enter 直接发送
+                await self._page.press(self.profile.input_selector, "Enter")
             self._emit("status", status="running")
 
     async def wait_for_completion(self) -> None:
         if self._page is None:
             raise AdapterNotAvailable("Web 适配器尚未启动")
         deadline = time.monotonic() + self.timeout_s
-        last_text = ""
+        last_text = self._baseline_text
         stable_since = 0.0
         while time.monotonic() < deadline:
             if self._status == "cancelled":
@@ -173,18 +276,24 @@ class WebPlaywrightAdapter(AgentAdapter):
                 self._status = "failed"
                 self._emit("failed", error="网页显示网络异常")
                 raise RuntimeError("网页显示网络异常")
-            if status == "done" and self._seen_generating:
-                text = await self.get_output()
-                now = time.monotonic()
-                if text and text == last_text:
-                    if now - stable_since >= 0.4:
-                        self._status = "completed"
-                        self._output = text
-                        self._emit("completed", output=text)
-                        return
-                else:
-                    last_text = text
-                    stable_since = now
+            text = await self.get_output()
+            now = time.monotonic()
+            if text != last_text:
+                last_text = text
+                stable_since = now
+            else:
+                stable_for = 0.6 if status == "done" else 1.8
+                if (
+                    text.strip()
+                    and text != self._baseline_text
+                    and stable_since
+                    and now - stable_since >= stable_for
+                ):
+                    # 只认"正文已经出现并稳定"：模型名、思考中占位都不算回复
+                    self._status = "completed"
+                    self._output = text
+                    self._emit("completed", output=text)
+                    return
             await asyncio.sleep(0.05)
         self._status = "failed"
         self._emit("failed", error="等待网页回复超时")
@@ -194,11 +303,19 @@ class WebPlaywrightAdapter(AgentAdapter):
         if self._page is None or self.profile is None:
             return self._output
         try:
-            values = await self._page.eval_on_selector_all(
-                self.profile.assistant_selector,
-                "els => els.map(e => e.innerText || '')",
+            values = await self._page.evaluate(
+                """([sel, textSel]) => [...document.querySelectorAll(sel)].map(e => {
+                     const node = textSel ? e.querySelector(textSel) : null;
+                     if (textSel && !node) return '';
+                     const host = node || e;
+                     // 剥掉代码块工具条（复制/折叠/语言标签）和行号槽，只留正文
+                     const clone = host.cloneNode(true);
+                     clone.querySelectorAll('button, [role="button"], [class*="line-number"], [class*="linenumber"]').forEach(n => n.remove());
+                     return clone.innerText || host.innerText || '';
+                   })""",
+                [self.profile.assistant_selector, self.profile.assistant_text_selector],
             )
-            self._output = values[-1] if values else self._output
+            self._output = values[-1] if values else ""
         except Exception:
             pass
         return self._output
@@ -218,6 +335,9 @@ class WebPlaywrightAdapter(AgentAdapter):
         self._emit("cancelled", message="用户取消")
 
     async def close(self) -> None:
+        if not self._owns_browser:
+            await self.detach()
+            return
         if self._context is not None:
             await self._context.close()
         if self._browser is not None:

@@ -2,10 +2,28 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from dataclasses import dataclass, field
-from typing import Any, Callable
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Protocol
 
 from agent_workbench.domain.entities import utc_now
+from agent_workbench.utils.ids import new_id
+
+
+class EventJournal(Protocol):
+    def accepts(self, kind: str) -> bool: ...
+
+    def append(
+        self,
+        *,
+        event_id: str,
+        kind: str,
+        session_id: str | None,
+        collaboration_id: str | None = None,
+        turn_id: str | None = None,
+        task_id: str | None = None,
+        status: str | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> int | None: ...
 
 
 @dataclass(frozen=True)
@@ -14,6 +32,8 @@ class RuntimeEvent:
     session_id: str | None = None
     data: dict[str, Any] = field(default_factory=dict)
     timestamp: str = field(default_factory=utc_now)
+    event_id: str = field(default_factory=lambda: new_id("evt"))
+    seq: int | None = None
 
 
 Listener = Callable[[RuntimeEvent], None]
@@ -24,12 +44,20 @@ class EventBus:
 
     All runtime emits happen on the asyncio/Qt thread, but the bus tolerates
     emits from worker threads by hopping back to the captured loop.
+
+    When a journal is attached, critical control events are synchronously
+    persisted before any listener sees them. That closes the "EventBus already
+    dispatched but SQLite not written yet" crash window.
     """
 
     def __init__(self, loop: asyncio.AbstractEventLoop | None = None):
         self._listeners: list[Listener] = []
         self._loop = loop
         self._lock = threading.RLock()
+        self._journal: EventJournal | None = None
+
+    def set_journal(self, journal: EventJournal | None) -> None:
+        self._journal = journal
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -44,8 +72,47 @@ class EventBus:
             if listener in self._listeners:
                 self._listeners.remove(listener)
 
-    def emit(self, kind: str, session_id: str | None = None, **data: Any) -> None:
-        event = RuntimeEvent(kind=kind, session_id=session_id, data=data)
+    def emit(
+        self,
+        kind: str,
+        session_id: str | None = None,
+        event_id: str | None = None,
+        **data: Any,
+    ) -> None:
+        event = RuntimeEvent(kind=kind, session_id=session_id, data=data, event_id=event_id or new_id("evt"))
+        critical = False
+        if self._journal is not None:
+            accepts = getattr(self._journal, "accepts", None)
+            critical = bool(accepts(event.kind)) if callable(accepts) else False
+            try:
+                seq = self._journal.append(
+                    event_id=event.event_id,
+                    kind=event.kind,
+                    session_id=event.session_id,
+                    collaboration_id=str(data.get("collaboration_id") or "") or None,
+                    turn_id=str(data.get("turn_id") or "") or None,
+                    task_id=str(data.get("task_id") or "") or None,
+                    status=str(data.get("status") or "") or None,
+                    payload=data,
+                )
+                if seq is not None:
+                    event = replace(event, seq=seq)
+                elif critical:
+                    import sys
+                    print(
+                        f"[EventBus] critical event {event.kind} was not journaled; "
+                        "dispatch suppressed",
+                        file=sys.stderr,
+                    )
+                    return
+            except Exception as exc:  # noqa: BLE001
+                import sys
+                # A journal failure must never stop a running turn, but a
+                # critical control event must not be dispatched before it is
+                # durable. Suppress it and leave an explicit diagnostic.
+                print(f"[EventBus] journal error: {type(exc).__name__}: {exc}", file=sys.stderr)
+                if critical:
+                    return
         loop = self._loop
         if loop is not None and loop.is_running() and threading.get_ident() != loop._thread_id:  # type: ignore[attr-defined]
             loop.call_soon_threadsafe(self._dispatch, event)

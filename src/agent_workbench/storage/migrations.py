@@ -349,6 +349,244 @@ MIGRATIONS: list[tuple[int, str]] = [
             ON budget_events(task_id, created_at);
         """,
     ),
+    (6, """
+        CREATE TABLE IF NOT EXISTS agents (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'worker',
+            description TEXT NOT NULL DEFAULT '',
+            model_config_id TEXT NOT NULL REFERENCES model_configs(id) ON DELETE RESTRICT,
+            adapter_type TEXT NOT NULL DEFAULT 'pydantic_ai',
+            system_prompt TEXT NOT NULL DEFAULT '',
+            tool_policy_json TEXT NOT NULL DEFAULT '{}',
+            permissions_json TEXT NOT NULL DEFAULT '{"read":true,"write":false,"terminal":false,"dangerous":false}',
+            default_workspace TEXT,
+            memory_scope TEXT NOT NULL DEFAULT 'session',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            archived INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_agents_archived ON agents(archived, updated_at);
+
+        ALTER TABLE sessions ADD COLUMN agent_id TEXT REFERENCES agents(id) ON DELETE RESTRICT;
+        ALTER TABLE sessions ADD COLUMN agent_snapshot_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE sessions ADD COLUMN session_overrides_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE sessions ADD COLUMN tool_policy_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE sessions ADD COLUMN memory_scope TEXT NOT NULL DEFAULT 'session';
+        CREATE INDEX IF NOT EXISTS idx_sessions_agent ON sessions(agent_id);
+
+        -- Every legacy Session gets exactly one private Legacy Agent. No name-based
+        -- merging: identical prompts do not prove the user intended one Agent.
+        INSERT OR IGNORE INTO agents(
+            id, name, role, description, model_config_id, adapter_type,
+            system_prompt, tool_policy_json, permissions_json, default_workspace,
+            memory_scope, enabled, archived, created_at, updated_at
+        )
+        SELECT
+            'agent_legacy_' || id,
+            name || '（legacy）',
+            'worker',
+            '',
+            model_config_id,
+            adapter_type,
+            system_prompt,
+            '{}',
+            permissions_json,
+            workspace_path,
+            'session',
+            1,
+            0,
+            created_at,
+            updated_at
+        FROM sessions;
+
+        UPDATE sessions
+        SET agent_id = 'agent_legacy_' || id
+        WHERE agent_id IS NULL;
+
+        UPDATE sessions
+        SET agent_snapshot_json = json_object(
+            'id', 'agent_legacy_' || id,
+            'name', name || '（legacy）',
+            'role', 'worker',
+            'description', '',
+            'model_config_id', model_config_id,
+            'adapter_type', adapter_type,
+            'system_prompt', system_prompt,
+            'tool_policy', json('{}'),
+            'permissions', json(permissions_json),
+            'default_workspace', workspace_path,
+            'memory_scope', 'session'
+        )
+        WHERE agent_snapshot_json = '{}';
+        """,
+    ),
+    (7, """
+        CREATE TABLE IF NOT EXISTS session_events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            session_id TEXT,
+            collaboration_id TEXT,
+            turn_id TEXT,
+            task_id TEXT,
+            status TEXT,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_session_events_session
+            ON session_events(session_id, seq);
+        CREATE INDEX IF NOT EXISTS idx_session_events_collab
+            ON session_events(collaboration_id, seq);
+        CREATE INDEX IF NOT EXISTS idx_session_events_kind
+            ON session_events(kind, seq);
+
+        CREATE TABLE IF NOT EXISTS session_subscriptions (
+            id TEXT PRIMARY KEY,
+            subscriber_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            collaboration_id TEXT REFERENCES collaborations(id) ON DELETE CASCADE,
+            source_session_ids_json TEXT NOT NULL DEFAULT '[]',
+            event_kinds_json TEXT NOT NULL DEFAULT '[]',
+            filter_json TEXT NOT NULL DEFAULT '{}',
+            trigger_mode TEXT NOT NULL DEFAULT 'observe',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            cursor_seq INTEGER NOT NULL DEFAULT 0,
+            batch_window_ms INTEGER NOT NULL DEFAULT 1000,
+            max_events_per_wake INTEGER NOT NULL DEFAULT 20,
+            max_wakes_per_minute INTEGER NOT NULL DEFAULT 6,
+            cooldown_s INTEGER NOT NULL DEFAULT 10,
+            max_chain_depth INTEGER NOT NULL DEFAULT 8,
+            max_inbox_pending INTEGER NOT NULL DEFAULT 500,
+            priority INTEGER NOT NULL DEFAULT 0,
+            expires_at TEXT,
+            last_wake_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_subscriber
+            ON session_subscriptions(subscriber_session_id, enabled);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_collab
+            ON session_subscriptions(collaboration_id, enabled);
+
+        CREATE TABLE IF NOT EXISTS session_inbox (
+            id TEXT PRIMARY KEY,
+            subscription_id TEXT NOT NULL REFERENCES session_subscriptions(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            event_seq INTEGER NOT NULL,
+            event_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'queued',
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            claimed_at TEXT,
+            consumed_at TEXT,
+            error TEXT,
+            UNIQUE(subscription_id, event_seq)
+        );
+        CREATE INDEX IF NOT EXISTS idx_inbox_session
+            ON session_inbox(session_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_inbox_subscription
+            ON session_inbox(subscription_id, status, event_seq);
+
+        ALTER TABLE turns ADD COLUMN subscription_id TEXT;
+        ALTER TABLE turns ADD COLUMN inbox_event_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_turns_subscription
+            ON turns(subscription_id);
+        """,
+    ),
+    (8, """
+        ALTER TABLE session_events ADD COLUMN source_session_id TEXT;
+        ALTER TABLE session_events ADD COLUMN trace_id TEXT;
+        ALTER TABLE session_events ADD COLUMN correlation_id TEXT;
+        ALTER TABLE session_events ADD COLUMN causation_id TEXT;
+        ALTER TABLE session_events ADD COLUMN root_turn_id TEXT;
+        ALTER TABLE session_events ADD COLUMN chain_depth INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS idx_session_events_source
+            ON session_events(source_session_id, seq);
+        CREATE INDEX IF NOT EXISTS idx_session_events_trace
+            ON session_events(trace_id, seq);
+        CREATE INDEX IF NOT EXISTS idx_session_events_root
+            ON session_events(root_turn_id, seq);
+
+        ALTER TABLE turns ADD COLUMN trace_id TEXT;
+        ALTER TABLE turns ADD COLUMN correlation_id TEXT;
+        ALTER TABLE turns ADD COLUMN causation_id TEXT;
+        ALTER TABLE turns ADD COLUMN root_turn_id TEXT;
+        ALTER TABLE turns ADD COLUMN chain_depth INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS idx_turns_root ON turns(root_turn_id);
+
+        ALTER TABLE deliveries ADD COLUMN chain_depth INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE deliveries ADD COLUMN trace_id TEXT;
+        ALTER TABLE deliveries ADD COLUMN correlation_id TEXT;
+
+        ALTER TABLE session_subscriptions ADD COLUMN status TEXT NOT NULL DEFAULT 'watching';
+        ALTER TABLE session_subscriptions ADD COLUMN status_reason TEXT;
+        ALTER TABLE session_subscriptions ADD COLUMN backfill_mode TEXT NOT NULL DEFAULT 'now';
+        ALTER TABLE session_subscriptions ADD COLUMN backfill_from_seq INTEGER;
+        ALTER TABLE session_subscriptions ADD COLUMN backfill_from_time TEXT;
+        ALTER TABLE session_subscriptions ADD COLUMN backfill_limit INTEGER NOT NULL DEFAULT 200;
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_status
+            ON session_subscriptions(status, subscriber_session_id);
+
+        CREATE TABLE IF NOT EXISTS subscription_wake_grants (
+            id TEXT PRIMARY KEY,
+            subscription_id TEXT NOT NULL REFERENCES session_subscriptions(id) ON DELETE CASCADE,
+            granted_by TEXT NOT NULL,
+            grant_kind TEXT NOT NULL DEFAULT 'user',
+            scope_json TEXT NOT NULL DEFAULT '{}',
+            reason TEXT,
+            granted_at TEXT NOT NULL,
+            expires_at TEXT,
+            revoked_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_wake_grant_active
+            ON subscription_wake_grants(subscription_id) WHERE revoked_at IS NULL;
+
+        CREATE TABLE IF NOT EXISTS permission_grants (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            permission TEXT NOT NULL,
+            granted_by TEXT NOT NULL,
+            reason TEXT,
+            granted_at TEXT NOT NULL,
+            expires_at TEXT,
+            revoked_at TEXT,
+            UNIQUE(session_id, permission)
+        );
+
+        ALTER TABLE sessions ADD COLUMN connection_status TEXT NOT NULL DEFAULT 'unknown';
+        ALTER TABLE sessions ADD COLUMN connection_detail TEXT;
+        ALTER TABLE sessions ADD COLUMN last_connected_at TEXT;
+
+        CREATE TABLE IF NOT EXISTS turn_verifications (
+            id TEXT PRIMARY KEY,
+            turn_id TEXT NOT NULL,
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            reason TEXT NOT NULL,
+            evidence_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'pending',
+            resolved_by TEXT,
+            resolved_at TEXT,
+            note TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(turn_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_turn_verifications_status
+            ON turn_verifications(status, created_at);
+
+        CREATE TABLE IF NOT EXISTS session_wake_ledger (
+            session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+            wake_key TEXT NOT NULL,
+            event_id TEXT NOT NULL,
+            subscription_id TEXT,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (session_id, wake_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_wake_ledger_created
+            ON session_wake_ledger(created_at);
+        """),
 ]
 
 

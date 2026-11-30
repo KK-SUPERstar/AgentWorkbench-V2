@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AgentWorkbench · UI/UX Redesign Preview</title>
+<style>
+  :root{
+    --canvas:#0B0D10;
+    --surface:#111419;
+    --surface-2:#151920;
+    --surface-3:#1A1F27;
+    --surface-4:#202630;
+    --line:#252B35;
+    --line-soft:#1C2129;
+    --text:#EDF0F4;
+    --text-2:#A9B2BF;
+    --text-3:#7C8797;
+    --lime:#C8F26B;
+    --lime-soft:rgba(200,242,107,.11);
+    --blue:#7FA6FF;
+    --blue-soft:rgba(127,166,255,.12);
+    --purple:#C7A6FF;
+    --purple-soft:rgba(199,166,255,.12);
+    --red:#FF7B72;
+    --red-soft:rgba(255,123,114,.12);
+    --amber:#F3C56B;
+    --amber-soft:rgba(243,197,107,.12);
+    --green:#78E0A5;
+    --green-soft:rgba(120,224,165,.12);
+    --radius-xs:6px;
+    --radius-sm:8px;
+    --radius-md:10px;
+    --radius-lg:14px;
+    --radius-xl:18px;
+    --font:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+    --mono:"Cascadia Code","Cascadia Mono","Consolas","Microsoft YaHei UI",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1600px;height:1000px;overflow:hidden;background:var(--canvas);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+  button,input,textarea{font-family:inherit;color:inherit}
+  button{border:0;background:none;cursor:default}
+  svg.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  svg.icon.sm{width:14px;height:14px}
+  svg.icon.lg{width:18px;height:18px}
+  .muted{color:var(--text-3)}
+  .secondary{color:var(--text-2)}
+  .mono{font-family:var(--mono)}
+  .screen{display:none;position:absolute;inset:0}
+  body[data-screen="workspace"] .screen[data-screen="workspace"],
+  body[data-screen="new-agent"] .screen[data-screen="new-agent"],
+  body[data-screen="topology"] .screen[data-screen="topology"],
+  body[data-screen="supervision"] .screen[data-screen="supervision"],
+  body[data-screen="system"] .screen[data-screen="system"],
+  body[data-screen="focus"] .screen[data-screen="focus"]{display:block}
+  .proto-nav{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;padding:5px;background:rgba(17,20,25,.92);border:1px solid var(--line);border-radius:999px;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .proto-nav a{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;color:var(--text-3);text-decoration:none;font-size:11px}
+  .proto-nav a.on{background:var(--surface-4);color:var(--text)}
+  body.shot .proto-nav{display:none}
+
+  /* ---------- shell ---------- */
+  .shell{display:grid;grid-template-columns:64px 292px minmax(0,1fr) 320px;height:1000px;overflow:hidden}
+  .shell.topology{grid-template-columns:64px minmax(0,1fr)}
+  .shell.wide{grid-template-columns:64px minmax(0,1fr)}
+  .rail{background:var(--canvas);border-right:1px solid var(--line-soft);display:flex;flex-direction:column;align-items:center;padding:14px 0 12px;gap:8px}
+  .brandmark{width:32px;height:32px;border-radius:9px;background:var(--lime);color:#0B0D10;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;letter-spacing:-.04em;margin-bottom:12px}
+  .rail-btn{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--text-3);position:relative}
+  .rail-btn:hover{background:var(--surface-2);color:var(--text-2)}
+  .rail-btn.on{background:var(--surface-3);color:var(--lime)}
+  .rail-btn.on::before{content:"";position:absolute;left:-13px;top:11px;width:2px;height:16px;background:var(--lime);border-radius:2px}
+  .rail-spacer{flex:1}
+  .avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:650;background:var(--surface-3);color:var(--text-2);border:1px solid var(--line)}
+  .avatar.lime{background:var(--lime-soft);color:var(--lime);border-color:rgba(200,242,107,.24)}
+  .avatar.blue{background:var(--blue-soft);color:var(--blue);border-color:rgba(127,166,255,.22)}
+  .avatar.purple{background:var(--purple-soft);color:var(--purple);border-color:rgba(199,166,255,.22)}
+
+  /* ---------- agents sidebar ---------- */
+  .agents{border-right:1px solid var(--line-soft);background:var(--surface);display:flex;flex-direction:column;min-width:0}
+  .agents-head{padding:18px 14px 10px;display:flex;align-items:center;justify-content:space-between}
+  .agents-title{font-size:15px;font-weight:650;letter-spacing:-.01em}
+  .agents-title span{color:var(--text-3);font-weight:500;margin-left:6px;font-size:12px}
+  .iconbtn{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--text-3)}
+  .iconbtn:hover{background:var(--surface-3);color:var(--text)}
+  .search{margin:2px 12px 10px;height:34px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3)}
+  .search input{border:0;background:none;outline:none;width:100%;font-size:12px;color:var(--text)}
+  .search input::placeholder{color:var(--text-3)}
+  .search .key{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 4px;color:var(--text-3)}
+  .filters{display:flex;gap:14px;padding:0 14px 10px;border-bottom:1px solid var(--line-soft);font-size:11.5px}
+  .filter{color:var(--text-3);display:flex;align-items:center;gap:5px}
+  .filter.on{color:var(--text)}
+  .filter .count{font-size:10px;background:var(--surface-3);border-radius:999px;padding:1px 6px;color:var(--text-2)}
+  .filter.on .count{background:var(--lime-soft);color:var(--lime)}
+  .agent-list{padding:8px;display:flex;flex-direction:column;gap:2px;overflow:hidden;flex:1}
+  .agent{display:grid;grid-template-columns:28px minmax(0,1fr) 12px;column-gap:10px;align-items:center;padding:10px 9px;border-radius:9px;border:1px solid transparent;position:relative}
+  .agent:hover{background:var(--surface-2)}
+  .agent.on{background:var(--surface-3);border-color:var(--line)}
+  .agent.on::before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:2px;background:var(--lime);border-radius:2px}
+  .agent .name{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .agent .meta{font-size:10.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;display:flex;align-items:center;gap:6px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+  .dot.live{background:var(--lime);box-shadow:0 0 0 3px rgba(200,242,107,.10)}
+  .dot.err{background:var(--red)}
+  .dot.idle{background:var(--text-3)}
+  .dot.amber{background:var(--amber)}
+  .agent .right{display:flex;align-items:center;justify-content:flex-end;color:var(--text-3)}
+  .agent-progress{height:2px;background:var(--line-soft);border-radius:2px;margin-top:8px;grid-column:2 / 4;overflow:hidden}
+  .agent-progress i{display:block;height:100%;background:var(--lime);border-radius:2px}
+  .route{font-size:9.5px;letter-spacing:.03em;text-transform:uppercase;font-weight:650;padding:1px 5px;border-radius:4px;background:var(--surface-4);color:var(--text-3)}
+  .route.api{background:var(--blue-soft);color:var(--blue)}
+  .route.web{background:var(--lime-soft);color:var(--lime)}
+  .route.native{background:var(--purple-soft);color:var(--purple)}
+  .route.a2a{background:var(--surface-4);color:var(--text-3)}
+  .agents-foot{padding:10px 12px;border-top:1px solid var(--line-soft)}
+  .new-agent-btn{width:100%;height:36px;border-radius:8px;background:var(--text);color:#0B0D10;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:7px}
+  .new-agent-btn:hover{background:#fff}
+  .runtime-foot{display:flex;align-items:center;gap:7px;color:var(--text-3);font-size:10.5px;padding:9px 4px 0}
+
+  /* ---------- workspace ---------- */
+  .workspace{display:grid;grid-template-rows:56px minmax(0,1fr) auto;min-width:0;min-height:0;overflow:hidden;background:var(--canvas)}
+  .topbar{display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--line-soft);background:rgba(11,13,16,.8)}
+  .crumbs{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-3);white-space:nowrap}
+  .crumbs b{color:var(--text);font-weight:600}
+  .crumbs svg{width:12px;height:12px;opacity:.7}
+  .cmd{margin-left:6px;width:310px;height:32px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line-soft);display:flex;align-items:center;gap:8px;padding:0 9px;color:var(--text-3);font-size:11.5px}
+  .cmd .key{margin-left:auto;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .chip{height:26px;border:1px solid var(--line);border-radius:999px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;font-size:10.5px;color:var(--text-2);background:var(--surface-2);white-space:nowrap}
+  .chip .dot{width:5px;height:5px}
+  .chip.live{border-color:rgba(200,242,107,.22);color:var(--lime);background:var(--lime-soft)}
+  .chip.soft{background:transparent}
+  .btn{height:32px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-size:11.5px;font-weight:550;display:inline-flex;align-items:center;gap:7px;padding:0 11px}
+  .btn:hover{background:var(--surface-3)}
+  .btn.primary{background:var(--text);border-color:var(--text);color:#0B0D10;font-weight:650}
+  .btn.primary:hover{background:#fff}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+  .btn.ghost:hover{background:var(--surface-3);color:var(--text)}
+  .btn.icon{width:32px;padding:0;justify-content:center}
+  .conversation{overflow:hidden;min-height:0;padding:16px 42px 0}
+  .thread{max-width:790px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  .date-divider{display:flex;align-items:center;gap:10px;color:var(--text-3);font-size:10px;margin:2px 0 4px}
+  .date-divider:before,.date-divider:after{content:"";height:1px;background:var(--line-soft);flex:1}
+  .prompt{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:12px;padding:10px 14px;color:var(--text);line-height:1.65}
+  .prompt .who{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--text-3);margin-bottom:5px}
+  .assistant{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:12px}
+  .assistant .body{padding-top:1px;color:var(--text-2);line-height:1.68}
+  .assistant .body strong{color:var(--text);font-weight:600}
+  .assistant .body p+p{margin-top:8px}
+  .assistant .body ul{margin:8px 0 0 16px;color:var(--text-2)}
+  .assistant .body li{margin:3px 0}
+  .tool{border:1px solid var(--line-soft);background:#0E1116;border-radius:10px;overflow:hidden}
+  .tool-head{height:34px;display:flex;align-items:center;gap:8px;padding:0 11px;border-bottom:1px solid var(--line-soft);font-size:11px;color:var(--text-2)}
+  .tool-head .tool-name{font-weight:600;color:var(--text)}
+  .tool-head .status{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:10px;color:var(--green)}
+  .tool-head .status.error{color:var(--red)}
+  .tool-head .dur{color:var(--text-3);font-size:10px}
+  .tool-body{padding:8px 12px;font-family:var(--mono);font-size:11px;line-height:1.6;color:#B8C1CE;background:#0B0E12}
+  .tool-body .ln{display:block;white-space:pre}
+  .tool-body .add{color:var(--green)}
+  .tool-body .del{color:var(--red)}
+  .tool-body .dim{color:#5F6A78}
+  .tool-foot{height:26px;display:flex;align-items:center;gap:12px;padding:0 11px;border-top:1px solid var(--line-soft);font-size:10px;color:var(--text-3)}
+  .notice{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--text-3);padding:2px 0}
+  .notice .mini{height:1px;flex:1;background:var(--line-soft)}
+  .composer-wrap{padding:8px 28px 14px;background:linear-gradient(180deg,rgba(11,13,16,0),var(--canvas) 36%)}
+  .composer{max-width:920px;margin:0 auto;background:var(--surface-2);border:1px solid #2A313C;border-radius:16px;padding:11px 12px 9px;box-shadow:0 12px 34px rgba(0,0,0,.25)}
+  .composer textarea{width:100%;height:38px;border:0;background:none;outline:none;resize:none;font-size:13px;color:var(--text);line-height:1.55}
+  .composer textarea::placeholder{color:var(--text-3)}
+  .composer-row{display:flex;align-items:center;gap:7px;margin-top:5px}
+  .composer .chip{height:25px;background:transparent;border-color:var(--line);font-size:10px}
+  .composer .chip.lime{color:var(--lime);border-color:rgba(200,242,107,.2);background:var(--lime-soft)}
+  .send{margin-left:auto;width:30px;height:30px;border-radius:9px;background:var(--lime);color:#0B0D10;display:flex;align-items:center;justify-content:center}
+  .send:hover{background:#D6FA86}
+  .hint{max-width:920px;margin:7px auto 0;text-align:center;font-size:10px;color:var(--text-3)}
+
+  /* ---------- inspector ---------- */
+  .inspector{border-left:1px solid var(--line-soft);background:var(--surface);padding:16px 16px 14px;display:flex;flex-direction:column;gap:16px;overflow:hidden;min-height:0}
+  .ins-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:650}
+  .ins-agent{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2)}
+  .ins-agent .name{font-size:13px;font-weight:650}
+  .ins-agent .sub{font-size:10.5px;color:var(--text-3);margin-top:2px;display:flex;gap:6px;align-items:center}
+  .pill{font-size:9.5px;padding:2px 6px;border-radius:999px;font-weight:650;letter-spacing:.02em}
+  .pill.live{background:var(--lime-soft);color:var(--lime)}
+  .pill.error{background:var(--red-soft);color:var(--red)}
+  .pill.idle{background:var(--surface-4);color:var(--text-3)}
+  .ins-section{display:flex;flex-direction:column;gap:8px}
+  .ins-label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);font-weight:650;display:flex;align-items:center;justify-content:space-between}
+  .task-card{border:1px solid var(--line-soft);background:var(--surface-2);border-radius:10px;padding:10px 11px}
+  .task-title{font-size:12px;font-weight:600;line-height:1.45}
+  .task-meta{font-size:10px;color:var(--text-3);margin-top:3px}
+  .bar{height:4px;border-radius:4px;background:var(--line-soft);overflow:hidden;margin-top:9px}
+  .bar i{display:block;height:100%;background:var(--lime);border-radius:4px}
+  .kv{display:flex;justify-content:space-between;gap:10px;font-size:11px;padding:4px 0;border-bottom:1px solid var(--line-soft)}
+  .kv:last-child{border-bottom:0}
+  .kv .k{color:var(--text-3)}
+  .kv .v{color:var(--text-2);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .tag{font-size:9.5px;border:1px solid var(--line);border-radius:5px;padding:2px 6px;color:var(--text-3);background:var(--surface-2)}
+  .tag.on{color:var(--text-2);border-color:#333B47}
+  .tag.lime{color:var(--lime);border-color:rgba(200,242,107,.2);background:var(--lime-soft)}
+  .ins-actions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .ins-actions .btn{justify-content:center}
+  .ins-actions .btn.danger{color:var(--red);border-color:rgba(255,123,114,.2);background:var(--red-soft)}
+
+  /* ---------- new agent modal ---------- */
+  .overlay{position:absolute;inset:0;background:rgba(4,6,9,.66);backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center}
+  .modal{width:1080px;height:730px;background:var(--surface);border:1px solid #2B323D;border-radius:16px;overflow:hidden;display:grid;grid-template-rows:64px minmax(0,1fr) 66px;box-shadow:0 30px 90px rgba(0,0,0,.55)}
+  .modal-head{display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid var(--line-soft)}
+  .modal-head .title{font-size:15px;font-weight:650}
+  .modal-head .sub{font-size:11px;color:var(--text-3);margin-left:2px}
+  .modal-head .close{margin-left:auto}
+  .modal-body{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+  .routes{background:#0D1014;border-right:1px solid var(--line-soft);padding:16px 12px;display:flex;flex-direction:column;gap:7px}
+  .routes .eyebrow{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:650;padding:2px 8px 7px}
+  .route-card{display:grid;grid-template-columns:34px minmax(0,1fr) 16px;gap:10px;align-items:center;padding:11px 10px;border-radius:10px;border:1px solid transparent;position:relative}
+  .route-card:hover{background:var(--surface-2)}
+  .route-card.on{background:var(--lime-soft);border-color:rgba(200,242,107,.22)}
+  .route-card .ricon{width:34px;height:34px;border-radius:9px;background:var(--surface-3);display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+  .route-card.on .ricon{background:rgba(200,242,107,.14);color:var(--lime)}
+  .route-card .rt{font-size:12.5px;font-weight:600}
+  .route-card .rd{font-size:10.5px;color:var(--text-3);margin-top:2px;line-height:1.4}
+  .route-card .check{color:var(--lime);opacity:0}
+  .route-card.on .check{opacity:1}
+  .route-card.disabled{opacity:.45}
+  .routes-note{margin-top:auto;border-top:1px solid var(--line-soft);padding:12px 8px 2px;font-size:10px;color:var(--text-3);line-height:1.6}
+  .form{padding:22px 28px 18px;overflow:hidden;display:flex;flex-direction:column;gap:14px}
+  .form-head{display:flex;align-items:flex-start;justify-content:space-between}
+  .form-title{font-size:20px;font-weight:650;letter-spacing:-.03em}
+  .form-sub{font-size:11.5px;color:var(--text-3);margin-top:4px}
+  .step{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text-3);margin-top:3px}
+  .step b{color:var(--lime);font-weight:650}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field>label{font-size:10.5px;color:var(--text-3);font-weight:600;letter-spacing:.02em}
+  .input{height:38px;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);display:flex;align-items:center;gap:8px;padding:0 11px;font-size:12px;color:var(--text)}
+  .input .placeholder{color:var(--text-3)}
+  .input .path{font-family:var(--mono);font-size:11px;color:var(--text-2)}
+  .input .kbd{margin-left:auto;color:var(--text-3);font-size:10px}
+  .input.focus{border-color:rgba(200,242,107,.55);box-shadow:0 0 0 3px rgba(200,242,107,.08)}
+  .field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .account{height:48px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);display:flex;align-items:center;gap:10px;padding:0 11px}
+  .account .avatar{width:30px;height:30px}
+  .account .an{font-size:12px;font-weight:600}
+  .account .am{font-size:10.5px;color:var(--text-3)}
+  .account .ok{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:10px;color:var(--green)}
+  .account .manage{color:var(--text-3);font-size:10px;margin-left:10px;text-decoration:underline;text-underline-offset:2px}
+  .section-label{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:650;display:flex;align-items:center;gap:8px;margin-top:2px}
+  .section-label:after{content:"";height:1px;background:var(--line-soft);flex:1}
+  .perm{display:grid;grid-template-columns:34px minmax(0,1fr) 36px;gap:10px;align-items:center;border:1px solid var(--line-soft);background:var(--surface-2);border-radius:9px;padding:9px 10px}
+  .perm .picon{width:30px;height:30px;border-radius:8px;background:var(--surface-3);display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+  .perm .pt{font-size:12px;font-weight:600}
+  .perm .pd{font-size:10px;color:var(--text-3);margin-top:1px}
+  .switch{width:32px;height:19px;border-radius:999px;background:var(--surface-4);position:relative;border:1px solid var(--line)}
+  .switch:after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--text-3)}
+  .switch.on{background:var(--lime);border-color:var(--lime)}
+  .switch.on:after{left:15px;background:#0B0D10}
+  .switch.locked{opacity:.55}
+  .advanced{display:flex;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:9px;padding:9px 11px;color:var(--text-3);font-size:11px}
+  .advanced b{color:var(--text-2);font-weight:550}
+  .modal-foot{border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:8px;padding:0 22px;background:var(--surface)}
+  .summary{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--text-3)}
+  .summary .tag{background:transparent}
+  .modal-foot .spacer{flex:1}
+  .modal-foot .btn{height:34px}
+
+  /* ---------- topology ---------- */
+  .top-shell{display:grid;grid-template-rows:56px minmax(0,1fr);height:1000px}
+  .canvas{position:relative;overflow:hidden;background-color:#0C0E12;background-image:radial-gradient(circle at 1px 1px,rgba(124,135,151,.20) 1px,transparent 0);background-size:22px 22px}
+  .canvas:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 42% 40%,rgba(200,242,107,.035),transparent 52%)}
+  .canvas-top{position:absolute;left:18px;top:14px;display:flex;align-items:center;gap:10px;z-index:3}
+  .project-pill{height:32px;border:1px solid var(--line);background:rgba(17,20,25,.9);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:11.5px;color:var(--text-2)}
+  .project-pill b{color:var(--text);font-weight:600}
+  .canvas-tools{position:absolute;left:18px;top:64px;z-index:3;display:flex;flex-direction:column;gap:2px;padding:4px;background:rgba(17,20,25,.92);border:1px solid var(--line);border-radius:9px}
+  .canvas-tools .iconbtn{width:30px;height:30px;color:var(--text-3)}
+  .canvas-tools .iconbtn.on{background:var(--surface-3);color:var(--lime)}
+  .top-actions{position:absolute;right:330px;top:14px;z-index:3;display:flex;gap:7px}
+  .flow-svg{position:absolute;inset:0;width:100%;height:100%;z-index:1;overflow:visible}
+  .edge{fill:none;stroke:#39414D;stroke-width:1.4}
+  .edge.active{stroke:var(--lime);stroke-width:1.6;stroke-dasharray:5 7;animation:dash 1.1s linear infinite}
+  .edge.ghost{stroke:#2A303A;stroke-dasharray:3 5}
+  @keyframes dash{to{stroke-dashoffset:-24}}
+  .edge-label{position:absolute;z-index:2;font-size:9px;color:var(--text-3);background:#111419;border:1px solid var(--line-soft);border-radius:5px;padding:2px 6px;transform:translate(-50%,-50%);white-space:nowrap}
+  .edge-label.live{color:var(--lime);border-color:rgba(200,242,107,.2)}
+  .node{position:absolute;z-index:2;width:218px;background:rgba(17,20,25,.96);border:1px solid #2A313C;border-radius:11px;padding:11px 12px;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+  .node:hover{border-color:#3A4351}
+  .node.sel{border-color:rgba(200,242,107,.55);box-shadow:0 0 0 3px rgba(200,242,107,.07),0 12px 34px rgba(0,0,0,.3)}
+  .node-head{display:flex;align-items:center;gap:9px}
+  .node-icon{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--surface-3);color:var(--text-2)}
+  .node-icon.api{background:var(--blue-soft);color:var(--blue)}
+  .node-icon.web{background:var(--lime-soft);color:var(--lime)}
+  .node-icon.native{background:var(--purple-soft);color:var(--purple)}
+  .node .nn{font-size:12px;font-weight:650;line-height:1.2}
+  .node .nm{font-size:9.5px;color:var(--text-3);margin-top:2px;display:flex;align-items:center;gap:5px}
+  .node .node-more{margin-left:auto;color:var(--text-3)}
+  .node-task{font-size:10.5px;color:var(--text-2);margin-top:10px;padding-top:9px;border-top:1px solid var(--line-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .node-foot{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:9.5px;color:var(--text-3)}
+  .node-foot .bar{height:2px;flex:1;margin:0}
+  .node.small{width:184px}
+  .inspector.float{position:absolute;right:0;top:56px;bottom:0;width:310px;z-index:4;background:rgba(17,20,25,.96);backdrop-filter:blur(8px);padding:16px;display:flex;flex-direction:column;gap:15px;border-left:1px solid var(--line)}
+  .timeline{position:absolute;left:64px;right:310px;bottom:0;height:74px;z-index:4;background:rgba(13,16,20,.96);border-top:1px solid var(--line);display:flex;align-items:center;gap:0;padding:0 16px;backdrop-filter:blur(8px)}
+  .tl-label{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);writing-mode:vertical-rl;transform:rotate(180deg);height:44px;display:flex;align-items:center;justify-content:center;margin-right:14px}
+  .tl-item{display:flex;align-items:center;gap:8px;padding:0 16px;border-left:1px solid var(--line-soft);height:40px;min-width:0}
+  .tl-item .t{font-size:9.5px;color:var(--text-3);font-family:var(--mono)}
+  .tl-item .d{font-size:10.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+  .tl-item .s{font-size:9px;color:var(--lime);border:1px solid rgba(200,242,107,.2);background:var(--lime-soft);border-radius:4px;padding:1px 5px}
+  .zoom{position:absolute;right:326px;bottom:88px;z-index:3;display:flex;align-items:center;gap:8px;padding:4px;background:rgba(17,20,25,.92);border:1px solid var(--line);border-radius:8px;font-size:10px;color:var(--text-3)}
+  .zoom .iconbtn{width:24px;height:24px}
+  .minimap{position:absolute;right:326px;bottom:130px;width:150px;height:86px;z-index:3;background:rgba(17,20,25,.85);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .minimap .mm-node{position:absolute;border-radius:2px;background:#39414D}
+  .minimap .mm-view{position:absolute;left:16px;top:12px;width:92px;height:52px;border:1px solid rgba(200,242,107,.5);border-radius:3px}
+
+  /* ---------- supervision ---------- */
+  .page{padding:22px 26px;overflow:hidden;display:flex;flex-direction:column;gap:16px}
+  .page-head{display:flex;align-items:flex-start;gap:14px}
+  .page-title{font-size:24px;font-weight:650;letter-spacing:-.035em}
+  .page-sub{font-size:11.5px;color:var(--text-3);margin-top:4px}
+  .page-head .right{margin-left:auto;display:flex;gap:8px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .kpi{border:1px solid var(--line-soft);background:var(--surface);border-radius:11px;padding:12px 13px;min-height:82px;position:relative;overflow:hidden}
+  .kpi .k{font-size:10px;color:var(--text-3);letter-spacing:.03em}
+  .kpi .v{font-size:26px;font-weight:650;letter-spacing:-.04em;margin-top:3px;font-variant-numeric:tabular-nums}
+  .kpi .delta{font-size:9.5px;color:var(--text-3);margin-top:1px}
+  .kpi .spark{position:absolute;right:12px;bottom:12px;width:66px;height:24px;opacity:.8}
+  .kpi.warn{border-color:rgba(255,123,114,.18);background:linear-gradient(180deg,rgba(255,123,114,.055),transparent 70%)}
+  .kpi.warn .v{color:var(--red)}
+  .content-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.92fr);gap:14px;min-height:0;flex:1}
+  .panel{border:1px solid var(--line-soft);background:var(--surface);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .panel-head{padding:13px 14px 11px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line-soft)}
+  .panel-title{font-size:12px;font-weight:650}
+  .panel-sub{font-size:10px;color:var(--text-3)}
+  .panel-head .more{margin-left:auto}
+  .watch-list{display:flex;flex-direction:column;overflow:hidden}
+  .watch{display:grid;grid-template-columns:30px minmax(0,1.1fr) minmax(0,.9fr) 70px 76px 22px;gap:10px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line-soft)}
+  .watch:hover{background:var(--surface-2)}
+  .watch .wn{font-size:11.5px;font-weight:600}
+  .watch .wm{font-size:9.5px;color:var(--text-3);margin-top:2px}
+  .watch .wt{font-size:10.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .watch .ws{font-size:9.5px;color:var(--text-3)}
+  .watch .wl{font-size:9.5px;color:var(--text-3);text-align:right}
+  .mode{font-size:9px;border:1px solid var(--line);border-radius:4px;padding:2px 5px;color:var(--text-3);white-space:nowrap}
+  .mode.auto{color:var(--amber);border-color:rgba(243,197,107,.2);background:var(--amber-soft)}
+  .alert-list{display:flex;flex-direction:column;overflow:hidden}
+  .alert{padding:12px 14px;border-bottom:1px solid var(--line-soft);display:grid;grid-template-columns:8px minmax(0,1fr);gap:9px}
+  .alert:hover{background:var(--surface-2)}
+  .alert .sev{width:7px;height:7px;border-radius:50%;margin-top:5px;background:var(--amber)}
+  .alert.high .sev{background:var(--red);box-shadow:0 0 0 3px rgba(255,123,114,.08)}
+  .alert .at{font-size:11.5px;font-weight:600;line-height:1.35}
+  .alert .ad{font-size:10px;color:var(--text-3);margin-top:3px;line-height:1.45}
+  .alert .am{display:flex;gap:7px;margin-top:6px;font-size:9.5px;color:var(--text-3)}
+  .alert .am b{color:var(--text-2);font-weight:500}
+  .coverage{margin-top:auto;border-top:1px solid var(--line-soft);padding:14px 14px 13px}
+  .cov-head{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:var(--text-3)}
+  .cov-head b{font-size:10px;color:var(--text-2);font-weight:600}
+  .cov-bars{display:flex;align-items:flex-end;gap:8px;height:58px;margin-top:11px}
+  .cov-bars i{flex:1;display:block;background:#2B3340;border-radius:3px 3px 1px 1px;min-height:4px}
+  .cov-bars i.hot{background:linear-gradient(180deg,var(--lime),rgba(200,242,107,.35))}
+  .cov-labels{display:flex;gap:8px;margin-top:6px;font-size:8px;color:var(--text-3)}
+  .cov-labels span{flex:1;text-align:center}
+  .volume{margin-top:auto;border-top:1px solid var(--line-soft);padding:13px 14px 12px}
+  .vol-head{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;color:var(--text-3);margin-bottom:8px}
+  .vol-head b{color:var(--text-2);font-weight:550}
+  .rules{display:flex;align-items:center;gap:7px;padding:0 2px;flex-wrap:wrap}
+  .rule{display:flex;align-items:center;gap:6px;border:1px solid var(--line-soft);background:var(--surface);border-radius:7px;padding:6px 9px;font-size:10px;color:var(--text-3)}
+  .rule b{color:var(--text-2);font-weight:550}
+  .rule .tog{width:24px;height:14px;border-radius:999px;background:var(--lime);position:relative;margin-left:3px}
+  .rule .tog:after{content:"";position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:50%;background:#0B0D10}
+
+  /* ---------- design system ---------- */
+  .ds{padding:26px 30px;display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:20px;height:1000px;overflow:hidden}
+  .ds-head{display:flex;align-items:flex-end;gap:16px}
+  .ds-title{font-size:28px;font-weight:650;letter-spacing:-.04em}
+  .ds-sub{font-size:11.5px;color:var(--text-3);margin-top:4px}
+  .ds-head .right{margin-left:auto;display:flex;gap:7px}
+  .ds-grid{display:grid;grid-template-columns:1.02fr 1fr 1.18fr;gap:16px;min-height:0}
+  .ds-card{border:1px solid var(--line-soft);background:var(--surface);border-radius:12px;padding:14px;overflow:hidden}
+  .ds-card h3{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3);font-weight:650;margin-bottom:12px}
+  .swatches{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .swatch{border-radius:8px;padding:10px;min-height:54px;display:flex;flex-direction:column;justify-content:flex-end;border:1px solid var(--line-soft)}
+  .swatch .sn{font-size:9.5px;font-weight:600;color:var(--text-2)}
+  .swatch .sv{font-family:var(--mono);font-size:9px;color:var(--text-3);margin-top:2px}
+  .type-row{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line-soft);padding:7px 0}
+  .type-row:last-child{border-bottom:0}
+  .type-row .spec{font-family:var(--mono);font-size:9px;color:var(--text-3)}
+  .ds-components{display:flex;flex-direction:column;gap:9px}
+  .comp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .comp-label{font-size:9px;color:var(--text-3);width:52px;flex:none}
+  .ds-note{font-size:9.5px;color:var(--text-3);line-height:1.55;margin-top:auto}
+  .spacing{display:flex;align-items:flex-end;gap:6px;margin-top:6px}
+  .spacing i{display:block;background:var(--surface-4);border-radius:2px}
+
+  /* ---------- independent focus window ---------- */
+  .focus-desktop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 520px at 50% 38%,#12161C 0%,#090B0E 62%,#060709 100%)}
+  .focus-desktop::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.055) 1px,transparent 1px);background-size:22px 22px;opacity:.45}
+  .focus-window{width:1180px;height:820px;background:var(--surface);border:1px solid #2B323D;border-radius:12px;overflow:hidden;display:grid;grid-template-rows:44px minmax(0,1fr);box-shadow:0 40px 120px rgba(0,0,0,.62),0 0 0 1px rgba(0,0,0,.4);position:relative;z-index:1}
+  .fw-titlebar{display:flex;align-items:center;gap:9px;padding:0 10px 0 12px;background:#0E1116;border-bottom:1px solid var(--line-soft)}
+  .fw-mark{width:22px;height:22px;border-radius:6px;background:var(--lime);color:#0B0D10;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;letter-spacing:-.04em}
+  .fw-app{font-size:11px;color:var(--text-3);font-weight:600}
+  .fw-sep{width:1px;height:14px;background:var(--line);margin:0 2px}
+  .fw-title{font-size:11.5px;color:var(--text-2)}
+  .fw-title b{color:var(--text);font-weight:600}
+  .fw-winbtns{margin-left:auto;display:flex;align-items:center;gap:1px}
+  .fw-winbtns span{width:38px;height:30px;display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:13px;border-radius:5px}
+  .fw-winbtns span:hover{background:var(--surface-3);color:var(--text)}
+  .fw-winbtns span.close:hover{background:#C42B1C;color:#fff}
+  .fw-body{display:grid;grid-template-columns:248px minmax(0,1fr) 300px;min-height:0}
+  .fw-side{background:var(--surface);border-right:1px solid var(--line-soft);padding:13px 11px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+  .fw-agent{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:9px;align-items:center;padding:9px;border:1px solid var(--line-soft);border-radius:9px;background:var(--surface-2)}
+  .fw-agent .name{font-size:12px;font-weight:650}
+  .fw-agent .sub{font-size:9px;color:var(--text-3);margin-top:2px;display:flex;gap:4px;align-items:center;min-width:0;white-space:nowrap;overflow:hidden}
+  .fw-agent .sub span{white-space:nowrap}
+  .fw-task{border:1px solid var(--line-soft);background:var(--surface-2);border-radius:9px;padding:9px 10px}
+  .fw-task .t{font-size:11px;font-weight:600;line-height:1.45}
+  .fw-task .m{font-size:9.5px;color:var(--text-3);margin-top:3px}
+  .thread-row{display:block;padding:7px 8px;border-radius:7px;border:1px solid transparent;position:relative}
+  .thread-row:hover{background:var(--surface-2)}
+  .thread-row.on{background:var(--surface-3);border-color:var(--line-soft)}
+  .thread-row.on::before{content:"";position:absolute;left:-11px;top:8px;bottom:8px;width:2px;background:var(--lime);border-radius:2px}
+  .thread-row .tn{font-size:10.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thread-row.on .tn{color:var(--text);font-weight:600}
+  .thread-row .tm{font-size:9px;color:var(--text-3);margin-top:2px;display:flex;gap:5px;align-items:center}
+  .fw-main{display:grid;grid-template-rows:43px minmax(0,1fr) auto;background:var(--canvas);min-height:0;overflow:hidden}
+  .fw-main-head{display:flex;align-items:center;gap:7px;padding:0 16px;border-bottom:1px solid var(--line-soft);font-size:10.5px;color:var(--text-3)}
+  .fw-main-head b{color:var(--text);font-weight:600}
+  .fw-thread{overflow:hidden;padding:13px 20px 9px;display:flex;flex-direction:column;min-height:0}
+  .fw-thread .thread{flex:none}
+  .turn-end{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--text-3);padding:0 0 0 40px;margin-top:2px}
+  .turn-end a{margin-left:auto;color:var(--text-3)}
+  .suggest{margin-top:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:8px}
+  .suggest .lbl{font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-right:2px}
+  .suggest .s{border:1px solid var(--line-soft);background:var(--surface-2);border-radius:999px;padding:4px 9px;font-size:9.5px;color:var(--text-2)}
+  .suggest .s:hover{border-color:var(--line);color:var(--text)}
+  .suggest .tab{margin-left:auto;font-size:8.5px;color:#5E6875}
+  .fw-thread .thread{max-width:none;gap:11px}
+  .fw-thread .prompt{padding:9px 12px;font-size:12px}
+  .fw-thread .assistant .body{font-size:12px}
+  .fw-thread .tool-head{height:32px}
+  .fw-thread .tool-body{padding:6px 11px}
+  .fw-composer{padding:7px 16px 11px;background:linear-gradient(180deg,rgba(11,13,16,0),var(--canvas) 38%)}
+  .fw-composer .composer{max-width:none;background:var(--surface-2);border-radius:13px;padding:9px 10px 7px;box-shadow:0 8px 22px rgba(0,0,0,.22)}
+  .fw-composer .composer textarea{height:30px;font-size:12px}
+  .fw-composer .composer-row{margin-top:3px}
+  .fw-composer .composer .chip{height:23px;font-size:9.5px}
+  .fw-composer .hint{max-width:none;margin-top:5px;font-size:9px}
+  .focus-caption{position:absolute;bottom:22px;left:0;right:0;text-align:center;font-size:10px;color:#5E6875;z-index:1}
+  .focus-caption b{color:#8B95A3;font-weight:550}
+
+  .ds-sub{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:650;margin:14px 0 7px}
+  .stack{display:flex;flex-direction:column;gap:4px}
+  .stack i{height:16px;border-radius:4px;display:flex;align-items:center;padding:0 7px;font-size:8px;font-style:normal;color:var(--text-3);border:1px solid var(--line-soft)}
+  .type-foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:12px}
+  .type-foot b{font-size:11px;color:var(--text-2);font-weight:400}
+  .icon-grid{display:flex;gap:5px;flex-wrap:wrap}
+  .icon-tile{width:32px;height:29px;border:1px solid var(--line-soft);background:var(--surface-2);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+  .motion-row{display:flex;gap:6px;align-items:center;font-size:9px;color:var(--text-3)}
+  .motion-row span{border:1px solid var(--line-soft);border-radius:999px;padding:3px 8px}
+</style>
+</head>
+<body data-screen="workspace">
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M7.1 6h9.8M6.2 8l4.6 8.2M17.8 8l-4.6 8.2"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.8-7 9.8-4.1-2-7-5.5-7-9.8V6l7-3z"/><path d="M9.3 12.1l1.8 1.8 3.7-4"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4.2A3 3 0 006.6 7a3 3 0 00-1.4 5.2A3.2 3.2 0 008 17.3a3 3 0 004 1.7V4.9a2.8 2.8 0 00-2.5-.7z"/><path d="M14.5 4.2A3 3 0 0117.4 7a3 3 0 011.4 5.2 3.2 3.2 0 01-2.8 5.1 3 3 0 01-4 1.7V4.9a2.8 2.8 0 012.5-.7z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.6v.2h-4V21a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 00.3-1.9A1.7 1.7 0 003 14H2.8v-4H3a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.6v-.2h4V3a1.7 1.7 0 001 1.6 1.7 1.7 0 001.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 00-.3 1.9 1.7 1.7 0 001.6 1h.2v4H21a1.7 1.7 0 00-1.6 1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L21 21"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 016 5h4l2 2h6.5A2.5 2.5 0 0121 9.5v8A2.5 2.5 0 0118.5 20h-13A2.5 2.5 0 013 17.5v-10z"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M20.5 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.9-8.9a3.4 3.4 0 014.8 4.8l-8.9 8.9a1.8 1.8 0 01-2.5-2.5l8.2-8.2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3z"/><path d="M14 3v5h5M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.7 9h16.6M3.7 15h16.6M12 3.5c2.2 2.3 3.3 5.2 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.2-3.3-8.5S9.8 5.8 12 3.5z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3l9-16z"/><path d="M12 9v5M12 17.2v.1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.4 2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 9h6v6H9z"/><path d="M9 9V6.5a2.5 2.5 0 10-2.5 2.5H9zM15 9V6.5a2.5 2.5 0 112.5 2.5H15zM9 15v2.5a2.5 2.5 0 11-2.5-2.5H9zM15 15v2.5a2.5 2.5 0 102.5-2.5H15z"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7V5z"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.5-5 7-5s6.2 1.6 7 5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 017 0V10"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+
+<!-- ============================================================ WORKSPACE -->
+<section class="screen" data-screen="workspace">
+  <div class="shell">
+    <aside class="rail">
+      <div class="brandmark">A</div>
+      <button class="rail-btn on" title="Workbench"><svg class="icon lg"><use href="#i-grid"/></svg></button>
+      <button class="rail-btn" title="Topology" onclick="go('topology')"><svg class="icon lg"><use href="#i-flow"/></svg></button>
+      <button class="rail-btn" title="Tasks"><svg class="icon lg"><use href="#i-task"/></svg></button>
+      <button class="rail-btn" title="Supervision" onclick="go('supervision')"><svg class="icon lg"><use href="#i-shield"/></svg></button>
+      <button class="rail-btn" title="Memory"><svg class="icon lg"><use href="#i-brain"/></svg></button>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn" title="Settings"><svg class="icon lg"><use href="#i-settings"/></svg></button>
+      <div class="avatar">AW</div>
+    </aside>
+
+    <aside class="agents">
+      <div class="agents-head">
+        <div class="agents-title">Agents <span>6</span></div>
+      </div>
+      <div class="search"><svg class="icon sm"><use href="#i-search"/></svg><input placeholder="Search agents, tasks, messages"><span class="key">⌘K</span></div>
+      <div class="filters">
+        <div class="filter on">All <span class="count">6</span></div>
+        <div class="filter">Running <span class="count">2</span></div>
+        <div class="filter">Attention <span class="count">1</span></div>
+      </div>
+      <div class="agent-list">
+        <div class="agent on">
+          <div class="avatar blue">PL</div>
+          <div><div class="name">Planner</div><div class="meta"><span class="route api">API</span><span class="dot live"></span>思考中 · 2s</div></div>
+          <div class="right"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+          <div class="agent-progress"><i style="width:64%"></i></div>
+        </div>
+        <div class="agent">
+          <div class="avatar lime">WR</div>
+          <div><div class="name">Web Researcher</div><div class="meta"><span class="route web">Web</span><span class="dot live"></span>读取 README</div></div>
+          <div class="right"></div>
+        </div>
+        <div class="agent">
+          <div class="avatar purple">CB</div>
+          <div><div class="name">Codex Builder</div><div class="meta"><span class="route native">Native</span><span class="dot live"></span>运行 pytest</div></div>
+          <div class="right"></div>
+        </div>
+        <div class="agent">
+          <div class="avatar blue">RV</div>
+          <div><div class="name">Reviewer</div><div class="meta"><span class="route api">API</span><span class="dot err"></span>需要处理 · 1 条告警</div></div>
+          <div class="right"></div>
+        </div>
+        <div class="agent">
+          <div class="avatar blue">SV</div>
+          <div><div class="name">Delivery Supervisor</div><div class="meta"><span class="route api">API</span><span class="dot idle"></span>空闲 · 监督中</div></div>
+          <div class="right"></div>
+        </div>
+        <div class="agent">
+          <div class="avatar">EX</div>
+          <div><div class="name">Explorer</div><div class="meta"><span class="route a2a">A2A</span><span class="dot idle"></span>保留路线</div></div>
+          <div class="right"></div>
+        </div>
+      </div>
+      <div class="agents-foot">
+        <div class="runtime-foot"><span class="dot live"></span>Local runtime · 3 workers active</div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="crumbs">Workspace <svg class="icon"><use href="#i-chev-right"/></svg> <b>计算器项目</b> <span class="muted">/</span> <span>Codex Builder</span></div>
+        <div class="cmd"><svg class="icon sm"><use href="#i-search"/></svg><span>Search or run a command</span><span class="key">⌘K</span></div>
+        <div class="top-right">
+          <div class="chip live"><span class="dot live"></span>Running · 2</div>
+          <div class="chip soft"><svg class="icon sm"><use href="#i-layers"/></svg>Local</div>
+          <button class="btn ghost icon" title="Toggle inspector"><svg class="icon"><use href="#i-panel"/></svg></button>
+          <button class="btn primary" onclick="go('new-agent')"><svg class="icon sm"><use href="#i-plus"/></svg>New agent</button>
+        </div>
+      </header>
+
+      <div class="conversation">
+        <div class="thread">
+          <div class="date-divider">Today · 10:42</div>
+          <div class="prompt">
+            <div class="who"><div class="avatar" style="width:18px;height:18px;font-size:8px">你</div>You · to Codex Builder</div>
+            读取 README，修复 calc.py 的除法异常，然后跑 pytest。不要修改测试文件。
+          </div>
+
+          <div class="assistant">
+            <div class="avatar purple">CB</div>
+            <div class="body">
+              <p>我先读项目说明和现有测试，确认预期行为，再做最小修改。</p>
+              <ul>
+                <li>确认 <span class="mono">divide()</span> 对 0 的契约</li>
+                <li>只改实现，不动测试</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tool">
+            <div class="tool-head"><svg class="icon sm"><use href="#i-file"/></svg><span class="tool-name">read_file</span><span class="muted mono">README.md</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">12ms</span></div>
+            <div class="tool-body"><span class="ln dim"># 计算器项目</span><span class="ln">运行 pytest 验证。</span><span class="ln dim">— 3 lines · 64 B</span></div>
+          </div>
+
+          <div class="tool">
+            <div class="tool-head"><svg class="icon sm"><use href="#i-terminal"/></svg><span class="tool-name">run_terminal</span><span class="muted mono">pytest -q</span><span class="status error"><svg class="icon sm"><use href="#i-x"/></svg>exit 1</span><span class="dur">1.24s</span></div>
+            <div class="tool-body"><span class="ln dim">FAILED tests/test_calc.py::test_divide_by_zero</span><span class="ln del">- ZeroDivisionError: division by zero</span><span class="ln dim">1 failed, 3 passed in 0.31s</span></div>
+            <div class="tool-foot"><span>cwd G:\AgentWorkbench</span><span>stdout + stderr</span><span style="margin-left:auto;color:var(--text-2)">Open full output →</span></div>
+          </div>
+
+          <div class="tool">
+            <div class="tool-head"><svg class="icon sm"><use href="#i-zap"/></svg><span class="tool-name">apply_patch</span><span class="muted mono">src/calc.py</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">38ms</span></div>
+            <div class="tool-body"><span class="ln dim">@@ divide(a, b)</span><span class="ln del">-    return a / b</span><span class="ln add">+    if b == 0:</span><span class="ln add">+        raise ValueError("b must not be zero")</span><span class="ln add">+    return a / b</span></div>
+          </div>
+
+          <div class="tool">
+            <div class="tool-head"><svg class="icon sm"><use href="#i-terminal"/></svg><span class="tool-name">run_terminal</span><span class="muted mono">pytest -q</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">0.41s</span></div>
+            <div class="tool-body"><span class="ln">4 passed in 0.18s</span></div>
+          </div>
+
+          <div class="assistant">
+            <div class="avatar purple">CB</div>
+            <div class="body">
+              <p><strong>已修复。</strong> <span class="mono">divide()</span> 现在对 0 抛出明确的 <span class="mono">ValueError</span>，测试全部通过：<strong>4 passed</strong>。</p>
+              <p class="muted" style="font-size:10.5px">改动 1 个文件 · +3 / −1 · 未触碰测试文件</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer">
+          <textarea placeholder="Ask Codex Builder to continue, or type / for commands…"></textarea>
+          <div class="composer-row">
+            <button class="iconbtn" title="Attach"><svg class="icon"><use href="#i-paperclip"/></svg></button>
+            <div class="chip lime"><svg class="icon sm"><use href="#i-lock"/></svg>Read + Write</div>
+            <div class="chip"><svg class="icon sm"><use href="#i-folder"/></svg>G:\AgentWorkbench</div>
+            <div class="chip"><svg class="icon sm"><use href="#i-cpu"/></svg>Codex Builder <svg class="icon sm"><use href="#i-chev-down"/></svg></div>
+            <button class="send"><svg class="icon"><use href="#i-arrow-up"/></svg></button>
+          </div>
+        </div>
+        <div class="hint">Enter 发送 · Shift+Enter 换行 · 本地工具在绑定工作目录内执行</div>
+      </div>
+    </main>
+
+    <aside class="inspector">
+      <div class="ins-head"><span>Run inspector</span><button class="iconbtn"><svg class="icon sm"><use href="#i-x"/></svg></button></div>
+      <div class="ins-agent">
+        <div class="avatar purple" style="width:36px;height:36px;font-size:12px">CB</div>
+        <div><div class="name">Codex Builder</div><div class="sub"><span class="route native">Native</span><span>gpt-6.2-astra</span></div></div>
+        <span class="pill live">Running</span>
+      </div>
+      <div class="ins-section">
+        <div class="ins-label"><span>Current task</span><span class="muted">64%</span></div>
+        <div class="task-card">
+          <div class="task-title">修复 calc.py 除法异常</div>
+          <div class="task-meta">Step 3 of 5 · 1 file changed</div>
+          <div class="bar"><i style="width:64%"></i></div>
+        </div>
+      </div>
+      <div class="ins-section">
+        <div class="ins-label">Runtime</div>
+        <div class="kv"><span class="k">Model</span><span class="v">gpt-6.2-astra</span></div>
+        <div class="kv"><span class="k">Workspace</span><span class="v mono">G:\AgentWorkbench</span></div>
+        <div class="kv"><span class="k">Thread</span><span class="v mono">019ac…7f21</span></div>
+        <div class="kv"><span class="k">Elapsed</span><span class="v">3m 12s</span></div>
+      </div>
+      <div class="ins-section">
+        <div class="ins-label">Permissions</div>
+        <div class="chips"><span class="tag on">Read</span><span class="tag on">Write</span><span class="tag on">Terminal</span><span class="tag">Dangerous</span></div>
+      </div>
+      <div class="ins-section">
+        <div class="ins-label"><span>Context</span><span class="muted">12.4k / 18k</span></div>
+        <div class="bar"><i style="width:69%;background:var(--blue)"></i></div>
+      </div>
+      <div class="ins-actions">
+        <button class="btn"><svg class="icon sm"><use href="#i-pause"/></svg>Pause</button>
+        <button class="btn danger"><svg class="icon sm"><use href="#i-stop"/></svg>Stop</button>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============================================================ NEW AGENT -->
+<section class="screen" data-screen="new-agent">
+  <div class="shell" style="grid-template-columns:64px 292px minmax(0,1fr) 0">
+    <aside class="rail">
+      <div class="brandmark">A</div>
+      <button class="rail-btn on"><svg class="icon lg"><use href="#i-grid"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-flow"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-task"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-shield"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-brain"/></svg></button>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-settings"/></svg></button>
+      <div class="avatar">AW</div>
+    </aside>
+    <aside class="agents" style="opacity:.55">
+      <div class="agents-head"><div class="agents-title">Agents <span>6</span></div></div>
+      <div class="search"><svg class="icon sm"><use href="#i-search"/></svg><input placeholder="Search agents"><span class="key">⌘K</span></div>
+      <div class="agent-list">
+        <div class="agent"><div class="avatar blue">PL</div><div><div class="name">Planner</div><div class="meta"><span class="route api">API</span>运行中</div></div></div>
+        <div class="agent"><div class="avatar lime">WR</div><div><div class="name">Web Researcher</div><div class="meta"><span class="route web">Web</span>运行中</div></div></div>
+        <div class="agent"><div class="avatar purple">CB</div><div><div class="name">Codex Builder</div><div class="meta"><span class="route native">Native</span>运行中</div></div></div>
+      </div>
+    </aside>
+    <div></div>
+  </div>
+  <div class="overlay">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="title">New agent</div><div class="sub">One runtime · four routes · explicit permissions</div>
+        <button class="iconbtn close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="modal-body">
+        <div class="routes">
+          <div class="eyebrow">Choose a route</div>
+          <div class="route-card">
+            <div class="ricon"><svg class="icon"><use href="#i-cpu"/></svg></div>
+            <div><div class="rt">API Agent</div><div class="rd">Pydantic AI · any compatible model</div></div>
+            <div class="check"><svg class="icon"><use href="#i-check"/></svg></div>
+          </div>
+          <div class="route-card on">
+            <div class="ricon"><svg class="icon"><use href="#i-globe"/></svg></div>
+            <div><div class="rt">Web Agent</div><div class="rd">Browser session · local tools</div></div>
+            <div class="check"><svg class="icon"><use href="#i-check"/></svg></div>
+          </div>
+          <div class="route-card">
+            <div class="ricon"><svg class="icon"><use href="#i-terminal"/></svg></div>
+            <div><div class="rt">Native Agent</div><div class="rd">Codex app-server · ChatGPT account</div></div>
+            <div class="check"><svg class="icon"><use href="#i-check"/></svg></div>
+          </div>
+          <div class="route-card">
+            <div class="ricon"><svg class="icon"><use href="#i-flow"/></svg></div>
+            <div><div class="rt">A2A Agent</div><div class="rd">Remote agent · capability scope</div></div>
+            <div class="check"><svg class="icon"><use href="#i-check"/></svg></div>
+          </div>
+          <div class="routes-note">All routes share the same AgentAdapter contract, message bus, task lifecycle and supervisor. Switching route never changes the runtime model.</div>
+        </div>
+        <div class="form">
+          <div class="form-head">
+            <div><div class="form-title">Create a Web Agent</div><div class="form-sub">Drive a browser you already signed in to; tools stay local.</div></div>
+            <div class="step"><b>02</b> / 03 · Guardrails</div>
+          </div>
+
+          <div class="field">
+            <label>Agent name</label>
+            <div class="input"><span>Web Researcher</span><span class="kbd">⌘N</span></div>
+          </div>
+
+          <div class="field">
+            <label>Web account</label>
+            <div class="account">
+              <div class="avatar lime">OW</div>
+              <div><div class="an">Open WebUI · Admin</div><div class="am">http://127.0.0.1:8080 · Persistent profile</div></div>
+              <div class="ok"><span class="dot live"></span>Logged in</div>
+              <span class="manage">Manage</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Workspace</label>
+            <div class="input focus"><svg class="icon sm"><use href="#i-folder"/></svg><span class="path">G:\AgentWorkbench</span><span class="kbd">Browse…</span></div>
+          </div>
+
+          <div class="section-label">Permissions</div>
+          <div class="perm">
+            <div class="picon"><svg class="icon"><use href="#i-eye"/></svg></div>
+            <div><div class="pt">Read project</div><div class="pd">Read files inside the workspace. Always available.</div></div>
+            <div class="switch on locked"></div>
+          </div>
+          <div class="perm">
+            <div class="picon"><svg class="icon"><use href="#i-file"/></svg></div>
+            <div><div class="pt">Create / modify files</div><div class="pd">Writes are guarded by the local executor and audited per turn.</div></div>
+            <div class="switch"></div>
+          </div>
+          <div class="perm">
+            <div class="picon"><svg class="icon"><use href="#i-terminal"/></svg></div>
+            <div><div class="pt">Run commands / tests</div><div class="pd">Terminal commands are executed inside the bound workspace.</div></div>
+            <div class="switch"></div>
+          </div>
+
+          <div class="advanced"><span><b>Advanced</b> · system prompt, memory, task budget</span><svg class="icon sm"><use href="#i-chev-down"/></svg></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <div class="summary"><svg class="icon sm"><use href="#i-lock"/></svg>Read-only by default <span class="muted">·</span> Workspace required <span class="muted">·</span> Runtime unchanged</div>
+        <div class="spacer"></div>
+        <button class="btn">Cancel</button>
+        <button class="btn primary">Create agent <svg class="icon sm"><use href="#i-arrow-right"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ TOPOLOGY -->
+<section class="screen" data-screen="topology">
+  <div class="shell topology">
+    <aside class="rail">
+      <div class="brandmark">A</div>
+      <button class="rail-btn" onclick="go('workspace')"><svg class="icon lg"><use href="#i-grid"/></svg></button>
+      <button class="rail-btn on"><svg class="icon lg"><use href="#i-flow"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-task"/></svg></button>
+      <button class="rail-btn" onclick="go('supervision')"><svg class="icon lg"><use href="#i-shield"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-brain"/></svg></button>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-settings"/></svg></button>
+      <div class="avatar">AW</div>
+    </aside>
+    <div class="top-shell">
+      <header class="topbar">
+        <div class="crumbs">Topology <svg class="icon"><use href="#i-chev-right"/></svg> <b>计算器项目</b></div>
+        <div class="chip live" style="margin-left:12px"><span class="dot live"></span>Live · delivery 24</div>
+        <div class="top-right">
+          <div class="chip soft"><svg class="icon sm"><use href="#i-layers"/></svg>4 agents · 5 edges</div>
+          <button class="btn ghost icon"><svg class="icon"><use href="#i-search"/></svg></button>
+          <button class="btn"><svg class="icon sm"><use href="#i-pause"/></svg>Pause all</button>
+          <button class="btn primary"><svg class="icon sm"><use href="#i-plus"/></svg>New edge</button>
+        </div>
+      </header>
+      <div class="canvas">
+        <div class="canvas-top">
+          <div class="project-pill"><span class="dot live"></span><b>Calculator refactor</b><span class="muted">task_237f</span></div>
+          <div class="chip" style="background:rgba(17,20,25,.9)"><svg class="icon sm"><use href="#i-clock"/></svg>18m 42s</div>
+        </div>
+        <div class="canvas-tools">
+          <button class="iconbtn on"><svg class="icon"><use href="#i-arrow-up"/></svg></button>
+          <button class="iconbtn"><svg class="icon"><use href="#i-user"/></svg></button>
+          <button class="iconbtn"><svg class="icon"><use href="#i-flow"/></svg></button>
+          <button class="iconbtn"><svg class="icon"><use href="#i-layers"/></svg></button>
+          <button class="iconbtn"><svg class="icon"><use href="#i-search"/></svg></button>
+        </div>
+
+        <svg class="flow-svg" viewBox="0 0 1536 944" preserveAspectRatio="none">
+          <path class="edge active" d="M 372 269 C 440 269, 452 208, 520 208"/>
+          <path class="edge active" d="M 372 269 C 440 269, 452 418, 520 418"/>
+          <path class="edge" d="M 738 208 C 800 208, 812 308, 884 308"/>
+          <path class="edge active" d="M 738 418 C 800 418, 812 330, 884 330"/>
+          <path class="edge ghost" d="M 993 358 C 993 400, 976 400, 976 438"/>
+        </svg>
+
+        <div class="edge-label" style="left:455px;top:235px">task</div>
+        <div class="edge-label live" style="left:455px;top:337px">delivery #24</div>
+        <div class="edge-label" style="left:815px;top:250px">review</div>
+        <div class="edge-label live" style="left:815px;top:372px">patch</div>
+        <div class="edge-label" style="left:985px;top:400px">watch</div>
+
+        <div class="node" style="left:154px;top:214px">
+          <div class="node-head"><div class="node-icon api"><svg class="icon"><use href="#i-cpu"/></svg></div><div><div class="nn">Planner</div><div class="nm"><span class="route api">API</span> orchestrator</div></div><div class="node-more"><svg class="icon sm"><use href="#i-more"/></svg></div></div>
+          <div class="node-task">拆分「修复 calc.py」为读码、补丁、验证</div>
+          <div class="node-foot"><span class="dot live"></span><span>Running</span><div class="bar"><i style="width:100%;background:var(--blue)"></i></div><span>100%</span></div>
+        </div>
+
+        <div class="node sel" style="left:520px;top:152px">
+          <div class="node-head"><div class="node-icon web"><svg class="icon"><use href="#i-globe"/></svg></div><div><div class="nn">Web Researcher</div><div class="nm"><span class="route web">Web</span>owui_admin</div></div><div class="node-more"><svg class="icon sm"><use href="#i-more"/></svg></div></div>
+          <div class="node-task">读取 README 与测试，提取约束</div>
+          <div class="node-foot"><span class="dot live"></span><span>Running</span><div class="bar"><i style="width:72%"></i></div><span>72%</span></div>
+        </div>
+
+        <div class="node" style="left:520px;top:362px">
+          <div class="node-head"><div class="node-icon native"><svg class="icon"><use href="#i-terminal"/></svg></div><div><div class="nn">Codex Builder</div><div class="nm"><span class="route native">Native</span>gpt-6.2</div></div><div class="node-more"><svg class="icon sm"><use href="#i-more"/></svg></div></div>
+          <div class="node-task">应用最小补丁并运行 pytest</div>
+          <div class="node-foot"><span class="dot live"></span><span>Running</span><div class="bar"><i style="width:58%"></i></div><span>58%</span></div>
+        </div>
+
+        <div class="node small" style="left:884px;top:258px">
+          <div class="node-head"><div class="node-icon api"><svg class="icon"><use href="#i-cpu"/></svg></div><div><div class="nn">Reviewer</div><div class="nm"><span class="route api">API</span>quality gate</div></div></div>
+          <div class="node-task">检查补丁是否越界</div>
+          <div class="node-foot"><span class="dot idle"></span><span>Waiting</span><div class="bar"><i style="width:0%"></i></div><span>—</span></div>
+        </div>
+
+        <div class="node small" style="left:884px;top:438px">
+          <div class="node-head"><div class="node-icon"><svg class="icon"><use href="#i-shield"/></svg></div><div><div class="nn">Supervisor</div><div class="nm"><span class="route api">API</span>watch only</div></div></div>
+          <div class="node-task">监听失败、预算与投递状态</div>
+          <div class="node-foot"><span class="dot live"></span><span>Watching</span><div class="bar"><i style="width:100%;background:var(--text-3)"></i></div><span>—</span></div>
+        </div>
+
+        <div class="zoom"><button class="iconbtn">−</button><span>82%</span><button class="iconbtn">+</button></div>
+        <div class="minimap"><div class="mm-node" style="left:18px;top:24px;width:38px;height:14px"></div><div class="mm-node" style="left:52px;top:14px;width:38px;height:14px"></div><div class="mm-node" style="left:52px;top:36px;width:38px;height:14px"></div><div class="mm-node" style="left:95px;top:26px;width:30px;height:12px"></div><div class="mm-view"></div></div>
+
+        <aside class="inspector float">
+          <div class="ins-head"><span>Node inspector</span><button class="iconbtn"><svg class="icon sm"><use href="#i-x"/></svg></button></div>
+          <div class="ins-agent" style="padding:10px">
+            <div class="avatar lime" style="width:34px;height:34px;font-size:11px">WR</div>
+            <div><div class="name">Web Researcher</div><div class="sub"><span class="route web">Web</span><span>owui_admin</span></div></div>
+            <span class="pill live">Running</span>
+          </div>
+          <div class="ins-section"><div class="ins-label"><span>Current step</span><span class="muted">72%</span></div><div class="task-card"><div class="task-title">读取 README 与测试</div><div class="task-meta">Turn 2 · 4 tool calls · 44s</div><div class="bar"><i style="width:72%"></i></div></div></div>
+          <div class="ins-section"><div class="ins-label">Last delivery</div><div class="kv"><span class="k">From</span><span class="v">Planner</span></div><div class="kv"><span class="k">Edge</span><span class="v mono">task_237f → WR</span></div><div class="kv"><span class="k">Status</span><span class="v" style="color:var(--lime)">delivered</span></div></div>
+          <div class="ins-section"><div class="ins-label">Permissions</div><div class="chips"><span class="tag on">Read</span><span class="tag">Write</span><span class="tag">Terminal</span></div></div>
+          <div class="ins-actions"><button class="btn">Open chat</button><button class="btn danger"><svg class="icon sm"><use href="#i-stop"/></svg>Stop</button></div>
+        </aside>
+
+        <div class="timeline">
+          <div class="tl-label">Deliveries</div>
+          <div class="tl-item"><span class="t">10:42:18</span><span class="d">Planner → Web Researcher</span><span class="s">delivered</span></div>
+          <div class="tl-item"><span class="t">10:42:31</span><span class="d">Web Researcher → Codex Builder</span><span class="s">delivered</span></div>
+          <div class="tl-item"><span class="t">10:43:02</span><span class="d">Codex Builder → Reviewer</span><span class="s" style="color:var(--amber);border-color:rgba(243,197,107,.2);background:var(--amber-soft)">pending</span></div>
+          <div class="tl-item" style="margin-left:auto;border-left:0"><span class="d muted">Auto-follow • max 20</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SUPERVISION -->
+<section class="screen" data-screen="supervision">
+  <div class="shell wide">
+    <aside class="rail">
+      <div class="brandmark">A</div>
+      <button class="rail-btn" onclick="go('workspace')"><svg class="icon lg"><use href="#i-grid"/></svg></button>
+      <button class="rail-btn" onclick="go('topology')"><svg class="icon lg"><use href="#i-flow"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-task"/></svg></button>
+      <button class="rail-btn on"><svg class="icon lg"><use href="#i-shield"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-brain"/></svg></button>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-settings"/></svg></button>
+      <div class="avatar">AW</div>
+    </aside>
+    <div class="top-shell">
+      <header class="topbar">
+        <div class="crumbs">Supervision <svg class="icon"><use href="#i-chev-right"/></svg> <b>Overview</b></div>
+        <div class="top-right"><div class="chip soft"><span class="dot live"></span>Rules running locally</div><button class="btn"><svg class="icon sm"><use href="#i-settings"/></svg>Rules</button><button class="btn primary"><svg class="icon sm"><use href="#i-plus"/></svg>New supervisor</button></div>
+      </header>
+      <div class="page">
+        <div class="page-head">
+          <div><div class="page-title">Supervision</div><div class="page-sub">Watch agent behavior, triage alerts, and intervene only when you authorize it.</div></div>
+          <div class="right"><div class="chip"><svg class="icon sm"><use href="#i-clock"/></svg>Last 24 hours <svg class="icon sm"><use href="#i-chev-down"/></svg></div><button class="btn ghost icon"><svg class="icon"><use href="#i-more"/></svg></button></div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><div class="k">Watched agents</div><div class="v">5</div><div class="delta">3 supervisors · 2 remind only</div><svg class="spark" viewBox="0 0 66 24"><path d="M1 18L10 15L19 17L28 9L37 12L46 6L55 9L65 3" fill="none" stroke="#C8F26B" stroke-width="1.3"/></svg></div>
+          <div class="kpi warn"><div class="k">Open alerts</div><div class="v">2</div><div class="delta">1 high · 1 warning</div><svg class="spark" viewBox="0 0 66 24"><path d="M1 19L10 18L19 19L28 11L37 15L46 5L55 8L65 4" fill="none" stroke="#FF7B72" stroke-width="1.3"/></svg></div>
+          <div class="kpi"><div class="k">Auto-paused</div><div class="v">0</div><div class="delta">No intervention in 24h</div><svg class="spark" viewBox="0 0 66 24"><path d="M1 18H65" fill="none" stroke="#4A5361" stroke-width="1.3"/></svg></div>
+          <div class="kpi"><div class="k">Checks today</div><div class="v">128</div><div class="delta">0 model calls · rules only</div><svg class="spark" viewBox="0 0 66 24"><path d="M1 20L10 17L19 18L28 14L37 15L46 10L55 12L65 8" fill="none" stroke="#7FA6FF" stroke-width="1.3"/></svg></div>
+        </div>
+
+        <div class="content-grid">
+          <div class="panel">
+            <div class="panel-head"><div><div class="panel-title">Agents under watch</div><div class="panel-sub">Status, current task and the supervisor that owns it</div></div><button class="iconbtn more"><svg class="icon"><use href="#i-more"/></svg></button></div>
+            <div class="watch-list">
+              <div class="watch">
+                <div class="avatar lime" style="width:30px;height:30px;font-size:10px">WR</div>
+                <div><div class="wn">Web Researcher</div><div class="wm"><span class="route web">Web</span> owui_admin</div></div>
+                <div class="wt">读取 README 与测试</div>
+                <div><span class="pill live">Running</span></div>
+                <div class="wl"><span class="mode">Remind</span></div>
+                <div style="color:var(--text-3)"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+              </div>
+              <div class="watch">
+                <div class="avatar purple" style="width:30px;height:30px;font-size:10px">CB</div>
+                <div><div class="wn">Codex Builder</div><div class="wm"><span class="route native">Native</span> gpt-6.2</div></div>
+                <div class="wt">应用补丁并跑 pytest</div>
+                <div><span class="pill live">Running</span></div>
+                <div class="wl"><span class="mode">Remind</span></div>
+                <div style="color:var(--text-3)"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+              </div>
+              <div class="watch">
+                <div class="avatar blue" style="width:30px;height:30px;font-size:10px">RV</div>
+                <div><div class="wn">Reviewer</div><div class="wm"><span class="route api">API</span> deepseek</div></div>
+                <div class="wt">等待上游交付</div>
+                <div><span class="pill error">Attention</span></div>
+                <div class="wl"><span class="mode auto">Auto-pause</span></div>
+                <div style="color:var(--text-3)"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+              </div>
+              <div class="watch">
+                <div class="avatar blue" style="width:30px;height:30px;font-size:10px">PL</div>
+                <div><div class="wn">Planner</div><div class="wm"><span class="route api">API</span> ark</div></div>
+                <div class="wt">拆分任务 · 已完成</div>
+                <div><span class="pill idle">Idle</span></div>
+                <div class="wl"><span class="mode">Remind</span></div>
+                <div style="color:var(--text-3)"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+              </div>
+              <div class="watch">
+                <div class="avatar" style="width:30px;height:30px;font-size:10px">SV</div>
+                <div><div class="wn">Delivery Supervisor</div><div class="wm"><span class="route api">API</span> supervisor</div></div>
+                <div class="wt">监听 5 个目标</div>
+                <div><span class="pill idle">Watching</span></div>
+                <div class="wl"><span class="mode">Remind</span></div>
+                <div style="color:var(--text-3)"><svg class="icon sm"><use href="#i-chev-right"/></svg></div>
+              </div>
+            </div>
+            <div class="rules" style="padding:11px 14px">
+              <span class="muted" style="font-size:9.5px;letter-spacing:.06em;text-transform:uppercase">Rules</span>
+              <div class="rule"><b>Repeated tool failure</b> · 3 in 10m <span class="tog"></span></div>
+              <div class="rule"><b>Turn failed</b> <span class="tog"></span></div>
+              <div class="rule"><b>Budget exceeded</b> <span class="tog"></span></div>
+              <div class="rule"><b>Delivery uncertain</b> <span class="tog"></span></div>
+            </div>
+
+            <div class="coverage">
+              <div class="cov-head"><span>Signals evaluated · last 7 days</span><b>128 today</b></div>
+              <div class="cov-bars">
+                <i style="height:34%"></i><i style="height:52%"></i><i style="height:41%"></i><i style="height:68%"></i><i class="hot" style="height:92%"></i><i style="height:57%"></i><i style="height:44%"></i>
+              </div>
+              <div class="cov-labels"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><div><div class="panel-title">Alert feed</div><div class="panel-sub">Rules evaluated locally · no model polling</div></div><div class="chip live" style="height:22px;font-size:9px"><span class="dot live"></span>Live</div></div>
+            <div class="alert-list">
+              <div class="alert high">
+                <div class="sev"></div>
+                <div><div class="at">Turn failed on Reviewer</div><div class="ad">模型缺少可用的 API Key；任务可能没有进展。</div><div class="am"><b>session_failed</b><span>·</span><span>10:41:08</span><span style="margin-left:auto;color:var(--lime)">Open agent →</span></div></div>
+              </div>
+              <div class="alert">
+                <div class="sev"></div>
+                <div><div class="at">Repeated tool failure on Web Researcher</div><div class="ad">最近 10 分钟内连续出现 3 次工具失败；最近一次：read_file</div><div class="am"><b>repeated_failure</b><span>·</span><span>10:38:22</span><span style="margin-left:auto;color:var(--lime)">Open agent →</span></div></div>
+              </div>
+              <div class="alert" style="opacity:.55">
+                <div class="sev" style="background:var(--text-3)"></div>
+                <div><div class="at">Delivery uncertain resolved</div><div class="ad">Planner → Reviewer 的投递已由用户标记为成功。</div><div class="am"><b>delivery_uncertain</b><span>·</span><span>09:56:14</span><span style="margin-left:auto">Resolved</span></div></div>
+              </div>
+              <div class="alert" style="opacity:.55">
+                <div class="sev" style="background:var(--text-3)"></div>
+                <div><div class="at">Budget warning cleared</div><div class="ad">任务「计算器重构」的预算已追加 50%。</div><div class="am"><b>task_blocked</b><span>·</span><span>09:31:02</span><span style="margin-left:auto">Resolved</span></div></div>
+              </div>
+            </div>
+
+            <div class="volume">
+              <div class="vol-head"><span>Alert volume · 7 days</span><b>2 open · 4 resolved</b></div>
+              <svg width="100%" height="44" viewBox="0 0 340 44" preserveAspectRatio="none">
+                <path d="M0 38H340" stroke="#252B35" stroke-width="1" fill="none"/>
+                <path d="M0 34 L48 30 L96 33 L144 20 L192 26 L240 12 L288 18 L340 9" fill="none" stroke="#FF7B72" stroke-width="1.3"/>
+                <circle cx="240" cy="12" r="2.4" fill="#FF7B72"/><circle cx="340" cy="9" r="2.4" fill="#FF7B72"/>
+              </svg>
+            </div>
+            <div style="padding:11px 14px;border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:7px;color:var(--text-3);font-size:10px"><svg class="icon sm"><use href="#i-shield"/></svg>Auto-pause is off. Alerts never stop a task without your authorization.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ DESIGN SYSTEM -->
+<section class="screen" data-screen="focus">
+  <div class="focus-desktop">
+    <div class="focus-window">
+      <div class="fw-titlebar">
+        <div class="fw-mark">A</div>
+        <span class="fw-app">AgentWorkbench</span>
+        <span class="fw-sep"></span>
+        <span class="fw-title"><b>Codex Builder</b> · 计算器项目</span>
+        <span class="pill live" style="margin-left:6px">Running</span>
+        <div class="fw-winbtns"><span>–</span><span>□</span><span class="close">×</span></div>
+      </div>
+      <div class="fw-body">
+        <aside class="fw-side">
+          <div class="fw-agent">
+            <div class="avatar purple" style="width:34px;height:34px;font-size:11px">CB</div>
+            <div><div class="name">Codex Builder</div><div class="sub"><span class="route native">Native</span><span>gpt-6.2-astra</span></div></div>
+            <span class="pill live">Running</span>
+          </div>
+          <div class="fw-task">
+            <div class="t">修复 calc.py 除法异常</div>
+            <div class="m">Step 3 of 5 · 1 file changed · 3m 12s</div>
+            <div class="bar"><i style="width:64%"></i></div>
+          </div>
+          <div class="ins-label" style="padding:0 2px"><span>Sessions</span><span class="muted">3</span></div>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <a class="thread-row on"><div class="tn">修复除法异常</div><div class="tm"><span class="dot live"></span>Running · 4 tool calls</div></a>
+            <a class="thread-row"><div class="tn">补齐单元测试</div><div class="tm"><span class="dot"></span>Idle · 12m ago</div></a>
+            <a class="thread-row"><div class="tn">重构 CLI 参数</div><div class="tm"><span class="dot"></span>Idle · yesterday</div></a>
+          </div>
+          <button class="btn ghost" style="justify-content:flex-start;height:28px;font-size:10.5px;padding:0 8px"><svg class="icon sm"><use href="#i-plus"/></svg>New thread</button>
+          <div style="margin-top:auto;padding:9px 2px 0;border-top:1px solid var(--line-soft);display:flex;align-items:center;gap:6px;font-size:9px;color:var(--text-3)"><span class="dot live"></span>Local runtime · 3 workers</div>
+        </aside>
+        <main class="fw-main">
+          <div class="fw-main-head"><b>修复 calc.py 除法异常</b><span>·</span><span class="mono">019ac…7f21</span><span class="chip live" style="margin-left:auto;height:22px;font-size:9px">Live</span></div>
+          <div class="fw-thread">
+            <div class="thread">
+              <div class="prompt">
+                <div class="who"><svg class="icon sm"><use href="#i-user"/></svg>You · 10:38</div>
+                只修复 calc.py 的除零异常，保留现有接口。跑完 pytest 后把 diff 摘要发我，不要改测试文件。
+              </div>
+              <div class="assistant">
+                <div class="avatar purple">CB</div>
+                <div class="body"><p>先确认 <span class="mono">divide()</span> 对 0 的契约，再改实现。</p></div>
+              </div>
+              <div class="tool">
+                <div class="tool-head"><svg class="icon sm"><use href="#i-zap"/></svg><span class="tool-name">apply_patch</span><span class="muted mono">src/calc.py</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">38ms</span></div>
+                <div class="tool-body"><span class="ln dim">@@ divide(a, b)</span><span class="ln del">-    return a / b</span><span class="ln add">+    if b == 0:</span><span class="ln add">+        raise ValueError("b must not be zero")</span><span class="ln add">+    return a / b</span></div>
+              </div>
+              <div class="tool">
+                <div class="tool-head"><svg class="icon sm"><use href="#i-terminal"/></svg><span class="tool-name">run_terminal</span><span class="muted mono">pytest -q</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">0.41s</span></div>
+                <div class="tool-body"><span class="ln">4 passed in 0.18s</span></div>
+              </div>
+              <div class="assistant">
+                <div class="avatar purple">CB</div>
+                <div class="body"><p><strong>已修复。</strong> 测试全部通过 <strong>4 passed</strong>；仅改 1 个文件，未触碰测试。</p></div>
+              </div>
+              <div class="turn-end"><svg class="icon sm"><use href="#i-clock"/></svg>Turn completed · 3m 12s · 4 tool calls<a href="#">View full output →</a></div>
+            </div>
+            <div class="suggest"><span class="lbl">Suggested</span><button class="s">Add edge-case tests</button><button class="s">Show full diff</button><button class="s">Explain the fix</button><span class="tab">Tab to accept</span></div>
+          </div>
+          <div class="fw-composer">
+            <div class="composer">
+              <textarea placeholder="Continue this thread…"></textarea>
+              <div class="composer-row">
+                <button class="iconbtn"><svg class="icon sm"><use href="#i-paperclip"/></svg></button>
+                <div class="chip lime"><svg class="icon sm"><use href="#i-lock"/></svg>Read + Write</div>
+                <div class="chip"><svg class="icon sm"><use href="#i-folder"/></svg>G:\AgentWorkbench</div>
+                <div class="chip"><svg class="icon sm"><use href="#i-cpu"/></svg>Codex Builder</div>
+                <button class="send" style="width:27px;height:27px"><svg class="icon sm"><use href="#i-arrow-up"/></svg></button>
+              </div>
+            </div>
+            <div class="hint">Enter 发送 · Shift+Enter 换行 · 此窗口只服务一个 Agent</div>
+          </div>
+        </main>
+        <aside class="inspector" style="padding:13px 13px 12px;gap:12px">
+          <div class="ins-head"><span>Run inspector</span><button class="iconbtn"><svg class="icon sm"><use href="#i-x"/></svg></button></div>
+          <div class="ins-agent" style="padding:10px">
+            <div class="avatar purple" style="width:34px;height:34px;font-size:11px">CB</div>
+            <div><div class="name">Codex Builder</div><div class="sub"><span class="route native">Native</span><span>gpt-6.2-astra</span></div></div>
+            <span class="pill live">Running</span>
+          </div>
+          <div class="ins-section">
+            <div class="ins-label"><span>Current task</span><span class="muted">64%</span></div>
+            <div class="task-card">
+              <div class="task-title">修复 calc.py 除法异常</div>
+              <div class="task-meta">Step 3 of 5 · 1 file changed</div>
+              <div class="bar"><i style="width:64%"></i></div>
+            </div>
+          </div>
+          <div class="ins-section">
+            <div class="ins-label">Runtime</div>
+            <div class="kv"><span class="k">Model</span><span class="v">gpt-6.2-astra</span></div>
+            <div class="kv"><span class="k">Workspace</span><span class="v">G:\AgentWorkbench</span></div>
+            <div class="kv"><span class="k">Thread</span><span class="v">019ac…7f21</span></div>
+            <div class="kv"><span class="k">Elapsed</span><span class="v">3m 12s</span></div>
+          </div>
+          <div class="ins-section">
+            <div class="ins-label">Permissions</div>
+            <div class="chips"><span class="tag on">Read</span><span class="tag on">Write</span><span class="tag on">Terminal</span><span class="tag">Dangerous</span></div>
+          </div>
+          <div class="ins-section">
+            <div class="ins-label"><span>Context</span><span class="muted">12.4K / 18K</span></div>
+            <div class="bar" style="margin-top:0"><i style="width:68%;background:var(--blue)"></i></div>
+          </div>
+          <div class="ins-actions">
+            <button class="btn"><svg class="icon sm"><use href="#i-pause"/></svg>Pause</button>
+            <button class="btn danger"><svg class="icon sm"><use href="#i-stop"/></svg>Stop</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div class="focus-caption"><b>Independent window</b> · same components and tokens · no global rail · one window per agent, multiple threads inside</div>
+  </div>
+</section>
+
+<section class="screen" data-screen="system">
+  <div class="shell wide">
+    <aside class="rail">
+      <div class="brandmark">A</div>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-grid"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-flow"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-task"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-shield"/></svg></button>
+      <button class="rail-btn"><svg class="icon lg"><use href="#i-brain"/></svg></button>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn on"><svg class="icon lg"><use href="#i-settings"/></svg></button>
+      <div class="avatar">AW</div>
+    </aside>
+    <div class="ds">
+      <div class="ds-head">
+        <div><div class="ds-title">Design system v2</div><div class="ds-sub">Graphite surfaces · one signal accent · dense but calm. All previewed screens use these tokens.</div></div>
+        <div class="right"><div class="chip"><span class="dot live"></span>Dark first</div><div class="chip">Light tokens defined</div><button class="btn">View tokens</button></div>
+      </div>
+
+      <div class="ds-card" style="display:flex;align-items:center;gap:18px;padding:12px 14px">
+        <div style="font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);font-weight:650">Principles</div>
+        <div style="display:flex;gap:22px;font-size:11px;color:var(--text-2)">
+          <span><b style="color:var(--text)">Calm density</b> · hierarchy before borders</span>
+          <span><b style="color:var(--text)">Agent-first</b> · identity, route, task, permission</span>
+          <span><b style="color:var(--text)">Inline evidence</b> · tool calls live in the thread</span>
+          <span><b style="color:var(--text)">Earned color</b> · color only for state</span>
+        </div>
+        <div style="margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--text-3)">v2.0 · 2026-11-30</div>
+      </div>
+
+      <div class="ds-grid">
+        <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+          <div class="ds-card" style="flex:1">
+            <h3>Color · semantic</h3>
+            <div class="swatches">
+              <div class="swatch" style="background:#0B0D10"><div class="sn">canvas</div><div class="sv">#0B0D10</div></div>
+              <div class="swatch" style="background:#111419"><div class="sn">surface</div><div class="sv">#111419</div></div>
+              <div class="swatch" style="background:#171C23"><div class="sn">surface raised</div><div class="sv">#171C23</div></div>
+              <div class="swatch" style="background:#252B35"><div class="sn">border</div><div class="sv">#252B35</div></div>
+              <div class="swatch" style="background:#C8F26B;color:#0B0D10"><div class="sn" style="color:#0B0D10">signal / live</div><div class="sv" style="color:rgba(11,13,16,.62)">#C8F26B</div></div>
+              <div class="swatch" style="background:#7FA6FF"><div class="sn" style="color:#0B0D10">API / info</div><div class="sv" style="color:rgba(11,13,16,.62)">#7FA6FF</div></div>
+              <div class="swatch" style="background:#C7A6FF"><div class="sn" style="color:#0B0D10">native / route</div><div class="sv" style="color:rgba(11,13,16,.62)">#C7A6FF</div></div>
+              <div class="swatch" style="background:#FF7B72"><div class="sn" style="color:#0B0D10">danger</div><div class="sv" style="color:rgba(11,13,16,.62)">#FF7B72</div></div>
+            </div>
+            <div class="ds-sub">Surface stack</div>
+            <div class="stack">
+              <i style="background:#0B0D10;width:100%">canvas</i>
+              <i style="background:#111419;width:92%">surface</i>
+              <i style="background:#151920;width:84%">raised</i>
+              <i style="background:#1A1F27;width:76%">hover / selected</i>
+            </div>
+            <div class="ds-note">Text: #EDF0F4 / #A9B2BF / #7C8797. Route color appears only in badges and node icons, never as a full-row fill.</div>
+          </div>
+          <div class="ds-card">
+            <h3>Spacing & radius</h3>
+            <div class="spacing"><i style="width:4px;height:4px"></i><i style="width:8px;height:8px"></i><i style="width:12px;height:12px"></i><i style="width:16px;height:16px"></i><i style="width:20px;height:20px"></i><i style="width:24px;height:24px"></i><i style="width:32px;height:32px"></i><i style="width:40px;height:40px"></i><span style="font-size:9px;color:var(--text-3);margin-left:5px">4 · 8 · 12 · 16 · 20 · 24 · 32 · 40</span></div>
+            <div style="display:flex;gap:8px;margin-top:13px;align-items:center">
+              <div style="width:36px;height:24px;border:1px solid var(--line);border-radius:6px"></div><span style="font-size:9px;color:var(--text-3)">6 control</span>
+              <div style="width:44px;height:28px;border:1px solid var(--line);border-radius:10px"></div><span style="font-size:9px;color:var(--text-3)">10 card</span>
+              <div style="width:52px;height:32px;border:1px solid var(--line);border-radius:14px"></div><span style="font-size:9px;color:var(--text-3)">14 modal</span>
+              <div style="width:58px;height:34px;border:1px solid var(--line);border-radius:18px"></div><span style="font-size:9px;color:var(--text-3)">18 composer</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
+          <div class="ds-card" style="flex:1">
+            <h3>Typography · Segoe UI Variable</h3>
+            <div class="type-row"><span style="font-size:28px;font-weight:650;letter-spacing:-.04em">AgentWorkbench</span><span class="spec">28 / 34 · 650</span></div>
+            <div class="type-row"><span style="font-size:20px;font-weight:650;letter-spacing:-.03em">Supervision</span><span class="spec">20 / 28 · 650</span></div>
+            <div class="type-row"><span style="font-size:15px;font-weight:650">Create a Web Agent</span><span class="spec">15 / 22 · 600</span></div>
+            <div class="type-row"><span style="font-size:13px">读取 README，修复 calc.py 的除法异常。</span><span class="spec">13 / 20 · 400</span></div>
+            <div class="type-row"><span style="font-size:11.5px;color:var(--text-2)">Task budget 68% · 12.4k / 18k tokens</span><span class="spec">11.5 / 18 · 400</span></div>
+            <div class="type-row"><span style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)">Runtime · permissions</span><span class="spec">9.5 / 14 · 650</span></div>
+            <div class="type-row"><span class="mono" style="font-size:11px;color:var(--text-2)">pytest -q → 4 passed in 0.18s</span><span class="spec">Cascadia 11 / 18</span></div>
+            <div class="type-foot"><b style="font-weight:400">400</b><b style="font-weight:550">550</b><b style="font-weight:650">650</b><b style="font-weight:750">750</b><span style="margin-left:auto;font-size:9px;color:var(--text-3)">Measure 60–75ch</span></div>
+          </div>
+          <div class="ds-card">
+            <h3>Route badges & status</h3>
+            <div class="comp-row"><span class="comp-label">Routes</span><span class="route api">API</span><span class="route web">Web</span><span class="route native">Native</span><span class="route a2a">A2A</span></div>
+            <div class="comp-row" style="margin-top:9px"><span class="comp-label">Status</span><span class="pill live">Running</span><span class="pill idle">Idle</span><span class="pill error">Attention</span><span class="chip amber" style="height:22px">Paused</span></div>
+            <div class="comp-row" style="margin-top:9px"><span class="comp-label">Dots</span><span class="dot live"></span><span class="dot idle"></span><span class="dot amber"></span><span class="dot err"></span><span style="font-size:9px;color:var(--text-3)">live · idle · warning · error</span></div>
+          </div>
+        </div>
+
+        <div class="ds-card" style="display:flex;flex-direction:column;gap:11px;min-height:0">
+          <h3>Components</h3>
+          <div class="comp-row"><span class="comp-label">Buttons</span><button class="btn primary">Create agent</button><button class="btn">Cancel</button><button class="btn ghost">Ghost</button><button class="btn ghost icon"><svg class="icon"><use href="#i-more"/></svg></button></div>
+          <div class="comp-row"><span class="comp-label">Input</span><div class="input focus" style="width:240px"><svg class="icon sm"><use href="#i-search"/></svg><span class="placeholder">Search agents</span><span class="kbd">⌘K</span></div></div>
+          <div class="comp-row"><span class="comp-label">Account</span><div class="account" style="height:42px;width:270px"><div class="avatar lime" style="width:26px;height:26px;font-size:9px">OW</div><div><div class="an" style="font-size:11px">Open WebUI · Admin</div><div class="am">Persistent profile</div></div><div class="ok"><span class="dot live"></span>Logged in</div></div></div>
+          <div class="comp-row"><span class="comp-label">Toggle</span><div class="switch on"></div><span style="font-size:10px;color:var(--text-3)">Write enabled</span><div class="switch"></div><span style="font-size:10px;color:var(--text-3)">Terminal off</span></div>
+          <div style="border:1px solid var(--line-soft);background:#0E1116;border-radius:10px;overflow:hidden;margin-top:2px">
+            <div class="tool-head" style="height:32px"><svg class="icon sm"><use href="#i-terminal"/></svg><span class="tool-name">run_terminal</span><span class="muted mono">pytest -q</span><span class="status"><svg class="icon sm"><use href="#i-check"/></svg>done</span><span class="dur">0.41s</span></div>
+            <div class="tool-body" style="padding:8px 11px"><span class="ln">4 passed in 0.18s</span></div>
+          </div>
+          <div class="comp-row"><span class="comp-label">Icons</span><div class="icon-grid"><span class="icon-tile"><svg class="icon sm"><use href="#i-grid"/></svg></span><span class="icon-tile"><svg class="icon sm"><use href="#i-flow"/></svg></span><span class="icon-tile"><svg class="icon sm"><use href="#i-task"/></svg></span><span class="icon-tile"><svg class="icon sm"><use href="#i-shield"/></svg></span><span class="icon-tile"><svg class="icon sm"><use href="#i-brain"/></svg></span><span class="icon-tile"><svg class="icon sm"><use href="#i-settings"/></svg></span></div></div>
+          <div class="motion-row"><span class="comp-label" style="width:64px;font-size:9px;color:var(--text-3)">Motion</span><span>hover 120ms</span><span>panel 180ms</span><span>modal 240ms</span></div>
+          <div style="display:flex;gap:7px;margin-top:auto"><span class="tag on">Read</span><span class="tag on">Write</span><span class="tag on">Terminal</span><span class="tag">Dangerous</span><span class="tag" style="margin-left:auto">Radius 6 · 10 · 14</span></div>
+          <div class="ds-note">Qt mapping: tokens compile to QSS + a small QWidget component library. Topology uses QGraphicsView; no WebView, no HTML in production.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="proto-nav">
+  <a href="#workspace" data-nav="workspace">Workspace</a>
+  <a href="#new-agent" data-nav="new-agent">New agent</a>
+  <a href="#topology" data-nav="topology">Topology</a>
+  <a href="#supervision" data-nav="supervision">Supervision</a>
+  <a href="#focus" data-nav="focus">Focus window</a>
+  <a href="#system" data-nav="system">Design system</a>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get('shot') === '1') document.body.classList.add('shot');
+  const screens = ['workspace','new-agent','topology','supervision','focus','system'];
+  function apply(name){
+    if(!screens.includes(name)) name = 'workspace';
+    document.body.dataset.screen = name;
+    document.querySelectorAll('.proto-nav a').forEach(a => a.classList.toggle('on', a.dataset.nav === name));
+  }
+  function go(name){ location.hash = name; apply(name); }
+  apply(location.hash.replace('#','') || params.get('screen') || 'workspace');
+  window.addEventListener('hashchange', () => apply(location.hash.replace('#','')));
+</script>
+</body>
+</html>

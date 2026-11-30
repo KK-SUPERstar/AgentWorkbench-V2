@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-
-from pydantic_ai.conversation import Conversation
-from pydantic_ai_harness.conversation_store import SqliteConversationStore
+from typing import Any
 
 
 class ConversationManager:
@@ -12,12 +10,26 @@ class ConversationManager:
     Model history (including tool calls/results) is stored by Pydantic AI's
     ConversationStore so we do not re-implement message serialization or
     branch/usage bookkeeping.
+
+    The Pydantic AI conversation package pulls in a large provider graph. Keep
+    it lazy so opening the GUI does not pay for it before a session executes.
     """
 
     def __init__(self, database: str | Path):
-        self.store = SqliteConversationStore(database=database)
+        self._database = Path(database)
+        self._store: Any = None
 
-    async def load(self, session_id: str) -> Conversation:
+    @property
+    def store(self):
+        if self._store is None:
+            from pydantic_ai_harness.conversation_store import SqliteConversationStore
+
+            self._store = SqliteConversationStore(database=self._database)
+        return self._store
+
+    async def load(self, session_id: str):
+        from pydantic_ai.conversation import Conversation
+
         conversation = await self.store.load(session_id)
         if conversation is None:
             conversation = Conversation(conversation_id=session_id)

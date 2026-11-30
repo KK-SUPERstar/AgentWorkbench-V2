@@ -3,10 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 from pydantic_ai.models import Model
-from pydantic_ai.models.anthropic import AnthropicModel
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.anthropic import AnthropicProvider
-from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
 from agent_workbench.domain.entities import ModelConfig
@@ -29,8 +25,17 @@ def build_model(config: ModelConfig, api_key: str | None) -> Model:
         raise ProviderConfigError("base_url 不能为空")
 
     if spec.kind == "anthropic":
+        # Provider SDKs are heavy (Anthropic alone pulls ~8s of type modules).
+        # Import only the selected provider when a model is actually built, so
+        # the GUI can show its window before any model session starts.
+        from pydantic_ai.models.anthropic import AnthropicModel
+        from pydantic_ai.providers.anthropic import AnthropicProvider
+
         provider = AnthropicProvider(api_key=api_key, base_url=base_url or None)
         return AnthropicModel(model_id, provider=provider)
+
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
 
     provider = OpenAIProvider(base_url=base_url, api_key=api_key)
     return OpenAIChatModel(model_id, provider=provider)

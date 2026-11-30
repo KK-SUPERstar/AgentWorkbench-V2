@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from agent_workbench.adapters.registry import AGENT_ROUTES
 from agent_workbench.application.service import AppService
 from agent_workbench.domain.entities import ModelConfig
 from agent_workbench.providers.specs import PROVIDERS, spec_for
@@ -238,9 +239,20 @@ class SessionDialog(QDialog):
         for config in service.list_models(enabled_only=True):
             self.model.addItem(f"{config.display_name} · {config.model_id}", config.id)
         self.adapter = QComboBox()
-        self.adapter.addItem("API Agent（Pydantic AI）", "pydantic_ai")
-        self.adapter.addItem("Web Agent（未通过 P0，暂不可用）", "web_playwright")
-        self.adapter.model().item(1).setEnabled(False)
+        for route in AGENT_ROUTES:
+            self.adapter.addItem(route["label"], route["id"])
+            index = self.adapter.count() - 1
+            self.adapter.setItemData(index, route["description"], Qt.ItemDataRole.ToolTipRole)
+            if not route["available"]:
+                self.adapter.model().item(index).setEnabled(False)
+        self.adapter.currentIndexChanged.connect(self._on_adapter_changed)
+        self.web_account = QComboBox()
+        self._refresh_web_accounts()
+        manage_web = QPushButton("管理…")
+        manage_web.clicked.connect(self._manage_web_accounts)
+        web_row = QHBoxLayout()
+        web_row.addWidget(self.web_account, 1)
+        web_row.addWidget(manage_web)
         self.workspace = QLineEdit()
         browse = QPushButton("选择…")
         browse.clicked.connect(self._browse)
@@ -262,6 +274,7 @@ class SessionDialog(QDialog):
         form.addRow("会话名称", self.name)
         form.addRow("模型", self.model)
         form.addRow("Agent 类型", self.adapter)
+        form.addRow("Web 账号", web_row)
         form.addRow("工作目录", workspace_row)
         form.addRow("读取", self.read)
         form.addRow("写入", self.write)
@@ -271,12 +284,62 @@ class SessionDialog(QDialog):
         form.addRow("系统提示", self.system_prompt)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("创建")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
         layout.addLayout(form)
         layout.addWidget(QLabel("写入/终端权限必须绑定工作目录；权限由本地执行器强制检查。"))
         layout.addWidget(buttons)
+
+    def _refresh_web_accounts(self) -> None:
+        current = self.web_account.currentData()
+        self.web_account.clear()
+        accounts = self.service.list_web_accounts()
+        for account in accounts:
+            self.web_account.addItem(f"{account.label} · {account.url}", account.id)
+        if current:
+            index = self.web_account.findData(current)
+            if index >= 0:
+                self.web_account.setCurrentIndex(index)
+        if not accounts:
+            self.web_account.addItem("（暂无账号，点“管理…”新增）", None)
+
+    def _manage_web_accounts(self) -> None:
+        from agent_workbench.ui.web_account_dialog import WebAccountDialog
+
+        WebAccountDialog(self.service, self).exec()
+        self._refresh_web_accounts()
+
+    def _on_adapter_changed(self) -> None:
+        kind = self.adapter.currentData()
+        is_codex = kind == "codex"
+        is_web = kind == "web_playwright"
+        self.model.setEnabled(not (is_codex or is_web))
+        self.web_account.setEnabled(is_web and self.web_account.currentData() is not None)
+        if is_codex:
+            config = self.service.ensure_codex_model()
+            index = self.model.findData(config.id)
+            if index < 0:
+                self.model.addItem(f"{config.display_name} · {config.model_id}", config.id)
+                index = self.model.count() - 1
+            self.model.setCurrentIndex(index)
+            self.read.setChecked(True)
+            if not self.workspace.text().strip():
+                self.workspace.setPlaceholderText("Native Agent 必须选择工作目录")
+        elif is_web:
+            config = self.service.ensure_web_model()
+            index = self.model.findData(config.id)
+            if index < 0:
+                self.model.addItem(f"{config.display_name} · {config.model_id}", config.id)
+                index = self.model.count() - 1
+            self.model.setCurrentIndex(index)
+            self.read.setChecked(True)
+            if not self.workspace.text().strip():
+                self.workspace.setPlaceholderText("Web Agent 必须选择工作目录（本地工具只在此目录内执行）")
+        else:
+            self.workspace.setPlaceholderText("")
 
     def _browse(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择工作目录", str(Path.home()))
@@ -287,13 +350,25 @@ class SessionDialog(QDialog):
         if not self.name.text().strip():
             QMessageBox.warning(self, "缺少名称", "请填写会话名称。")
             return
-        if self.model.currentData() is None:
+        adapter_type = self.adapter.currentData() or "pydantic_ai"
+        if adapter_type == "codex":
+            model_id = self.service.ensure_codex_model().id
+        elif adapter_type == "web_playwright":
+            model_id = self.service.ensure_web_model().id
+            if self.web_account.currentData() is None:
+                QMessageBox.warning(
+                    self, "缺少 Web 账号", "请先点“管理…”新增一个 Web 账号，并在浏览器里完成登录。"
+                )
+                return
+        else:
+            model_id = self.model.currentData()
+        if model_id is None:
             QMessageBox.warning(self, "缺少模型", "请先在模型管理中新增模型。")
             return
         try:
             self.service.create_session(
                 name=self.name.text().strip(),
-                model_config_id=self.model.currentData(),
+                model_config_id=model_id,
                 workspace_path=self.workspace.text().strip() or None,
                 system_prompt=self.system_prompt.toPlainText().strip(),
                 permissions={
@@ -303,7 +378,10 @@ class SessionDialog(QDialog):
                     "dangerous": self.dangerous.isChecked(),
                 },
                 memory_enabled=self.memory.isChecked(),
-                adapter_type=self.adapter.currentData(),
+                adapter_type=adapter_type,
+                web_account_id=(
+                    self.web_account.currentData() if adapter_type == "web_playwright" else None
+                ),
             )
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "创建失败", str(exc))

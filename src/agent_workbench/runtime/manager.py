@@ -17,11 +17,17 @@ from agent_workbench.domain.enums import (
     DeliveryStatus,
 )
 from agent_workbench.messaging.bus import DurableMessageBus
-from agent_workbench.runtime.budget import BudgetReport, TaskBudgetService
+from agent_workbench.runtime.budget import (
+    BudgetReport,
+    TaskBudgetService,
+    clear_budget_limits,
+    raise_budget_limits,
+)
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.memory import MemoryService
-from agent_workbench.runtime.session_worker import SessionWorker
+from agent_workbench.runtime.signal_hub import CollaborationSignalHub
+from agent_workbench.runtime.subscriptions import SubscriptionRuntime
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.utils.ids import new_id
@@ -51,6 +57,8 @@ class RuntimeManager:
         self.workers: dict[str, SessionWorker] = {}
         self.bus = DurableMessageBus(repo, event_bus)
         self.bus.set_wake(self._wake)
+        self.signals = CollaborationSignalHub(repo, event_bus)
+        self.subscriptions = SubscriptionRuntime(repo, event_bus, wake=self._wake_subscription)
         self._started = False
         self._watchdog_task: asyncio.Task | None = None
         self.idle_scan_interval = DEFAULT_IDLE_SCAN_INTERVAL
@@ -63,6 +71,11 @@ class RuntimeManager:
         uncertain_tools = self.repo.turns.mark_running_tools_uncertain()
         uncertain_effects = self.repo.external_effects.mark_running_uncertain()
         uncertain = self.bus.recover_startup()
+        uncertain_inbox = self.repo.inbox.recover_startup()
+        if uncertain_inbox:
+            self.event_bus.emit(
+                "subscription", None, status="recovered_uncertain", count=uncertain_inbox,
+            )
         if interrupted or uncertain_tools or uncertain_effects:
             self.event_bus.emit(
                 "runtime", None, status="recovered_interrupted",
@@ -72,6 +85,13 @@ class RuntimeManager:
         if uncertain:
             self.event_bus.emit("delivery", None, status="recovered_uncertain", count=uncertain)
         self.mark_tasks_recovery_required()
+        self.signals.start()
+        self.subscriptions.start()
+        # Catch up durable events produced while the process was down. The
+        # subscription cursor is transactionally advanced with inbox writes,
+        # so already-processed events are not replayed.
+        for sub in self.repo.subscriptions.list(enabled_only=True):
+            self.subscriptions.backfill(sub.id)
         await self.scan_pending()
         self._watchdog_task = asyncio.create_task(self._watchdog_loop(), name="runtime-idle-watchdog")
 
@@ -86,12 +106,17 @@ class RuntimeManager:
             if session.archived:
                 continue
             pending = self.repo.deliveries.pending_count(session.id)
-            collab = self.repo.collaborations.active_for_session(session.id)
-            if pending or collab:
+            inbox_pending = self.repo.inbox.pending_count(session.id)
+            collabs = self.repo.collaborations.active_for_session_all(session.id)
+            if pending or inbox_pending or collabs:
                 self.ensure_worker(session.id)
             if pending:
                 await self.bus.notify_pending(session.id)
                 woken.append(session.id)
+            elif inbox_pending:
+                woken.append(session.id)
+        # Re-schedule wake subscriptions after a restart or lost asyncio wake.
+        self.subscriptions.scan_pending()
         return woken
 
     async def _watchdog_loop(self) -> None:
@@ -112,6 +137,10 @@ class RuntimeManager:
                 self.event_bus.emit("error", None, message=f"空闲扫描失败：{redact(str(exc))}")
 
     def ensure_worker(self, session_id: str) -> SessionWorker:
+        # A worker brings in Pydantic AI + harness; only pay that import cost
+        # when a session actually needs to execute.
+        from agent_workbench.runtime.session_worker import SessionWorker
+
         worker = self.workers.get(session_id)
         if worker is None:
             worker = SessionWorker(
@@ -132,6 +161,28 @@ class RuntimeManager:
     async def _wake(self, session_id: str) -> None:
         self.ensure_worker(session_id).wake_delivery()
 
+    def _wake_subscription(self, session_id: str, inbox_ids: list[str]) -> None:
+        self.ensure_worker(session_id).enqueue_subscription(inbox_ids)
+
+    def subscriptions_for_session(self, session_id: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": sub.id,
+                "subscriber_session_id": sub.subscriber_session_id,
+                "collaboration_id": sub.collaboration_id,
+                "source_session_ids": list(sub.source_session_ids),
+                "event_kinds": list(sub.event_kinds),
+                "filter": dict(sub.filter),
+                "trigger_mode": sub.trigger_mode,
+                "enabled": sub.enabled,
+                "cursor_seq": sub.cursor_seq,
+                "priority": sub.priority,
+                "max_events_per_wake": sub.max_events_per_wake,
+                "max_chain_depth": sub.max_chain_depth,
+            }
+            for sub in self.repo.subscriptions.list(subscriber_session_id=session_id)
+        ]
+
     def submit_user_message(self, session_id: str, text: str) -> None:
         session = self.repo.sessions.get(session_id)
         if session is None:
@@ -149,7 +200,7 @@ class RuntimeManager:
     def pending_count(self, session_id: str) -> int:
         worker = self.workers.get(session_id)
         queued = worker.pending_count if worker else 0
-        return queued + self.repo.deliveries.pending_count(session_id)
+        return queued + self.repo.deliveries.pending_count(session_id) + self.repo.inbox.pending_count(session_id)
 
     async def on_turn_completed(self, worker: SessionWorker, turn: Turn, output: str, result: Any) -> None:
         if turn.task_id:
@@ -188,14 +239,19 @@ class RuntimeManager:
                 source_turn_id=turn.id,
                 causation_id=turn.id,
                 task_id=turn.task_id,
+                chain_depth=turn.chain_depth + 1,
+                trace_id=turn.trace_id or turn.id,
+                correlation_id=turn.correlation_id or turn.trace_id or turn.id,
             )
             if delivery is None:
                 self.event_bus.emit(
                     "collaboration", collab.id, status="delivery_skipped",
                     reason=reason, collaboration_id=collab.id, target_session_id=target,
                 )
-                if reason == "达到最大投递轮数" and collab.task_id:
-                    self.repo.tasks.set_status(collab.task_id, "completed", finished=True)
+                if reason == "达到最大投递轮数":
+                    self.signals.close(collab.id)
+                    if collab.task_id:
+                        self.repo.tasks.set_status(collab.task_id, "completed", finished=True)
             elif turn.task_id:
                 task = self.repo.tasks.get(turn.task_id)
                 if task is not None:
@@ -259,24 +315,72 @@ class RuntimeManager:
         )
         return report
 
-    async def resume_task_budget_override(self, task_id: str, note: str = "人工确认超预算继续") -> Task:
+    async def resume_task_with_budget(self, task_id: str, *, percent: int = 50) -> Task:
+        """Raise the exceeded caps explicitly, then resume the Task.
+
+        This is a one-off user decision recorded in budget_events; it never
+        writes a permanent override flag.
+        """
         task = self.repo.tasks.get(task_id)
         if task is None:
             raise KeyError("任务不存在")
         report = self.budget.evaluate(task_id)
+        if report is None or not report.exceeded:
+            raise ValueError("该任务当前没有超限预算需要追加")
+        budget = raise_budget_limits(task, report, percent)
+        return await self._resume_after_budget_action(
+            task, report, budget,
+            action="limit_raised",
+            note=f"用户追加 {percent}% 预算",
+            event_status="budget_extended",
+        )
+
+    async def resume_task_without_budget(self, task_id: str) -> Task:
+        """Remove this Task's budget caps explicitly, then resume it."""
+        task = self.repo.tasks.get(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        report = self.budget.evaluate(task_id)
+        budget = clear_budget_limits(task)
+        return await self._resume_after_budget_action(
+            task, report, budget,
+            action="limits_removed",
+            note="用户解除该任务预算限制",
+            event_status="budget_limits_removed",
+        )
+
+    async def _resume_after_budget_action(
+        self,
+        task: Task,
+        report: BudgetReport | None,
+        budget: dict[str, Any],
+        *,
+        action: str,
+        note: str,
+        event_status: str,
+    ) -> Task:
+        task_id = task.id
         progress = dict(task.progress)
-        progress["budget_override"] = True
-        progress["budget_override_at"] = utc_now()
-        progress["budget_override_note"] = note
+        for key in (
+            "budget_blocked", "budget_blocked_at", "budget_block_reason",
+            "budget_override", "budget_override_at", "budget_override_note",
+        ):
+            progress.pop(key, None)
         progress["recovery_required"] = False
         progress["recovery_reason"] = None
+        progress["last_budget_action"] = action
+        progress["last_budget_action_at"] = utc_now()
+        self.repo.tasks.update_budget(task_id, budget)
         updated = self.repo.tasks.set_status(task_id, "running", progress=progress) or task
         for collab in self.repo.collaborations.by_task(task_id):
             if collab.status == CollaborationStatus.PAUSED.value:
                 await self.resume_collaboration(collab.id)
-        if report is not None and report.exceeded:
-            self.budget.record(task_id, report, "manual_override", note)
-        self.event_bus.emit("task", task_id, status="budget_override", task_id=task_id, note=note)
+        if report is not None:
+            self.budget.record(task_id, report, action, note)
+        self.event_bus.emit(
+            "task", task_id, status=event_status, task_id=task_id,
+            note=note, budget=budget,
+        )
         return updated
 
     async def start_collaboration(
@@ -310,9 +414,8 @@ class RuntimeManager:
             if session.archived:
                 raise ValueError("归档会话不能参与协作")
             sessions[session_id] = session
-            existing = self.repo.collaborations.active_for_session(session_id)
-            if existing is not None:
-                raise ValueError(f"会话 {session.name} 已有进行中的协作")
+            # A Session may participate in multiple independent collaborations.
+            # Turns are still serialized by its single SessionWorker.
         if mode not in {m.value for m in CollaborationMode}:
             raise ValueError("未知协作模式")
         if direction not in {d.value for d in CollaborationDirection}:
@@ -365,6 +468,7 @@ class RuntimeManager:
             if direction == CollaborationDirection.TWO_WAY.value:
                 self.repo.collab_edges.add(collab.id, partner_session_id, initiator_session_id)
 
+        self.signals.open(collab)
         self.ensure_worker(initiator_session_id).enqueue_user(initial_task, collaboration_id=collab.id)
         for session_id in members:
             self.ensure_worker(session_id)
@@ -376,6 +480,7 @@ class RuntimeManager:
         if collab is None:
             raise KeyError("协作不存在")
         self.repo.collaborations.update_status(collaboration_id, CollaborationStatus.PAUSED.value)
+        self.signals.set_status(collaboration_id, CollaborationStatus.PAUSED.value)
         if collab.task_id:
             self.repo.tasks.set_status(collab.task_id, "paused")
         for session_id in self.repo.collaborations.members(collaboration_id):
@@ -388,6 +493,7 @@ class RuntimeManager:
         if collab.status != CollaborationStatus.PAUSED.value:
             return
         self.repo.collaborations.update_status(collaboration_id, CollaborationStatus.RUNNING.value)
+        self.signals.set_status(collaboration_id, CollaborationStatus.RUNNING.value)
         if collab.task_id:
             self.repo.tasks.set_status(collab.task_id, "running")
         for session_id in self.repo.collaborations.members(collaboration_id):
@@ -403,6 +509,7 @@ class RuntimeManager:
         if collab.task_id:
             self.repo.tasks.set_status(collab.task_id, "cancelled", finished=True)
         self.repo.deliveries.cancel_for_collaboration(collaboration_id, reason)
+        self.signals.close(collaboration_id)
         for session_id in self.repo.collaborations.members(collaboration_id):
             worker = self.workers.get(session_id)
             if worker and worker.current_turn_id:
@@ -423,6 +530,7 @@ class RuntimeManager:
         if collab.task_id:
             self.repo.tasks.set_status(collab.task_id, "completed", finished=True)
         self.repo.deliveries.cancel_for_collaboration(collaboration_id, reason or "模型结束协作")
+        self.signals.close(collaboration_id)
         for session_id in self.repo.collaborations.members(collaboration_id):
             self.event_bus.emit("collaboration", session_id, status="ended", collaboration_id=collaboration_id, reason=reason)
         return {"status": "ok", "collaboration_id": collaboration_id, "state": "ended"}
@@ -448,6 +556,7 @@ class RuntimeManager:
         allowed_targets = set(self.repo.collab_edges.targets(collaboration_id, sender_session_id))
         if allowed_targets and target_session_id not in allowed_targets:
             return {"status": "denied", "error": "该目标不在当前会话的出边授权范围内"}
+        source_turn = self.repo.turns.get(source_turn_id) if source_turn_id else None
         delivery, reason = await self.bus.enqueue(
             collaboration_id=collaboration_id,
             sender_session_id=sender_session_id,
@@ -456,16 +565,44 @@ class RuntimeManager:
             source_turn_id=source_turn_id,
             causation_id=source_turn_id,
             task_id=collab.task_id,
+            chain_depth=(source_turn.chain_depth + 1) if source_turn else 1,
+            trace_id=(source_turn.trace_id or source_turn_id) if source_turn else source_turn_id,
+            correlation_id=(
+                source_turn.correlation_id or source_turn.trace_id or source_turn_id
+                if source_turn else source_turn_id
+            ),
         )
         if delivery is None:
+            if reason == "达到最大投递轮数":
+                self.signals.close(collaboration_id)
             return {"status": "denied" if "状态" in reason or "授权" in reason else "error", "error": reason}
         return {"status": "queued", "delivery_id": delivery.id}
 
-    def active_collaboration(self, session_id: str) -> Collaboration | None:
-        return self.repo.collaborations.active_for_session(session_id)
+    def active_collaborations(self, session_id: str) -> list[Collaboration]:
+        return self.repo.collaborations.active_for_session_all(session_id)
+
+    def peer_signals(
+        self,
+        session_id: str,
+        target_session_id: str | None = None,
+        *,
+        collaboration_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return self.signals.snapshot(
+            session_id,
+            target_session_id=target_session_id,
+            collaboration_id=collaboration_id,
+        )
+
+    def signals_for_session(
+        self, session_id: str, collaboration_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self.signals.signals_for_session(session_id, collaboration_id=collaboration_id)
 
     async def shutdown(self) -> None:
         self._started = False
+        self.subscriptions.stop()
+        self.signals.stop()
         if self._watchdog_task is not None:
             self._watchdog_task.cancel()
             try:
@@ -476,6 +613,22 @@ class RuntimeManager:
         for worker in list(self.workers.values()):
             await worker.shutdown()
         self.workers.clear()
+        # Codex app-server processes outlive individual turns; close them here
+        # so quitting the app never leaves a 400MB child behind.
+        try:
+            from agent_workbench.adapters.codex_app_server import POOL
+
+            await POOL.close_all()
+        except Exception:
+            pass
+        # Web sessions keep a Chromium per account; close them so quitting does
+        # not leave headless browsers behind.
+        try:
+            from agent_workbench.adapters.web_agent import POOL as WEB_POOL
+
+            await WEB_POOL.close_all()
+        except Exception:
+            pass
 
     def _collab_dict(self, collab: Collaboration) -> dict[str, Any]:
         return {

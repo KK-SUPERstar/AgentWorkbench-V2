@@ -5,11 +5,24 @@ import asyncio
 import pytest
 
 from agent_workbench.domain.entities import Collaboration, ModelConfig, Session, Task, Turn
-from agent_workbench.runtime.budget import TaskBudgetService
+from agent_workbench.runtime.budget import (
+    BudgetExceeded,
+    BudgetReport,
+    TaskBudgetService,
+    clear_budget_limits,
+    raise_budget_limits,
+)
+from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
-from agent_workbench.runtime.side_effects import SideEffectManager
+from agent_workbench.runtime.manager import RuntimeManager
+from agent_workbench.runtime.memory import MemoryService
+from agent_workbench.runtime.side_effects import (
+    SideEffectManager,
+    is_read_only_command,
+)
+from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
-from agent_workbench.storage.migrations import apply_migrations, current_version
+from agent_workbench.storage.migrations import MIGRATIONS, apply_migrations, current_version
 from agent_workbench.storage.repositories import Repository
 
 
@@ -35,7 +48,7 @@ def make_session(model: ModelConfig) -> Session:
 
 
 def test_migration_version(repo):
-    assert current_version(repo.db) == 5
+    assert current_version(repo.db) == max(version for version, _ in MIGRATIONS)
 
 
 def test_task_turn_delivery_are_separate(repo):
@@ -362,3 +375,91 @@ def test_task_usage_and_budget(repo):
     assert {item.kind for item in report.exceeded} == {
         "max_tokens", "max_model_calls", "max_tool_calls",
     }
+
+
+def test_dynamic_readonly_commands_never_touch_effect_ledger(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    manager = SideEffectManager(
+        repo, EventBus(), session_id=session.id, turn_id="turn1",
+        task_id=None, delivery_id=None,
+    )
+
+    assert is_read_only_command("git status --porcelain=v1 -b")
+    assert is_read_only_command("git diff -- src/app.py")
+    assert is_read_only_command("Get-ChildItem -Force")
+    assert is_read_only_command("Get-Content README.md")
+    assert not is_read_only_command("echo x > out.txt")
+    assert not is_read_only_command("git status | Out-File status.txt")
+    assert not is_read_only_command("python -m pytest -q")
+
+    for command in ("git status", "git diff", "Get-ChildItem", "Get-Content README.md"):
+        assert manager.reserve("run_command", {"command": command}, "call1") is None
+        assert asyncio.run(manager.begin("run_command", {"command": command})) is None
+    rows = repo.db.query("SELECT * FROM external_effects")
+    assert rows == []
+
+
+def test_budget_limits_can_be_raised_or_cleared_and_never_permanently_overridden(repo):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="预算处置", goal="test", status="paused",
+        owner_session_id=session.id,
+        budget={"max_tokens": 100, "max_tool_calls": 20},
+        progress={"budget_override": True, "budget_blocked": True},
+    ), [session.id])
+    turn = repo.turns.create(
+        turn_id="t1", session_id=session.id, trigger="user", task_id=task.id,
+        status="completed",
+    )
+    repo.turns.finish(turn.id, "completed", usage={
+        "input_tokens": 90, "output_tokens": 10, "requests": 1, "tool_calls": 0,
+    })
+    service = TaskBudgetService(repo)
+    report = service.evaluate(task.id)
+    assert report is not None and report.blocked
+    assert report.limits == {"max_tokens": 100.0, "max_tool_calls": 20.0}
+
+    report.exceeded = [BudgetExceeded("max_tokens", 100, 150, "Token")]
+    raised = raise_budget_limits(task, report, 50)
+    assert raised["max_tokens"] >= 150
+    assert raised["max_tool_calls"] == 20
+    cleared = clear_budget_limits(task)
+    assert cleared == {}
+
+
+@pytest.mark.asyncio
+async def test_runtime_budget_action_raises_limits_and_resumes(repo, tmp_path):
+    model = repo.models.create(make_model())
+    session = repo.sessions.create(make_session(model))
+    task = repo.tasks.create(Task(
+        id="task1", title="预算处置", goal="test", status="paused",
+        owner_session_id=session.id,
+        budget={"max_tokens": 100, "max_tool_calls": 20},
+        progress={"budget_override": True, "budget_blocked": True},
+    ), [session.id])
+    turn = repo.turns.create(
+        turn_id="t1", session_id=session.id, trigger="user", task_id=task.id,
+        status="completed",
+    )
+    repo.turns.finish(turn.id, "completed", usage={
+        "input_tokens": 90, "output_tokens": 10, "requests": 1, "tool_calls": 0,
+    })
+    runtime = RuntimeManager(
+        repo=repo,
+        credentials=CredentialStore(repo.secrets),
+        event_bus=EventBus(),
+        conversations=ConversationManager(tmp_path / "conversations.db"),
+        memory=MemoryService(tmp_path / "memory.db", project_id="test"),
+    )
+    updated = await runtime.resume_task_with_budget(task.id, percent=50)
+    assert updated.status == "running"
+    assert updated.budget["max_tokens"] >= 150
+    assert not updated.progress.get("budget_blocked")
+    assert not updated.progress.get("budget_override")
+    assert repo.db.query("SELECT * FROM budget_events WHERE task_id=?", (task.id,))
+
+    cleared = await runtime.resume_task_without_budget(task.id)
+    assert cleared.budget == {}
+    assert not cleared.progress.get("budget_blocked")

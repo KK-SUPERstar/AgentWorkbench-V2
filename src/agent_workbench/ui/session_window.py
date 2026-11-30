@@ -5,9 +5,10 @@ import html
 from datetime import datetime
 from typing import Any
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
+    QDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -25,6 +26,8 @@ from PySide6.QtWidgets import (
 from agent_workbench.application.service import AppService
 from agent_workbench.runtime.events import RuntimeEvent
 from agent_workbench.ui.bridge import UiBridge
+from agent_workbench.ui.memory_dialog import MemoryDialog
+from agent_workbench.ui.task_dialogs import BudgetRecoveryDialog
 
 
 class SessionWindow(QMainWindow):
@@ -59,7 +62,7 @@ class SessionWindow(QMainWindow):
     # ---- construction ---------------------------------------------------
     def _build_ui(self) -> None:
         self.header = QLabel("")
-        self.header.setStyleSheet("font-size:17px;font-weight:600;padding:4px 8px")
+        self.header.setObjectName("sessionHeader")
         self.status_badge = QLabel("")
         self.status_badge.setStyleSheet(
             "background:#e8f0fe;color:#1a4d8f;border-radius:10px;padding:3px 10px;font-weight:600"
@@ -70,16 +73,16 @@ class SessionWindow(QMainWindow):
 
         self.chat = QTextBrowser()
         self.chat.setOpenExternalLinks(True)
-        self.chat.setStyleSheet("QTextBrowser{font-size:14px;padding:8px}")
 
         self.task_label = QLabel("暂无关联任务")
+        self.task_label.setObjectName("taskCard")
         self.task_label.setWordWrap(True)
-        self.task_label.setStyleSheet("background:#f7f7f7;border:1px solid #ddd;border-radius:6px;padding:8px")
         self.tools = QTableWidget(0, 5)
         self.tools.setHorizontalHeaderLabels(["工具", "状态", "退出码", "耗时", "结果"])
         self.tools.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tools.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.tools.horizontalHeader().setStretchLastSection(True)
+        self.tools.setAlternatingRowColors(True)
         self.tools.setMinimumHeight(160)
         self.event_log = QPlainTextEdit()
         self.event_log.setReadOnly(True)
@@ -108,6 +111,7 @@ class SessionWindow(QMainWindow):
         self.input.setFixedHeight(86)
         self.input.installEventFilter(self)
         self.send_button = QPushButton("发送")
+        self.send_button.setObjectName("primary")
         self.send_button.clicked.connect(self._send)
         self.stop_button = QPushButton("停止本轮")
         self.stop_button.clicked.connect(self._stop)
@@ -116,11 +120,16 @@ class SessionWindow(QMainWindow):
         self.resume_button = QPushButton("恢复任务")
         self.resume_button.clicked.connect(self._resume_task)
         self.cancel_button = QPushButton("取消任务")
+        self.cancel_button.setObjectName("danger")
         self.cancel_button.clicked.connect(self._cancel_task)
         self.supervisor_button = QPushButton("监督此 Agent")
         self.supervisor_button.clicked.connect(
             lambda: self.open_supervisor.emit(self.session_id)
         )
+        self.memory_button = QPushButton("记忆")
+        self.memory_button.clicked.connect(self._open_memory)
+        self.folder_button = QPushButton("打开目录")
+        self.folder_button.clicked.connect(self._open_workspace)
 
         controls = QHBoxLayout()
         controls.addWidget(self.send_button)
@@ -129,6 +138,8 @@ class SessionWindow(QMainWindow):
         controls.addWidget(self.resume_button)
         controls.addWidget(self.cancel_button)
         controls.addStretch(1)
+        controls.addWidget(self.memory_button)
+        controls.addWidget(self.folder_button)
         controls.addWidget(self.supervisor_button)
 
         central = QWidget()
@@ -160,6 +171,18 @@ class SessionWindow(QMainWindow):
         self._refresh_task()
         self._update_buttons(session.status)
 
+    def _open_memory(self) -> None:
+        MemoryDialog(self.service, self).exec()
+
+    def _open_workspace(self) -> None:
+        session = self.service.get_session(self.session_id)
+        path = session.workspace_path if session else None
+        if not path:
+            QMessageBox.information(self, "未绑定工作目录", "该 Agent 尚未绑定工作目录。")
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
+            QMessageBox.warning(self, "打开失败", f"无法打开目录：{path}")
+
     def _set_status(self, status: str) -> None:
         labels = {
             "idle": "空闲", "running": "执行中", "tool": "调用工具",
@@ -178,16 +201,19 @@ class SessionWindow(QMainWindow):
 
     def _load_messages(self) -> None:
         self.chat.setHtml(self._render_messages(self.service.messages(self.session_id)))
+        self._scroll_bottom()
 
     def _render_messages(self, messages, stream: str = "") -> str:
         parts = [
-            "<style>body{font-family:Segoe UI,Microsoft YaHei;}"
-            ".msg{margin:0 0 14px 0;padding:8px 10px;border-radius:6px;}"
-            ".user{background:#eef4ff;border-left:3px solid #4a7bd0;}"
-            ".assistant{background:#f5f5f5;border-left:3px solid #6b6b6b;}"
-            ".system{background:#fff7e0;border-left:3px solid #c49a00;color:#555;}"
-            ".role{font-weight:600;font-size:12px;color:#444;margin-bottom:4px;}"
-            "pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font-family:Consolas,Microsoft YaHei;}"
+            "<style>"
+            "body{font-family:'Segoe UI Variable','Microsoft YaHei UI';color:#1f2328;}"
+            ".msg{margin:0 0 12px 0;padding:9px 11px;border-radius:8px;}"
+            ".user{background:#eaf1ff;border-left:3px solid #2563eb;}"
+            ".assistant{background:#f7f8fa;border-left:3px solid #98a2b3;}"
+            ".system{background:#fff8e6;border-left:3px solid #c49a00;color:#5f4b00;}"
+            ".role{font-weight:600;font-size:12px;color:#475467;margin-bottom:4px;}"
+            "pre{white-space:pre-wrap;word-wrap:break-word;margin:0;font-size:13px;"
+            "line-height:1.55;font-family:'Segoe UI Variable','Microsoft YaHei UI';}"
             "</style>"
         ]
         for message in messages:
@@ -318,9 +344,23 @@ class SessionWindow(QMainWindow):
     def _resume_task(self) -> None:
         if not self._last_task_id:
             return
+        task = self.service.get_task(self._last_task_id)
+        action = None
+        percent = 50
+        if task is not None and task.progress.get("budget_blocked"):
+            dialog = BudgetRecoveryDialog(
+                str(task.progress.get("budget_block_reason") or "该任务已达到预算上限。"),
+                self,
+            )
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            action, percent = dialog.choice()
+
         async def run() -> None:
             try:
-                await self.service.resume_task(self._last_task_id)
+                await self.service.resume_task(
+                    self._last_task_id, budget_action=action, budget_percent=percent,
+                )
                 self._append_log(f"任务已恢复：{self._last_task_id}")
             except Exception as exc:  # noqa: BLE001
                 QMessageBox.warning(self, "恢复失败", str(exc))
@@ -406,8 +446,14 @@ class SessionWindow(QMainWindow):
         return str(args)[:200]
 
     def _scroll_bottom(self) -> None:
-        bar = self.chat.verticalScrollBar()
-        bar.setValue(bar.maximum())
+        # Defer one event-loop tick: after setHtml the viewport layout is not
+        # final yet, and setting maximum immediately can leave the latest
+        # message just below the visible area.
+        def apply() -> None:
+            bar = self.chat.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
+        QTimer.singleShot(0, apply)
 
     # ---- lifecycle ------------------------------------------------------
     def eventFilter(self, obj, event):

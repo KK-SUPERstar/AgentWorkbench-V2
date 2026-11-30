@@ -38,11 +38,10 @@ class BudgetReport:
     usage: dict[str, int]
     limits: dict[str, float]
     exceeded: list[BudgetExceeded] = field(default_factory=list)
-    overridden: bool = False
 
     @property
     def blocked(self) -> bool:
-        return bool(self.exceeded and not self.overridden)
+        return bool(self.exceeded)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -50,7 +49,6 @@ class BudgetReport:
             "usage": self.usage,
             "limits": self.limits,
             "exceeded": [item.to_dict() for item in self.exceeded],
-            "overridden": self.overridden,
             "blocked": self.blocked,
         }
 
@@ -85,12 +83,37 @@ def _wall_seconds(task: Task) -> int:
     return max(0, int((end - start).total_seconds()))
 
 
+def raise_budget_limits(task: Task, report: BudgetReport, percent: int = 50) -> dict[str, Any]:
+    """Return a budget dict whose exceeded limits are raised explicitly.
+
+    The new cap is the larger of a percentage increase and a small margin above
+    observed usage. This avoids immediately re-blocking on the same Turn while
+    keeping the user's chosen increase meaningful.
+    """
+    budget = dict(task.budget)
+    factor = 1.0 + max(1, min(1000, int(percent))) / 100.0
+    for item in report.exceeded:
+        current = _as_non_negative(budget.get(item.kind))
+        base = current if current is not None else item.limit
+        budget[item.kind] = int(max(base * factor, item.observed * 1.1, base + 1))
+    return budget
+
+
+def clear_budget_limits(task: Task) -> dict[str, Any]:
+    """Remove this Task's budget caps; the Task remains explicit about it."""
+    budget = dict(task.budget)
+    for key in BUDGET_KEYS:
+        budget.pop(key, None)
+    return budget
+
+
 class TaskBudgetService:
     """Evaluate and record real Task budget consumption.
 
     Limits are inclusive hard caps: reaching the limit blocks the next turn or
-    pauses the Task after the current turn. A manual override is explicit and
-    auditable; it is never enabled automatically.
+    pauses the Task after the current turn. When blocked, the user must choose
+    an explicit action: raise the limit, remove this Task's limits, or end the
+    Task. There is deliberately no permanent "override" flag.
     """
 
     def __init__(self, repo: Repository):
@@ -129,10 +152,9 @@ class TaskBudgetService:
                     kind=key, limit=limits[key], observed=float(usage[usage_key]),
                     label=_BUDGET_LABELS[key],
                 ))
-        overridden = bool(task.progress.get("budget_override"))
         return BudgetReport(
             task_id=task_id, usage=usage, limits=limits,
-            exceeded=exceeded, overridden=overridden,
+            exceeded=exceeded,
         )
 
     def record(self, task_id: str, report: BudgetReport, action: str, note: str | None = None) -> None:

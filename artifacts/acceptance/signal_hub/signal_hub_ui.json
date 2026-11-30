@@ -1,0 +1,41 @@
+{
+  "viewer": "sess-signal-planner",
+  "target": "sess-signal-builder",
+  "peers": [
+    {
+      "collaboration_id": "collab-signal-demo",
+      "session_id": "sess-signal-builder",
+      "name": "Builder",
+      "status": "idle",
+      "turn_id": "turn-signal-demo",
+      "turn_status": "completed",
+      "last_event_kind": "turn_finished",
+      "last_event_at": "2026-11-30T00:25:55.031+00:00",
+      "last_event_age_s": 2.1,
+      "pending_deliveries": 0,
+      "last_delivery_status": null,
+      "stale": false
+    }
+  ],
+  "signal_b": {
+    "collaboration_id": "collab-signal-demo",
+    "session_id": "sess-signal-builder",
+    "name": "Builder",
+    "status": "idle",
+    "turn_id": "turn-signal-demo",
+    "turn_status": "completed",
+    "last_event_kind": "turn_finished",
+    "last_event_at": "2026-11-30T00:25:55.031+00:00",
+    "last_event_age_s": 2.1,
+    "pending_deliveries": 0,
+    "last_delivery_status": null,
+    "stale": false
+  },
+  "screenshots": [
+    "G:\\AgentWorkbench\\artifacts\\acceptance\\signal_hub\\workbench-tool.png",
+    "G:\\AgentWorkbench\\artifacts\\acceptance\\signal_hub\\focus-tool.png",
+    "G:\\AgentWorkbench\\artifacts\\acceptance\\signal_hub\\workbench-completed.png",
+    "G:\\AgentWorkbench\\artifacts\\acceptance\\signal_hub\\focus-completed.png",
+    "G:\\AgentWorkbench\\artifacts\\acceptance\\signal_hub\\topology.png"
+  ]
+}

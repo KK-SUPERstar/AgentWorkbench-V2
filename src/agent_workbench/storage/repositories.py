@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Iterable
 
 from agent_workbench.domain.entities import (
+    AgentProfile,
     BudgetEvent,
     Collaboration,
     CollaborationEdge,
@@ -21,6 +22,8 @@ from agent_workbench.domain.entities import (
     utc_now,
 )
 from agent_workbench.storage.database import Database
+from agent_workbench.storage.event_log import SessionEventRepository
+from agent_workbench.storage.subscriptions import InboxRepository, SubscriptionRepository
 from agent_workbench.utils.ids import new_id
 
 
@@ -56,7 +59,28 @@ def _model(row: sqlite3.Row) -> ModelConfig:
     )
 
 
+def _agent(row: sqlite3.Row) -> AgentProfile:
+    return AgentProfile(
+        id=row["id"],
+        name=row["name"],
+        role=row["role"],
+        description=row["description"],
+        model_config_id=row["model_config_id"],
+        adapter_type=row["adapter_type"],
+        system_prompt=row["system_prompt"],
+        tool_policy=_loads(row["tool_policy_json"], {}),
+        permissions=_loads(row["permissions_json"], {}),
+        default_workspace=row["default_workspace"],
+        memory_scope=row["memory_scope"],
+        enabled=bool(row["enabled"]),
+        archived=bool(row["archived"]),
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
 def _session(row: sqlite3.Row) -> Session:
+    keys = row.keys()
     return Session(
         id=row["id"],
         name=row["name"],
@@ -67,8 +91,19 @@ def _session(row: sqlite3.Row) -> Session:
         permissions=_loads(row["permissions_json"], {}),
         memory_enabled=bool(row["memory_enabled"]),
         status=row["status"],
+        connection_state=(
+            row["connection_status"] if "connection_status" in keys
+            else row["connection_state"] if "connection_state" in keys else "unknown"
+        ),
+        connection_detail=row["connection_detail"] if "connection_detail" in keys else None,
+        last_connected_at=row["last_connected_at"] if "last_connected_at" in keys else None,
         archived=bool(row["archived"]),
         adapter_type=row["adapter_type"],
+        agent_id=row["agent_id"] if "agent_id" in keys else None,
+        agent_snapshot=_loads(row["agent_snapshot_json"], {}) if "agent_snapshot_json" in keys else {},
+        session_overrides=_loads(row["session_overrides_json"], {}) if "session_overrides_json" in keys else {},
+        tool_policy=_loads(row["tool_policy_json"], {}) if "tool_policy_json" in keys else {},
+        memory_scope=row["memory_scope"] if "memory_scope" in keys else "session",
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -84,6 +119,13 @@ def _turn(row: sqlite3.Row) -> Turn:
         collaboration_id=row["collaboration_id"],
         source_delivery_id=row["source_delivery_id"],
         task_id=row["task_id"] if "task_id" in row.keys() else None,
+        subscription_id=row["subscription_id"] if "subscription_id" in row.keys() else None,
+        inbox_event_id=row["inbox_event_id"] if "inbox_event_id" in row.keys() else None,
+        chain_depth=int(row["chain_depth"]) if "chain_depth" in row.keys() else 0,
+        trace_id=row["trace_id"] if "trace_id" in row.keys() else None,
+        correlation_id=row["correlation_id"] if "correlation_id" in row.keys() else None,
+        causation_id=row["causation_id"] if "causation_id" in row.keys() else None,
+        root_turn_id=row["root_turn_id"] if "root_turn_id" in row.keys() else None,
         error=row["error"],
         usage=_loads(row["usage_json"], None),
         started_at=row["started_at"],
@@ -159,6 +201,9 @@ def _delivery(row: sqlite3.Row) -> Delivery:
         status=row["status"],
         attempt_count=int(row["attempt_count"]),
         task_id=row["task_id"] if "task_id" in row.keys() else None,
+        chain_depth=int(row["chain_depth"]) if "chain_depth" in row.keys() else 0,
+        trace_id=row["trace_id"] if "trace_id" in row.keys() else None,
+        correlation_id=row["correlation_id"] if "correlation_id" in row.keys() else None,
         created_at=row["created_at"],
         claimed_at=row["claimed_at"],
         completed_at=row["completed_at"],
@@ -295,16 +340,106 @@ class SecretRepository:
         self.db.execute("DELETE FROM secrets WHERE id=?", (secret_id,))
 
 
+class AgentRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def list(self, *, include_archived: bool = False, search: str = "") -> list[AgentProfile]:
+        sql = "SELECT * FROM agents"
+        clauses: list[str] = []
+        params: list[Any] = []
+        if not include_archived:
+            clauses.append("archived=0")
+        if search.strip():
+            clauses.append("(name LIKE ? OR description LIKE ? OR system_prompt LIKE ?)")
+            term = f"%{search.strip()}%"
+            params.extend([term, term, term])
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY updated_at DESC"
+        return [_agent(row) for row in self.db.query(sql, params)]
+
+    def get(self, agent_id: str) -> AgentProfile | None:
+        row = self.db.query_one("SELECT * FROM agents WHERE id=?", (agent_id,))
+        return _agent(row) if row else None
+
+    def create(self, agent: AgentProfile) -> AgentProfile:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO agents(
+                    id, name, role, description, model_config_id, adapter_type,
+                    system_prompt, tool_policy_json, permissions_json, default_workspace,
+                    memory_scope, enabled, archived, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    agent.id, agent.name, agent.role, agent.description,
+                    agent.model_config_id, agent.adapter_type, agent.system_prompt,
+                    _dumps(agent.tool_policy), _dumps(agent.permissions),
+                    agent.default_workspace, agent.memory_scope,
+                    int(agent.enabled), int(agent.archived), now, now,
+                ),
+            )
+        agent.created_at = now
+        agent.updated_at = now
+        return agent
+
+    def update(self, agent: AgentProfile) -> AgentProfile:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                UPDATE agents SET
+                    name=?, role=?, description=?, model_config_id=?, adapter_type=?,
+                    system_prompt=?, tool_policy_json=?, permissions_json=?,
+                    default_workspace=?, memory_scope=?, enabled=?, archived=?, updated_at=?
+                WHERE id=?
+                """,
+                (
+                    agent.name, agent.role, agent.description, agent.model_config_id,
+                    agent.adapter_type, agent.system_prompt, _dumps(agent.tool_policy),
+                    _dumps(agent.permissions), agent.default_workspace, agent.memory_scope,
+                    int(agent.enabled), int(agent.archived), now, agent.id,
+                ),
+            )
+            if cur.rowcount == 0:
+                raise KeyError(f"agent not found: {agent.id}")
+        agent.updated_at = now
+        return agent
+
+    def set_archived(self, agent_id: str, archived: bool) -> None:
+        self.db.execute(
+            "UPDATE agents SET archived=?, updated_at=? WHERE id=?",
+            (int(archived), utc_now(), agent_id),
+        )
+
+    def session_count(self, agent_id: str, *, include_archived: bool = True) -> int:
+        sql = "SELECT COUNT(*) FROM sessions WHERE agent_id=?"
+        if not include_archived:
+            sql += " AND archived=0"
+        return int(self.db.scalar(sql, (agent_id,)) or 0)
+
+    def delete(self, agent_id: str) -> None:
+        if self.session_count(agent_id):
+            raise ValueError("该 Agent 仍有关联会话，不能删除；可先归档或迁移会话")
+        self.db.execute("DELETE FROM agents WHERE id=?", (agent_id,))
+
+
 class SessionRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def list(self, *, include_archived: bool = False, search: str = "") -> list[Session]:
+    def list(self, *, include_archived: bool = False, search: str = "", agent_id: str | None = None) -> list[Session]:
         sql = "SELECT * FROM sessions"
         clauses: list[str] = []
         params: list[Any] = []
         if not include_archived:
             clauses.append("archived=0")
+        if agent_id:
+            clauses.append("agent_id=?")
+            params.append(agent_id)
         if search.strip():
             clauses.append("(name LIKE ? OR system_prompt LIKE ?)")
             term = f"%{search.strip()}%"
@@ -326,15 +461,20 @@ class SessionRepository:
                 INSERT INTO sessions(
                     id, name, model_config_id, model_snapshot_json, workspace_path,
                     system_prompt, permissions_json, memory_enabled, status, archived,
-                    adapter_type, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    adapter_type, agent_id, agent_snapshot_json, session_overrides_json,
+                    tool_policy_json, memory_scope, connection_status, connection_detail,
+                    last_connected_at, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     session.id, session.name, session.model_config_id,
                     _dumps(session.model_snapshot), session.workspace_path,
                     session.system_prompt, _dumps(session.permissions),
                     int(session.memory_enabled), session.status, int(session.archived),
-                    session.adapter_type, now, now,
+                    session.adapter_type, session.agent_id, _dumps(session.agent_snapshot),
+                    _dumps(session.session_overrides), _dumps(session.tool_policy),
+                    session.memory_scope, session.connection_state, session.connection_detail,
+                    session.last_connected_at, now, now,
                 ),
             )
         session.created_at = now
@@ -349,14 +489,20 @@ class SessionRepository:
                 UPDATE sessions SET
                     name=?, model_config_id=?, model_snapshot_json=?, workspace_path=?,
                     system_prompt=?, permissions_json=?, memory_enabled=?, status=?,
-                    archived=?, adapter_type=?, updated_at=?
+                    archived=?, adapter_type=?, agent_id=?, agent_snapshot_json=?,
+                    session_overrides_json=?, tool_policy_json=?, memory_scope=?,
+                    connection_status=?, connection_detail=?, last_connected_at=?,
+                    updated_at=?
                 WHERE id=?
                 """,
                 (
                     session.name, session.model_config_id, _dumps(session.model_snapshot),
                     session.workspace_path, session.system_prompt, _dumps(session.permissions),
                     int(session.memory_enabled), session.status, int(session.archived),
-                    session.adapter_type, now, session.id,
+                    session.adapter_type, session.agent_id, _dumps(session.agent_snapshot),
+                    _dumps(session.session_overrides), _dumps(session.tool_policy),
+                    session.memory_scope, session.connection_state, session.connection_detail,
+                    session.last_connected_at, now, session.id,
                 ),
             )
             if cur.rowcount == 0:
@@ -368,6 +514,29 @@ class SessionRepository:
         self.db.execute(
             "UPDATE sessions SET status=?, updated_at=? WHERE id=?",
             (status, utc_now(), session_id),
+        )
+
+    def set_connection_state(
+        self, session_id: str, state: str, detail: str | None = None
+    ) -> None:
+        now = utc_now()
+        connected = now if state == "connected" else None
+        self.db.execute(
+            "UPDATE sessions SET connection_status=?, connection_detail=?, "
+            "last_connected_at=COALESCE(?, last_connected_at), updated_at=? WHERE id=?",
+            (state, detail, connected, now, session_id),
+        )
+
+    def grant_permission(
+        self, session_id: str, permission: str, *, granted_by: str, reason: str | None = None
+    ) -> None:
+        now = utc_now()
+        self.db.execute(
+            "INSERT INTO permission_grants(id, session_id, permission, granted_by, reason, granted_at) "
+            "VALUES (?,?,?,?,?,?) ON CONFLICT(session_id, permission) DO UPDATE SET "
+            "granted_by=excluded.granted_by, reason=excluded.reason, granted_at=excluded.granted_at, "
+            "revoked_at=NULL",
+            (new_id("perm"), session_id, permission, granted_by, reason, now),
         )
 
     def set_archived(self, session_id: str, archived: bool) -> None:
@@ -393,29 +562,100 @@ class TurnRepository:
         collaboration_id: str | None = None,
         source_delivery_id: str | None = None,
         task_id: str | None = None,
+        subscription_id: str | None = None,
+        inbox_event_id: str | None = None,
+        chain_depth: int = 0,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+        root_turn_id: str | None = None,
         status: str = "queued",
+        _conn: sqlite3.Connection | None = None,
     ) -> Turn:
-        with self.db.transaction() as conn:
-            row = conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM turns WHERE session_id=?",
-                (session_id,),
-            ).fetchone()
-            seq = int(row["next"])
-            now = utc_now()
-            conn.execute(
-                """
-                INSERT INTO turns(
-                    id, session_id, seq, trigger, collaboration_id, source_delivery_id,
-                    task_id, status, created_at
-                ) VALUES (?,?,?,?,?,?,?,?,?)
-                """,
-                (turn_id, session_id, seq, trigger, collaboration_id, source_delivery_id,
-                 task_id, status, now),
+        if _conn is not None:
+            return self._insert(
+                _conn,
+                turn_id=turn_id,
+                session_id=session_id,
+                trigger=trigger,
+                collaboration_id=collaboration_id,
+                source_delivery_id=source_delivery_id,
+                task_id=task_id,
+                subscription_id=subscription_id,
+                inbox_event_id=inbox_event_id,
+                chain_depth=chain_depth,
+                trace_id=trace_id,
+                correlation_id=correlation_id,
+                causation_id=causation_id,
+                root_turn_id=root_turn_id,
+                status=status,
             )
+        with self.db.transaction() as conn:
+            return self._insert(
+                conn,
+                turn_id=turn_id,
+                session_id=session_id,
+                trigger=trigger,
+                collaboration_id=collaboration_id,
+                source_delivery_id=source_delivery_id,
+                task_id=task_id,
+                subscription_id=subscription_id,
+                inbox_event_id=inbox_event_id,
+                chain_depth=chain_depth,
+                trace_id=trace_id,
+                correlation_id=correlation_id,
+                causation_id=causation_id,
+                root_turn_id=root_turn_id,
+                status=status,
+            )
+
+    def _insert(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        turn_id: str,
+        session_id: str,
+        trigger: str,
+        collaboration_id: str | None,
+        source_delivery_id: str | None,
+        task_id: str | None,
+        subscription_id: str | None,
+        inbox_event_id: str | None,
+        chain_depth: int,
+        trace_id: str | None,
+        correlation_id: str | None,
+        causation_id: str | None,
+        root_turn_id: str | None,
+        status: str,
+    ) -> Turn:
+        row = conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM turns WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        seq = int(row["next"])
+        now = utc_now()
+        conn.execute(
+            """
+            INSERT INTO turns(
+                id, session_id, seq, trigger, collaboration_id, source_delivery_id,
+                task_id, subscription_id, inbox_event_id, chain_depth, trace_id,
+                correlation_id, causation_id, root_turn_id, status, created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                turn_id, session_id, seq, trigger, collaboration_id, source_delivery_id,
+                task_id, subscription_id, inbox_event_id, max(0, int(chain_depth)),
+                trace_id, correlation_id, causation_id, root_turn_id, status, now,
+            ),
+        )
         return Turn(
             id=turn_id, session_id=session_id, seq=seq, trigger=trigger,
             collaboration_id=collaboration_id, source_delivery_id=source_delivery_id,
-            task_id=task_id, status=status, created_at=now,
+            task_id=task_id, subscription_id=subscription_id,
+            inbox_event_id=inbox_event_id, chain_depth=max(0, int(chain_depth)),
+            trace_id=trace_id, correlation_id=correlation_id,
+            causation_id=causation_id, root_turn_id=root_turn_id,
+            status=status, created_at=now,
         )
 
     def get(self, turn_id: str) -> Turn | None:
@@ -448,14 +688,49 @@ class TurnRepository:
         this state and rely on recovery/delivery records instead of silently
         replaying the turn.
         """
-        rows = self.db.query("SELECT id FROM turns WHERE status IN ('queued','running')")
+        rows = self.db.query("SELECT id, session_id FROM turns WHERE status IN ('queued','running')")
         now = utc_now()
         for row in rows:
             self.db.execute(
                 "UPDATE turns SET status='interrupted', error=?, finished_at=? WHERE id=?",
                 ("应用上次退出时该轮次未完成，需人工确认", now, row["id"]),
             )
+            self.db.execute(
+                "INSERT OR IGNORE INTO turn_verifications("
+                "id, turn_id, session_id, reason, evidence_json, status, created_at"
+                ") VALUES (?,?,?,?,?,'pending',?)",
+                (new_id("verify"), row["id"], row["session_id"], "crash_mid_turn", "{}", now),
+            )
         return len(rows)
+
+    def list_turn_verifications(self, status: str = "pending") -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM turn_verifications WHERE status=? ORDER BY created_at ASC",
+            (status,),
+        )
+        return [dict(row) for row in rows]
+
+    def resolve_turn_verification(
+        self, turn_id: str, *, status: str, resolved_by: str = "user", note: str | None = None
+    ) -> None:
+        if status not in ("confirmed_done", "confirmed_not_done", "abandoned"):
+            raise ValueError("核验状态必须是 confirmed_done/confirmed_not_done/abandoned")
+        now = utc_now()
+        row = self.db.query_one("SELECT * FROM turn_verifications WHERE turn_id=?", (turn_id,))
+        if row is None:
+            raise KeyError("Turn 核验记录不存在")
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE turn_verifications SET status=?, resolved_by=?, resolved_at=?, note=? "
+                "WHERE turn_id=?",
+                (status, resolved_by, now, note, turn_id),
+            )
+            turn_status = {
+                "confirmed_done": "completed",
+                "confirmed_not_done": "failed",
+                "abandoned": "interrupted",
+            }[status]
+            conn.execute("UPDATE turns SET status=? WHERE id=?", (turn_status, turn_id))
 
     def mark_running_tools_uncertain(self, reason: str = "进程中断，工具执行结果未知") -> int:
         rows = self.db.query("SELECT id FROM tool_calls WHERE status='running'")
@@ -649,6 +924,16 @@ class CollaborationRepository:
         )
         return _collaboration(row) if row else None
 
+    def active_for_session_all(self, session_id: str) -> list[Collaboration]:
+        rows = self.db.query(
+            "SELECT c.* FROM collaborations c "
+            "JOIN collaboration_members m ON m.collaboration_id=c.id "
+            "WHERE c.status IN ('running','paused') AND m.session_id=? "
+            "ORDER BY c.created_at ASC",
+            (session_id,),
+        )
+        return [_collaboration(row) for row in rows]
+
     def by_task(self, task_id: str) -> list[Collaboration]:
         rows = self.db.query("SELECT * FROM collaborations WHERE task_id=? ORDER BY created_at", (task_id,))
         return [_collaboration(r) for r in rows]
@@ -743,6 +1028,9 @@ class DeliveryRepository:
         causation_id: str | None,
         body: str,
         task_id: str | None = None,
+        chain_depth: int = 0,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
     ) -> Delivery | None:
         """Insert a delivery. Returns None when the unique key already exists."""
         now = utc_now()
@@ -752,11 +1040,13 @@ class DeliveryRepository:
                     """
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
-                        source_turn_id, causation_id, body, task_id, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,?,0,?)
+                        source_turn_id, causation_id, body, task_id, chain_depth,
+                        trace_id, correlation_id, status, attempt_count, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
-                     source_turn_id, causation_id, body, task_id, "queued", now),
+                     source_turn_id, causation_id, body, task_id, max(0, int(chain_depth)),
+                     trace_id, correlation_id, "queued", now),
                 )
         except sqlite3.IntegrityError:
             return None
@@ -774,6 +1064,9 @@ class DeliveryRepository:
         causation_id: str | None,
         body: str,
         task_id: str | None = None,
+        chain_depth: int = 0,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         """Atomically enforce collaboration state/budget, then insert with dedupe.
 
@@ -808,11 +1101,13 @@ class DeliveryRepository:
                     """
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
-                        source_turn_id, causation_id, body, task_id, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,?,0,?)
+                        source_turn_id, causation_id, body, task_id, chain_depth,
+                        trace_id, correlation_id, status, attempt_count, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
-                     source_turn_id, causation_id, body, task_id, "queued", now),
+                     source_turn_id, causation_id, body, task_id, max(0, int(chain_depth)),
+                     trace_id, correlation_id, "queued", now),
                 )
             except sqlite3.IntegrityError:
                 return None, "重复投递已忽略"
@@ -1033,6 +1328,12 @@ class TaskRepository:
         self.db.execute(
             "UPDATE tasks SET progress_json=?, updated_at=? WHERE id=?",
             (_dumps(progress), utc_now(), task_id),
+        )
+
+    def update_budget(self, task_id: str, budget: dict[str, Any]) -> None:
+        self.db.execute(
+            "UPDATE tasks SET budget_json=?, updated_at=? WHERE id=?",
+            (_dumps(budget), utc_now(), task_id),
         )
 
     def usage(self, task_id: str) -> dict[str, int]:
@@ -1401,6 +1702,7 @@ class Repository:
         self.db = db
         self.models = ModelConfigRepository(db)
         self.secrets = SecretRepository(db)
+        self.agents = AgentRepository(db)
         self.sessions = SessionRepository(db)
         self.turns = TurnRepository(db)
         self.messages = MessageRepository(db)
@@ -1413,4 +1715,7 @@ class Repository:
         self.recovery = RecoveryRepository(db)
         self.external_effects = ExternalEffectRepository(db)
         self.execution_events = ExecutionEventRepository(db)
+        self.events = SessionEventRepository(db)
+        self.subscriptions = SubscriptionRepository(db)
+        self.inbox = InboxRepository(db)
         self.settings = SettingsRepository(db)

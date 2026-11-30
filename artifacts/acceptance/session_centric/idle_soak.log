@@ -1,0 +1,12 @@
+SOAK_START {"duration_s": 600, "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_soak_7br10rpr", "a": "sess_ee3817056ce021ca", "b": "sess_3575a29fa39da0c0", "collab": "collab_99c6091283f2e0ad", "sub": "sub_5d098353a6999882", "baseline": {"turns": 0, "messages": 0, "usage_rows": 0, "tool_calls": 0, "inbox": 0}}
+SOAK_HEARTBEAT {"elapsed_s": 60.3, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 120.7, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 180.9, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 241.2, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 301.8, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 362.4, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 422.5, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 482.5, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_HEARTBEAT {"elapsed_s": 542.5, "turns": 0, "adapter_instances": 0, "worker_count": 2}
+SOAK_FINAL {"elapsed_s": 600.0, "turns": 0, "messages": 0, "usage_rows": 0, "tool_calls": 0, "inbox": 0, "worker_count": 2, "adapter_instances": 0, "model_events": 0}
+IDLE_SOAK_OK 600.0

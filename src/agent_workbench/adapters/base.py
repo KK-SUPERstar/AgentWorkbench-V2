@@ -30,6 +30,15 @@ class AgentAdapter(ABC):
     def set_event_handler(self, handler: EventHandler | None) -> None:
         self._handler = handler
 
+    @property
+    def connection_state(self) -> str:
+        """Adapter-observed connection state; never inferred from window state."""
+        if self._status == "completed":
+            return "connected"
+        if self._status == "failed":
+            return "disconnected"
+        return "unknown"
+
     def _emit(self, kind: str, **data: Any) -> None:
         if self._handler is not None:
             self._handler(AdapterEvent(kind=kind, data=data))

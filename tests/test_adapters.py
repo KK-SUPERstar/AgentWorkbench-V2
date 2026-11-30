@@ -1,3 +1,6 @@
+import asyncio
+from types import SimpleNamespace
+
 import pytest
 
 from agent_workbench.adapters.base import AdapterNotAvailable
@@ -29,11 +32,17 @@ def _session(repo: Repository, model_id: str, name: str) -> Session:
     ))
 
 
-def test_adapter_registry_refuses_unproven_web_agent():
-    adapter = create_adapter("web_playwright")
+def test_web_agent_requires_bound_account(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_WORKBENCH_DATA_DIR", str(tmp_path))
+    session = SimpleNamespace(id="sess-web", permissions={"read": True}, workspace_path=str(tmp_path))
+    adapter = create_adapter("web_playwright", session=session)
+
+    async def run():
+        await adapter.send_message("hello")
+        await adapter.wait_for_completion()
+
     with pytest.raises(AdapterNotAvailable):
-        import asyncio
-        asyncio.run(adapter.send_message("hello"))
+        asyncio.run(run())
 
 
 def test_session_adapter_type_defaults_to_pydantic_ai(repo):

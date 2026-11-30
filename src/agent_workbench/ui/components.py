@@ -1,0 +1,987 @@
+from __future__ import annotations
+
+import html
+from datetime import datetime
+from typing import Any
+
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QStyledItemDelegate,
+    QStyle,
+    QStyleOptionViewItem,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from agent_workbench.ui.design import colors, connect_theme, theme_bus
+from agent_workbench.ui.i18n import status_text, t, tool_status_text
+from agent_workbench.ui.icons import icon
+
+
+def _c(name: str) -> QColor:
+    return QColor(colors()[name])
+
+
+def _route_info(adapter_type: str) -> tuple[str, str]:
+    if adapter_type == "web_playwright":
+        return "Web", "blue"
+    if adapter_type == "codex":
+        return "Native", "purple"
+    if adapter_type == "a2a":
+        return "A2A", "amber"
+    return "API", "green"
+
+
+def _initials(name: str) -> str:
+    name = (name or "?").strip()
+    if not name:
+        return "?"
+    parts = name.split()
+    if len(parts) >= 2:
+        return (parts[0][0] + parts[1][0]).upper()
+    return name[:2].upper()
+
+
+class ThemedWidget(QWidget):
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        connect_theme(self, self._theme_changed)
+
+    def _theme_changed(self, _mode: str) -> None:
+        self._apply_theme()
+        self.update()
+
+    def _apply_theme(self) -> None:
+        pass
+
+
+class Dot(QWidget):
+    def __init__(self, tone: str = "idle", size: int = 6, parent=None):
+        super().__init__(parent)
+        self.tone = tone
+        self._size = size
+        self.setFixedSize(size, size)
+        connect_theme(self, self.update)
+
+    def set_tone(self, tone: str) -> None:
+        self.tone = tone
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tone = self.tone
+        if tone in ("running", "live", "tool"):
+            col = _c("lime")
+        elif tone in ("failed", "error", "attention"):
+            col = _c("red")
+        elif tone in ("paused", "warning", "waiting"):
+            col = _c("amber")
+        elif tone in ("idle", "ended"):
+            col = _c("green")
+        else:
+            col = _c("text_3")
+        p.setBrush(col)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(0, 0, self._size, self._size)
+
+
+class Pill(QLabel):
+    TONES = {
+        "live": ("lime", "lime_soft"),
+        "running": ("lime", "lime_soft"),
+        "error": ("red", "red_soft"),
+        "attention": ("red", "red_soft"),
+        "warning": ("amber", "amber_soft"),
+        "idle": ("text_3", "surface_3"),
+        "paused": ("amber", "amber_soft"),
+        "info": ("blue", "blue_soft"),
+    }
+
+    def __init__(self, text: str = "", tone: str = "idle", parent=None):
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.tone = tone
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        connect_theme(self, self.apply_tone)
+        self.apply_tone()
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        super().setText(text)
+        self.apply_tone()
+
+    def set_tone(self, tone: str, text: str | None = None) -> None:
+        self.tone = tone
+        if text is not None:
+            super().setText(text)
+        self.apply_tone()
+
+    def apply_tone(self) -> None:
+        fg, bg = self.TONES.get(self.tone, ("text_3", "surface_3"))
+        self.setStyleSheet(
+            f"color:{colors()[fg]};background:{colors()[bg]};"
+            "border-radius:9px;padding:2px 7px;font-size:9.5px;font-weight:650;"
+        )
+
+
+PEER_SIGNAL_EVENTS = frozenset({
+    "session_status",
+    "turn_started",
+    "turn_finished",
+    "delivery",
+    "collaboration",
+    "tool_call",
+    "tool_result",
+})
+
+
+def peer_state_label(signal: dict[str, Any]) -> str:
+    if signal.get("stale"):
+        return t("状态未知", "Unknown")
+    status = str(signal.get("status") or "idle")
+    turn_status = str(signal.get("turn_status") or "")
+    if status == "running":
+        return t("正在生成", "Generating")
+    if status == "tool":
+        return t("正在执行工具", "Running tool")
+    if status == "queued":
+        return t("排队中", "Queued")
+    if status == "paused":
+        return t("已暂停", "Paused")
+    if status == "failed" or turn_status == "failed":
+        return t("失败", "Failed")
+    if turn_status == "completed":
+        return t("已完成", "Done")
+    if status == "idle":
+        return t("空闲", "Idle")
+    return status_text(status)
+
+
+class PeerStatusPill(Pill):
+    """One compact status indicator for all authorized peers in a collaboration."""
+
+    def __init__(self, parent=None):
+        super().__init__("", "idle")
+        self.setVisible(False)
+        self.setMaximumWidth(310)
+
+    def set_signals(self, signals: list[dict[str, Any]]) -> None:
+        signals = [item for item in signals if item.get("session_id")]
+        if not signals:
+            self.setVisible(False)
+            self.setToolTip("")
+            return
+
+        labels = [peer_state_label(item) for item in signals]
+        if len(signals) == 1:
+            name = str(signals[0].get("name") or signals[0].get("session_id"))
+            text = f"{name} · {labels[0]}"
+        else:
+            active = sum(
+                1 for item in signals
+                if not item.get("stale") and item.get("status") in ("running", "tool")
+            )
+            text = t(
+                f"{len(signals)} 个对端 · {active} 个生成中",
+                f"{len(signals)} peers · {active} active",
+            )
+
+        if any(item.get("stale") for item in signals):
+            tone = "warning"
+        elif any(item.get("status") in ("running", "tool") for item in signals):
+            tone = "live"
+        elif any(item.get("status") == "failed" for item in signals):
+            tone = "error"
+        elif any(item.get("status") == "paused" for item in signals):
+            tone = "warning"
+        elif any(item.get("status") == "queued" for item in signals):
+            tone = "info"
+        else:
+            tone = "idle"
+
+        self.set_tone(tone, text)
+        self.setVisible(True)
+        self.setToolTip("\n".join(self._tooltip_line(item, label) for item, label in zip(signals, labels)))
+
+    @staticmethod
+    def _tooltip_line(signal: dict[str, Any], label: str) -> str:
+        name = str(signal.get("name") or signal.get("session_id"))
+        age = signal.get("last_event_age_s")
+        pending = int(signal.get("pending_deliveries") or 0)
+        suffix = t(
+            f"{age:.1f}s 前更新 · 待处理投递 {pending}",
+            f"updated {age:.1f}s ago · {pending} pending",
+        ) if isinstance(age, (int, float)) else t(
+            f"待处理投递 {pending}",
+            f"{pending} pending",
+        )
+        return f"{name}: {label} · {suffix}"
+
+
+class RouteBadge(QLabel):
+    def __init__(self, adapter_type: str, parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.adapter_type = adapter_type
+        connect_theme(self, self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        label, tone = _route_info(self.adapter_type)
+        self.setText(label)
+        fg = colors()[tone]
+        bg = colors()[f"{tone}_soft"]
+        self.setStyleSheet(
+            f"color:{fg};background:{bg};border-radius:4px;"
+            "padding:1px 5px;font-size:8.5px;font-weight:700;letter-spacing:.5px;"
+        )
+
+
+class IconButton(QToolButton):
+    def __init__(self, name: str, size: int = 30, tooltip: str = "", parent=None):
+        super().__init__(parent)
+        self._name = name
+        self._icon_size = 18
+        self.setFixedSize(size, size)
+        self.setIconSize(QSize(self._icon_size, self._icon_size))
+        self.setToolTip(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        connect_theme(self, self.refresh)
+        self.refresh()
+
+    def set_icon_name(self, name: str) -> None:
+        self._name = name
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.setIcon(icon(self._name, colors()["text_2"], self._icon_size))
+        self.setStyleSheet("QToolButton{background:transparent;border:none;border-radius:6px;}"
+                           f"QToolButton:hover{{background:{colors()['surface_3']};}}")
+
+
+class ToggleSwitch(QAbstractButton):
+    def __init__(self, checked: bool = False, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setFixedSize(34, 20)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.toggled.connect(lambda _v: self.update())
+        connect_theme(self, self.update)
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track = QRect(0, 2, 34, 16)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_c("lime") if self.isChecked() else _c("surface_4"))
+        p.drawRoundedRect(track, 8, 8)
+        x = 18 if self.isChecked() else 2
+        p.setBrush(_c("primary_fg") if self.isChecked() else _c("text_2"))
+        p.drawEllipse(x, 4, 12, 12)
+
+
+class Card(QFrame):
+    def __init__(self, parent=None, raised: bool = False):
+        super().__init__(parent)
+        self.setObjectName("RaisedCard" if raised else "Card")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+
+
+class SectionLabel(QLabel):
+    def __init__(self, text: str, parent=None):
+        super().__init__(text.upper(), parent)
+        self.setObjectName("Section")
+
+
+class Field(QWidget):
+    def __init__(
+        self,
+        label: str,
+        editor: QWidget | None = None,
+        hint: str = "",
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.editor = editor
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(5)
+        self.label = QLabel(label)
+        self.label.setStyleSheet(f"color:{colors()['text_3']};font-size:10.5px;font-weight:600;")
+        lay.addWidget(self.label)
+        if editor is not None:
+            lay.addWidget(editor)
+        self.hint = QLabel(hint)
+        self.hint.setObjectName("Muted")
+        self.hint.setStyleSheet(f"color:{colors()['text_3']};font-size:9.5px;")
+        self.hint.setWordWrap(True)
+        if hint:
+            lay.addWidget(self.hint)
+        self.error = QLabel("")
+        self.error.setObjectName("Error")
+        self.error.setVisible(False)
+        lay.addWidget(self.error)
+
+    def set_error(self, text: str) -> None:
+        self.error.setText(text)
+        self.error.setVisible(bool(text))
+        if self.editor is not None:
+            self.editor.setProperty("invalid", bool(text))
+            self.editor.style().unpolish(self.editor)
+            self.editor.style().polish(self.editor)
+
+
+class ToggleRow(QWidget):
+    def __init__(
+        self,
+        icon_name: str,
+        title: str,
+        subtitle: str,
+        checked: bool = False,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.setObjectName("Card")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setSpacing(10)
+        tile = QLabel()
+        tile.setFixedSize(30, 30)
+        tile.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tile.setPixmap(icon(icon_name, colors()["text_2"], 17).pixmap(17, 17))
+        tile.setStyleSheet(f"background:{colors()['surface_3']};border-radius:7px;")
+        lay.addWidget(tile)
+        text = QVBoxLayout()
+        text.setSpacing(1)
+        name = QLabel(title)
+        name.setStyleSheet(f"color:{colors()['text']};font-size:11.5px;font-weight:600;")
+        desc = QLabel(subtitle)
+        desc.setStyleSheet(f"color:{colors()['text_3']};font-size:9.5px;")
+        text.addWidget(name)
+        text.addWidget(desc)
+        lay.addLayout(text, 1)
+        self.switch = ToggleSwitch(checked)
+        lay.addWidget(self.switch)
+
+    def isChecked(self) -> bool:  # noqa: N802
+        return self.switch.isChecked()
+
+    def setChecked(self, checked: bool) -> None:  # noqa: N802
+        self.switch.setChecked(bool(checked))
+
+
+class AgentListDelegate(QStyledItemDelegate):
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802
+        return QSize(260, 66)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index) -> None:
+        session = index.data(Qt.ItemDataRole.UserRole)
+        if session is None:
+            return
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = option.rect.adjusted(2, 2, -2, -2)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        if selected or hover:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_c("surface_3") if selected else _c("surface_2"))
+            painter.drawRoundedRect(rect, 8, 8)
+        if selected:
+            painter.setBrush(_c("lime"))
+            painter.drawRoundedRect(QRect(rect.left() + 1, rect.top() + 10, 2, rect.height() - 20), 1, 1)
+
+        route, tone = _route_info(getattr(session, "adapter_type", "pydantic_ai"))
+        avatar_col = _c(tone)
+        painter.setBrush(QColor(avatar_col.red(), avatar_col.green(), avatar_col.blue(), 38))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(rect.left() + 12, rect.top() + 12, 28, 28)
+        painter.setPen(avatar_col)
+        f = QFont("Segoe UI Variable Text")
+        f.setPixelSize(10)
+        f.setBold(True)
+        painter.setFont(f)
+        painter.drawText(QRect(rect.left() + 12, rect.top() + 12, 28, 28), Qt.AlignmentFlag.AlignCenter, _initials(session.name))
+
+        status = getattr(session, "status", "idle")
+        dot_col = _c("lime") if status in ("running", "tool") else (
+            _c("red") if status == "failed" else (_c("amber") if status == "paused" else _c("green"))
+        )
+        painter.setBrush(dot_col)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(rect.left() + 49, rect.top() + 17, 5, 5)
+
+        painter.setPen(_c("text"))
+        f = QFont("Segoe UI Variable Text")
+        f.setPixelSize(11)
+        f.setBold(True)
+        painter.setFont(f)
+        fm = QFontMetrics(f)
+        name = fm.elidedText(session.name, Qt.TextElideMode.ElideRight, rect.width() - 84)
+        painter.drawText(rect.left() + 58, rect.top() + 24, name)
+
+        painter.setPen(_c(tone))
+        f2 = QFont("Segoe UI Variable Text")
+        f2.setPixelSize(8)
+        f2.setBold(True)
+        painter.setFont(f2)
+        painter.drawText(rect.left() + 58, rect.top() + 38, route.upper())
+
+        painter.setPen(_c("text_3"))
+        f3 = QFont("Segoe UI Variable Text")
+        f3.setPixelSize(9)
+        painter.setFont(f3)
+        model = getattr(session, "model_display_name", "")
+        task = index.data(Qt.ItemDataRole.UserRole + 1) or status_text(getattr(session, "status", "idle"))
+        task = QFontMetrics(f3).elidedText(task, Qt.TextElideMode.ElideRight, rect.width() - 108)
+        painter.drawText(rect.left() + 94, rect.top() + 38, task)
+
+        progress = int(index.data(Qt.ItemDataRole.UserRole + 2) or 0)
+        if progress:
+            bar = QRect(rect.left() + 12, rect.bottom() - 8, rect.width() - 24, 3)
+            painter.setBrush(_c("line_soft"))
+            painter.drawRoundedRect(bar, 1, 1)
+            painter.setBrush(_c("lime"))
+            painter.drawRoundedRect(QRect(bar.left(), bar.top(), int(bar.width() * progress / 100), 3), 1, 1)
+        painter.restore()
+
+
+class MessageWidget(QWidget):
+    def __init__(self, role: str, text: str, created_at: str = "", parent=None):
+        super().__init__(parent)
+        self.role = role
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(10)
+        if role == "user":
+            outer.addStretch(1)
+        self.card = QFrame()
+        self.card.setObjectName("Card" if role == "user" else "PlainMessage")
+        self.card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        lay = QVBoxLayout(self.card)
+        lay.setContentsMargins(12, 9, 12, 10)
+        lay.setSpacing(5)
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        who = QLabel({"user": t("你", "You"), "assistant": t("助手", "Assistant"), "system": t("系统", "System")}.get(role, role))
+        who.setStyleSheet(
+            f"color:{colors()['text_3']};font-size:9.5px;font-weight:600;"
+        )
+        head.addWidget(who)
+        if created_at:
+            stamp = QLabel(created_at[11:16] if len(created_at) > 16 else created_at)
+            stamp.setStyleSheet(f"color:{colors()['text_3']};font-size:9px;")
+            head.addWidget(stamp)
+        head.addStretch(1)
+        copy = QToolButton()
+        copy.setText(t("复制", "Copy"))
+        copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy.setStyleSheet(
+            f"QToolButton{{border:none;background:transparent;color:{colors()['text_3']};font-size:9px;}}"
+            f"QToolButton:hover{{color:{colors()['text_2']};}}"
+        )
+        copy.clicked.connect(lambda: self._copy(text))
+        head.addWidget(copy)
+        lay.addLayout(head)
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        body.setStyleSheet(
+            f"color:{colors()['text_2'] if role != 'user' else colors()['text']};"
+            "font-size:12.5px;line-height:1.65;background:transparent;"
+        )
+        lay.addWidget(body)
+        if role == "user":
+            self.card.setStyleSheet(
+                f"QFrame#Card{{background:{colors()['surface_2']};border:1px solid {colors()['line_soft']};"
+                "border-radius:10px;}"
+            )
+        else:
+            self.card.setStyleSheet("QFrame#PlainMessage{background:transparent;border:none;}")
+        outer.addWidget(self.card, 0 if role == "user" else 1)
+        if role != "user":
+            outer.addStretch(0)
+
+    def _copy(self, text: str) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.clipboard().setText(text)
+
+
+class ToolCard(QWidget):
+    def __init__(self, call: Any, parent=None):
+        super().__init__(parent)
+        self.call = call
+        self.expanded = str(getattr(call, "status", "")) in ("failed", "error")
+        frame = QFrame(self)
+        frame.setObjectName("ToolCard")
+        frame.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        frame.setStyleSheet(
+            f"QFrame#ToolCard{{background:{colors()['tool_bg']};border:1px solid {colors()['line_soft']};"
+            "border-radius:8px;}"
+        )
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(frame)
+        inner = QVBoxLayout(frame)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(0)
+        self.head = QPushButton()
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.head.setStyleSheet(
+            f"QPushButton{{background:{colors()['tool_head']};border:none;border-bottom:1px solid {colors()['line_soft']};"
+            "border-radius:0;padding:0 10px;text-align:left;min-height:32px;}"
+        )
+        hl = QHBoxLayout(self.head)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(7)
+        status = str(getattr(call, "status", ""))
+        tone = "red" if status in ("failed", "error") else "green"
+        glyph = QLabel()
+        glyph.setPixmap(icon("zap" if "patch" in str(getattr(call, "tool_name", "")) else "terminal", colors()["text_2"], 13).pixmap(13, 13))
+        hl.addWidget(glyph)
+        name = QLabel(str(getattr(call, "tool_name", "")))
+        name.setStyleSheet(f"color:{colors()['text']};font-size:10.5px;font-weight:650;background:transparent;")
+        hl.addWidget(name)
+        args = getattr(call, "args", None) or {}
+        detail = ""
+        if isinstance(args, dict):
+            for key in ("command", "path", "query"):
+                if args.get(key):
+                    detail = str(args[key])[:80]
+                    break
+        arg = QLabel(detail)
+        arg.setStyleSheet(f"color:{colors()['text_3']};font-family:'Cascadia Code','Consolas';font-size:9.5px;background:transparent;")
+        hl.addWidget(arg)
+        hl.addStretch(1)
+        status_text = QLabel(f"{tool_status_text(status)}" + (f" · exit {getattr(call, 'exit_code', '')}" if getattr(call, "exit_code", None) is not None else ""))
+        status_text.setStyleSheet(f"color:{colors()[tone]};font-size:9px;font-weight:600;background:transparent;")
+        hl.addWidget(status_text)
+        dur = QLabel(f"{getattr(call, 'duration_ms', '') or ''}ms" if getattr(call, "duration_ms", None) is not None else "")
+        dur.setStyleSheet(f"color:{colors()['text_3']};font-size:9px;background:transparent;")
+        hl.addWidget(dur)
+        chev = QLabel("▾" if self.expanded else "▸")
+        chev.setStyleSheet(f"color:{colors()['text_3']};font-size:9px;background:transparent;")
+        self.chev = chev
+        hl.addWidget(chev)
+        inner.addWidget(self.head)
+        self.body = QPlainTextEdit()
+        self.body.setReadOnly(True)
+        self.body.setFrameShape(QFrame.Shape.NoFrame)
+        output = self._output()
+        self.body.setPlainText(output)
+        line_count = max(1, output.count("\n") + 1)
+        self.body.setFixedHeight(min(170, max(44, 20 + line_count * 16)))
+        self.body.setStyleSheet(
+            f"QPlainTextEdit{{background:{colors()['tool_bg']};color:{colors()['text_2']};"
+            "font-family:'Cascadia Code','Consolas';font-size:10px;border:none;padding:6px 10px;}"
+        )
+        self.body.setVisible(self.expanded)
+        inner.addWidget(self.body)
+        self.head.clicked.connect(self._toggle)
+
+    def _output(self) -> str:
+        parts: list[str] = []
+        for value in (
+            getattr(self.call, "result_text", ""),
+            getattr(self.call, "stdout", ""),
+            getattr(self.call, "error", ""),
+            getattr(self.call, "stderr", ""),
+        ):
+            text = str(value or "").strip()
+            if text and text not in parts:
+                parts.append(text)
+        return "\n".join(parts)[:8000]
+
+    def _toggle(self) -> None:
+        self.expanded = not self.expanded
+        self.body.setVisible(self.expanded)
+        self.chev.setText("▾" if self.expanded else "▸")
+
+
+class ChatView(QScrollArea):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.container = QWidget()
+        outer = QVBoxLayout(self.container)
+        outer.setContentsMargins(18, 12, 18, 8)
+        outer.setSpacing(0)
+        self.column = QWidget()
+        self.column.setMaximumWidth(860)
+        self.column.setMinimumWidth(520)
+        self.column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.layout = QVBoxLayout(self.column)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+        self.layout.setSpacing(12)
+        self.layout.addStretch(1)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addStretch(1)
+        row.addWidget(self.column, 20)
+        row.addStretch(1)
+        outer.addLayout(row)
+        outer.addStretch(1)
+        self.setWidget(self.container)
+        self._stream_label: QLabel | None = None
+        self._messages: list[Any] = []
+        self._tools: list[Any] = []
+
+    def clear(self) -> None:
+        while self.layout.count() > 1:
+            item = self.layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self._stream_label = None
+
+    def set_data(self, messages: list[Any], tools: list[Any], stream: str = "") -> None:
+        self._messages = messages
+        self._tools = tools
+        self.clear()
+        by_turn: dict[str, list[Any]] = {}
+        for call in tools:
+            by_turn.setdefault(str(getattr(call, "turn_id", "") or ""), []).append(call)
+        used: set[str] = set()
+        for message in messages:
+            role = str(getattr(message, "role", "assistant"))
+            kind = str(getattr(message, "kind", "text") or "text")
+            if role == "tool" or kind in ("tool_call", "tool_result"):
+                continue
+            text = str(getattr(message, "content", "") or "")
+            self._add(MessageWidget(role, text, str(getattr(message, "created_at", "") or "")))
+            turn = str(getattr(message, "turn_id", "") or "")
+            if role == "assistant" and turn and turn not in used:
+                used.add(turn)
+                for call in by_turn.get(turn, []):
+                    self._add(ToolCard(call))
+        for turn, calls in by_turn.items():
+            if turn in used:
+                continue
+            for call in calls:
+                self._add(ToolCard(call))
+        if stream:
+            self._stream_label = self._add_stream(stream)
+        self.scroll_bottom()
+
+    def _add(self, widget: QWidget) -> None:
+        self.layout.insertWidget(self.layout.count() - 1, widget)
+
+    def _add_stream(self, text: str) -> QLabel:
+        card = QFrame()
+        card.setStyleSheet("background:transparent;border:none;")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(0, 0, 0, 0)
+        head = QLabel(t("助手 · 生成中", "Assistant · streaming"))
+        head.setStyleSheet(f"color:{colors()['lime']};font-size:9.5px;font-weight:600;")
+        body = QLabel(text)
+        body.setWordWrap(True)
+        body.setStyleSheet(f"color:{colors()['text_2']};font-size:12.5px;")
+        lay.addWidget(head)
+        lay.addWidget(body)
+        self._add(card)
+        return body
+
+    def update_stream(self, text: str) -> None:
+        if self._stream_label is not None:
+            self._stream_label.setText(text)
+            self.scroll_bottom()
+            return
+        self.set_data(self._messages, self._tools, text)
+
+    def scroll_bottom(self) -> None:
+        def apply() -> None:
+            bar = self.verticalScrollBar()
+            bar.setValue(bar.maximum())
+
+        QTimer.singleShot(0, apply)
+
+
+class Composer(QFrame):
+    submitted = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("ComposerFrame")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(480)
+        self.setStyleSheet(
+            f"QFrame#ComposerFrame{{background:{colors()['surface_2']};border:1px solid {colors()['line']};"
+            "border-radius:14px;}"
+        )
+        self.input = QPlainTextEdit()
+        self.input.setPlaceholderText(t("输入任务，Enter 发送，Shift+Enter 换行", "Ask the agent… Enter to send, Shift+Enter for a new line"))
+        self.input.setFixedHeight(48)
+        self.input.setFrameShape(QFrame.Shape.NoFrame)
+        self.input.setStyleSheet(
+            f"QPlainTextEdit{{background:transparent;border:none;padding:2px 2px;color:{colors()['text']};font-size:12.5px;}}"
+        )
+        self.input.installEventFilter(self)
+        self.send = QPushButton()
+        self.send.setFixedSize(30, 30)
+        self.send.setIcon(icon("arrow-up", colors()["primary_fg"], 16))
+        self.send.setStyleSheet(
+            f"QPushButton{{background:{colors()['lime']};border:none;border-radius:8px;}}"
+            f"QPushButton:hover{{background:{colors()['green']};}}"
+        )
+        self.send.clicked.connect(self._submit)
+        top = QHBoxLayout()
+        top.setContentsMargins(11, 8, 8, 0)
+        top.addWidget(self.input, 1)
+        top.addWidget(self.send, 0, Qt.AlignmentFlag.AlignBottom)
+        row = QHBoxLayout()
+        row.setContentsMargins(9, 2, 9, 7)
+        row.setSpacing(6)
+        attach = IconButton("paperclip", 26)
+        row.addWidget(attach)
+        self.perm_chip = QLabel()
+        self.path_chip = QLabel()
+        self.agent_chip = QLabel()
+        for chip in (self.perm_chip, self.path_chip, self.agent_chip):
+            chip.setStyleSheet(
+                f"color:{colors()['text_2']};border:1px solid {colors()['line']};border-radius:999px;"
+                "padding:3px 8px;font-size:9px;"
+            )
+            row.addWidget(chip)
+        row.addStretch(1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addLayout(top)
+        lay.addLayout(row)
+
+    def set_context(self, model: str, workspace: str, permissions: dict[str, bool]) -> None:
+        self.perm_chip.setText(t("只读", "Read-only") if not permissions.get("write") else t("读 + 写", "Read + Write"))
+        self.path_chip.setText(workspace or t("未绑定目录", "No workspace"))
+        self.agent_chip.setText(model or t("未选择模型", "No model"))
+
+    def _submit(self) -> None:
+        text = self.input.toPlainText().strip()
+        if not text:
+            return
+        self.input.clear()
+        self.submitted.emit(text)
+
+    def eventFilter(self, obj, event):
+        if obj is self.input and event.type() == QEvent.Type.KeyPress:
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not (
+                event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+            ):
+                self._submit()
+                return True
+        return super().eventFilter(obj, event)
+
+
+class Section(QWidget):
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(7)
+        head = QHBoxLayout()
+        label = SectionLabel(title)
+        head.addWidget(label)
+        head.addStretch(1)
+        self.head = head
+        self.lay.addLayout(head)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(5)
+        self.lay.addLayout(self.body)
+
+    def add(self, widget: QWidget) -> None:
+        self.body.addWidget(widget)
+
+
+class KeyValue(QWidget):
+    def __init__(self, key: str, value: str = "", parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 3, 0, 3)
+        self.k = QLabel(key)
+        self.k.setStyleSheet(f"color:{colors()['text_3']};font-size:10px;")
+        self.v = QLabel(value)
+        self.v.setStyleSheet(f"color:{colors()['text_2']};font-size:10px;")
+        self.v.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.v.setWordWrap(False)
+        lay.addWidget(self.k)
+        lay.addStretch(1)
+        lay.addWidget(self.v)
+
+    def set_value(self, value: str) -> None:
+        self.v.setText(value)
+
+
+class RunInspector(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Inspector")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setMinimumWidth(260)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 14, 14, 12)
+        lay.setSpacing(13)
+        head = QHBoxLayout()
+        title = QLabel(t("运行检查器", "Run inspector").upper())
+        title.setStyleSheet(f"color:{colors()['text_3']};font-size:9px;font-weight:700;letter-spacing:1px;")
+        head.addWidget(title)
+        head.addStretch(1)
+        self.close_btn = IconButton("x", 24)
+        head.addWidget(self.close_btn)
+        lay.addLayout(head)
+        self.agent_card = Card()
+        ac = QHBoxLayout(self.agent_card)
+        ac.setContentsMargins(10, 9, 10, 9)
+        ac.setSpacing(8)
+        self.avatar = QLabel("--")
+        self.avatar.setFixedSize(32, 32)
+        self.avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar.setStyleSheet(
+            f"background:{colors()['purple_soft']};color:{colors()['purple']};border-radius:16px;font-weight:700;font-size:10px;"
+        )
+        ac.addWidget(self.avatar)
+        ident = QVBoxLayout()
+        ident.setSpacing(1)
+        self.agent_name = QLabel("—")
+        self.agent_name.setStyleSheet(f"font-size:11.5px;font-weight:650;color:{colors()['text']};")
+        self.agent_sub = QLabel("—")
+        self.agent_sub.setStyleSheet(f"font-size:9px;color:{colors()['text_3']};")
+        ident.addWidget(self.agent_name)
+        ident.addWidget(self.agent_sub)
+        ac.addLayout(ident, 1)
+        self.status_pill = Pill(status_text("idle"), "idle")
+        ac.addWidget(self.status_pill)
+        lay.addWidget(self.agent_card)
+
+        self.task_section = Section(t("当前任务", "Current task"))
+        self.task_title = QLabel(t("暂无关联任务", "No linked task"))
+        self.task_title.setWordWrap(True)
+        self.task_title.setStyleSheet(f"font-size:11px;font-weight:600;color:{colors()['text']};")
+        self.task_meta = QLabel("—")
+        self.task_meta.setStyleSheet(f"font-size:9px;color:{colors()['text_3']};")
+        self.progress = QFrame()
+        self.progress.setFixedHeight(4)
+        self.progress.setStyleSheet(f"background:{colors()['line_soft']};border-radius:2px;")
+        self.progress_inner = QFrame(self.progress)
+        self.progress_inner.setStyleSheet(f"background:{colors()['lime']};border-radius:2px;")
+        self.task_section.body.addWidget(self.task_title)
+        self.task_section.body.addWidget(self.task_meta)
+        self.task_section.body.addWidget(self.progress)
+        lay.addWidget(self.task_section)
+
+        self.runtime = Section(t("运行时", "Runtime"))
+        self.kv_model = KeyValue("Model", "—")
+        self.kv_workspace = KeyValue(t("工作目录", "Workspace"), "—")
+        self.kv_thread = KeyValue("Thread", "—")
+        self.kv_elapsed = KeyValue(t("已运行", "Elapsed"), "—")
+        for kv in (self.kv_model, self.kv_workspace, self.kv_thread, self.kv_elapsed):
+            self.runtime.add(kv)
+        lay.addWidget(self.runtime)
+
+        self.perms = Section(t("权限", "Permissions"))
+        self.perm_row = QHBoxLayout()
+        self.perm_row.setSpacing(4)
+        self.perms.body.addLayout(self.perm_row)
+        lay.addWidget(self.perms)
+
+        self.context = Section(t("上下文", "Context"))
+        self.ctx_label = QLabel("—")
+        self.ctx_label.setStyleSheet(f"color:{colors()['text_2']};font-size:9.5px;")
+        self.ctx_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.context.head.insertWidget(1, self.ctx_label)
+        self.ctx_bar = QFrame()
+        self.ctx_bar.setFixedHeight(4)
+        self.ctx_bar.setStyleSheet(f"background:{colors()['line_soft']};border-radius:2px;")
+        self.ctx_inner = QFrame(self.ctx_bar)
+        self.ctx_inner.setStyleSheet(f"background:{colors()['blue']};border-radius:2px;")
+        self.context.body.addWidget(self.ctx_bar)
+        self.ctx_bar.setVisible(False)
+        lay.addWidget(self.context)
+
+        lay.addStretch(1)
+        actions = QHBoxLayout()
+        self.pause = QPushButton(t("暂停", "Pause"))
+        self.pause.setIcon(icon("pause", colors()["text_2"], 14))
+        self.stop = QPushButton(t("停止", "Stop"))
+        self.stop.setObjectName("Danger")
+        self.stop.setIcon(icon("stop", colors()["red"], 14))
+        actions.addWidget(self.pause)
+        actions.addWidget(self.stop)
+        lay.addLayout(actions)
+        self.set_session(None)
+
+    def set_session(self, session) -> None:
+        if session is None:
+            self.agent_name.setText("—")
+            self.agent_sub.setText("—")
+            self.status_pill.set_tone("idle", status_text("idle"))
+            self.avatar.setText("--")
+            return
+        self.agent_name.setText(session.name)
+        self.agent_sub.setText(session.model_display_name)
+        self.avatar.setText(_initials(session.name))
+        status = str(session.status)
+        tone = {"running": "running", "tool": "running", "failed": "error", "paused": "paused"}.get(status, "idle")
+        self.status_pill.set_tone(tone, status_text(status))
+        self.kv_model.set_value(session.model_display_name)
+        self.kv_workspace.set_value(session.workspace_path or "—")
+        route, _ = _route_info(session.adapter_type)
+        self.kv_thread.set_value(f"{route} · {session.id[:8]}")
+        for i in reversed(range(self.perm_row.count())):
+            item = self.perm_row.takeAt(i)
+            if item.widget():
+                item.widget().deleteLater()
+        for key, label in (("read", "Read"), ("write", "Write"), ("terminal", "Terminal"), ("dangerous", "Dangerous")):
+            enabled = bool((session.permissions or {}).get(key))
+            chip = QLabel(label)
+            chip.setStyleSheet(
+                f"color:{colors()['lime'] if enabled else colors()['text_3']};"
+                f"border:1px solid {colors()['line']};border-radius:4px;padding:2px 5px;font-size:8.5px;"
+            )
+            self.perm_row.addWidget(chip)
+        self.perm_row.addStretch(1)
+
+    def set_task(self, task, budget=None) -> None:
+        if task is None:
+            self.task_title.setText(t("暂无关联任务", "No linked task"))
+            self.task_meta.setText("—")
+            self._set_progress(0)
+            return
+        self.task_title.setText(task.title)
+        usage = budget.usage if budget else {}
+        self.task_meta.setText(
+            f"{status_text(task.status)} · {usage.get('tool_calls', 0)} tools · {usage.get('total_tokens', 0)} tokens"
+        )
+        progress = task.progress or {}
+        percent = int(progress.get("percent", 0) or 0)
+        if not percent and progress.get("step") and progress.get("steps"):
+            percent = int(int(progress["step"]) / max(1, int(progress["steps"])) * 100)
+        self._set_progress(percent)
+        self.kv_elapsed.set_value(f"{usage.get('wall_seconds', 0)}s")
+
+    def _set_progress(self, percent: int) -> None:
+        self._progress_percent = max(0, min(100, percent))
+        self._layout_progress()
+
+    def _layout_progress(self) -> None:
+        width = max(1, self.progress.width())
+        self.progress_inner.setGeometry(0, 0, int(width * getattr(self, "_progress_percent", 0) / 100), 4)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._layout_progress()

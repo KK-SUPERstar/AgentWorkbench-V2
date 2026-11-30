@@ -1,0 +1,37 @@
+-- Manual rollback for Migration 8 (Session-Centric DDL).
+-- Not executed automatically; back up the database before running.
+DROP INDEX IF EXISTS idx_wake_ledger_created;
+DROP TABLE IF EXISTS session_wake_ledger;
+DROP TABLE IF EXISTS turn_verifications;
+DROP TABLE IF EXISTS permission_grants;
+DROP INDEX IF EXISTS idx_wake_grant_active;
+DROP TABLE IF EXISTS subscription_wake_grants;
+DROP INDEX IF EXISTS idx_subscriptions_status;
+ALTER TABLE session_subscriptions DROP COLUMN backfill_limit;
+ALTER TABLE session_subscriptions DROP COLUMN backfill_from_time;
+ALTER TABLE session_subscriptions DROP COLUMN backfill_from_seq;
+ALTER TABLE session_subscriptions DROP COLUMN backfill_mode;
+ALTER TABLE session_subscriptions DROP COLUMN status_reason;
+ALTER TABLE session_subscriptions DROP COLUMN status;
+ALTER TABLE sessions DROP COLUMN last_connected_at;
+ALTER TABLE sessions DROP COLUMN connection_detail;
+ALTER TABLE sessions DROP COLUMN connection_status;
+DROP INDEX IF EXISTS idx_turns_root;
+ALTER TABLE deliveries DROP COLUMN correlation_id;
+ALTER TABLE deliveries DROP COLUMN trace_id;
+ALTER TABLE deliveries DROP COLUMN chain_depth;
+ALTER TABLE turns DROP COLUMN chain_depth;
+ALTER TABLE turns DROP COLUMN root_turn_id;
+ALTER TABLE turns DROP COLUMN causation_id;
+ALTER TABLE turns DROP COLUMN correlation_id;
+ALTER TABLE turns DROP COLUMN trace_id;
+DROP INDEX IF EXISTS idx_session_events_root;
+DROP INDEX IF EXISTS idx_session_events_trace;
+DROP INDEX IF EXISTS idx_session_events_source;
+ALTER TABLE session_events DROP COLUMN chain_depth;
+ALTER TABLE session_events DROP COLUMN root_turn_id;
+ALTER TABLE session_events DROP COLUMN causation_id;
+ALTER TABLE session_events DROP COLUMN correlation_id;
+ALTER TABLE session_events DROP COLUMN trace_id;
+ALTER TABLE session_events DROP COLUMN source_session_id;
+DELETE FROM schema_migrations WHERE version=8;

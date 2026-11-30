@@ -43,6 +43,61 @@ class ModelConfig:
 
 
 @dataclass(slots=True)
+class AgentProfile:
+    """Reusable configuration. It never runs and never owns a turn."""
+
+    id: str
+    name: str
+    role: str = "worker"
+    description: str = ""
+    model_config_id: str = ""
+    adapter_type: str = "pydantic_ai"
+    system_prompt: str = ""
+    tool_policy: dict[str, Any] = field(default_factory=dict)
+    permissions: dict[str, bool] = field(
+        default_factory=lambda: {"read": True, "write": False, "terminal": False, "dangerous": False}
+    )
+    default_workspace: str | None = None
+    memory_scope: str = "session"
+    enabled: bool = True
+    archived: bool = False
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "role": self.role,
+            "description": self.description,
+            "model_config_id": self.model_config_id,
+            "adapter_type": self.adapter_type,
+            "system_prompt": self.system_prompt,
+            "tool_policy": dict(self.tool_policy),
+            "permissions": dict(self.permissions),
+            "default_workspace": self.default_workspace,
+            "memory_scope": self.memory_scope,
+        }
+
+    @classmethod
+    def from_snapshot(cls, value: dict[str, Any]) -> "AgentProfile":
+        data = dict(value or {})
+        return cls(
+            id=str(data.get("id") or ""),
+            name=str(data.get("name") or "Agent"),
+            role=str(data.get("role") or "worker"),
+            description=str(data.get("description") or ""),
+            model_config_id=str(data.get("model_config_id") or ""),
+            adapter_type=str(data.get("adapter_type") or "pydantic_ai"),
+            system_prompt=str(data.get("system_prompt") or ""),
+            tool_policy=dict(data.get("tool_policy") or {}),
+            permissions=dict(data.get("permissions") or {}),
+            default_workspace=data.get("default_workspace"),
+            memory_scope=str(data.get("memory_scope") or "session"),
+        )
+
+
+@dataclass(slots=True)
 class Session:
     id: str
     name: str
@@ -55,8 +110,16 @@ class Session:
     )
     memory_enabled: bool = False
     status: str = "idle"
+    connection_state: str = "unknown"
+    connection_detail: str | None = None
+    last_connected_at: str | None = None
     archived: bool = False
     adapter_type: str = "pydantic_ai"
+    agent_id: str | None = None
+    agent_snapshot: dict[str, Any] = field(default_factory=dict)
+    session_overrides: dict[str, Any] = field(default_factory=dict)
+    tool_policy: dict[str, Any] = field(default_factory=dict)
+    memory_scope: str = "session"
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
 
@@ -70,6 +133,73 @@ class Session:
 
 
 @dataclass(slots=True)
+class SessionEvent:
+    seq: int
+    event_id: str
+    kind: str
+    session_id: str | None = None
+    source_session_id: str | None = None
+    collaboration_id: str | None = None
+    turn_id: str | None = None
+    task_id: str | None = None
+    status: str | None = None
+    trace_id: str | None = None
+    correlation_id: str | None = None
+    causation_id: str | None = None
+    root_turn_id: str | None = None
+    chain_depth: int = 0
+    payload: dict[str, Any] = field(default_factory=dict)
+    created_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
+class SessionSubscription:
+    id: str
+    subscriber_session_id: str
+    collaboration_id: str | None = None
+    source_session_ids: list[str] = field(default_factory=list)
+    event_kinds: list[str] = field(default_factory=list)
+    filter: dict[str, Any] = field(default_factory=dict)
+    trigger_mode: str = "observe"
+    enabled: bool = True
+    status: str = "watching"
+    status_reason: str | None = None
+    backfill_mode: str = "now"
+    backfill_from_seq: int | None = None
+    backfill_from_time: str | None = None
+    backfill_limit: int = 200
+    cursor_seq: int = 0
+    batch_window_ms: int = 1000
+    max_events_per_wake: int = 20
+    max_wakes_per_minute: int = 6
+    cooldown_s: int = 10
+    max_chain_depth: int = 8
+    max_inbox_pending: int = 500
+    priority: int = 0
+    expires_at: str | None = None
+    last_wake_at: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
+class SessionInboxItem:
+    id: str
+    subscription_id: str
+    session_id: str
+    event_seq: int
+    event_id: str
+    kind: str
+    payload: dict[str, Any] = field(default_factory=dict)
+    status: str = "queued"
+    attempt_count: int = 0
+    created_at: str = field(default_factory=utc_now)
+    claimed_at: str | None = None
+    consumed_at: str | None = None
+    error: str | None = None
+
+
+@dataclass(slots=True)
 class Turn:
     id: str
     session_id: str
@@ -79,6 +209,13 @@ class Turn:
     collaboration_id: str | None = None
     source_delivery_id: str | None = None
     task_id: str | None = None
+    subscription_id: str | None = None
+    inbox_event_id: str | None = None
+    chain_depth: int = 0
+    trace_id: str | None = None
+    correlation_id: str | None = None
+    causation_id: str | None = None
+    root_turn_id: str | None = None
     error: str | None = None
     usage: dict[str, Any] | None = None
     started_at: str | None = None
@@ -150,6 +287,9 @@ class Delivery:
     status: str = "queued"
     attempt_count: int = 0
     task_id: str | None = None
+    chain_depth: int = 0
+    trace_id: str | None = None
+    correlation_id: str | None = None
     created_at: str = field(default_factory=utc_now)
     claimed_at: str | None = None
     completed_at: str | None = None

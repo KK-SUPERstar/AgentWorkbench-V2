@@ -2,7 +2,7 @@
 
 Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
 
-> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0/P1 完成（有明确边界）；P5 待开始。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/MEMORY-AUDIT.md`。
+> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0/P1 完成（有明确边界）；P5 安装包通过；P6 产品体验通过；P7 Web Agent 独立验证闭环通过；P8 Native Agent（官方 Codex App Server）已接入；P9 Web Agent 已作为普通 Agent 接入 Runtime；Session-Centric 增量（AgentProfile、会话订阅、多协作图、会话中心 UI、Migration 8）已完成 R0–R5 真实验收。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/ADR-SESSION-CENTRIC.md`、`docs/CODEX-NATIVE.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/MEMORY-AUDIT.md`。
 
 ## 核心能力（V1.0）
 
@@ -22,6 +22,8 @@ Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程�
 - Task 预算：Token、模型调用、工具调用、墙钟四类硬上限；超限自动暂停，非强制恢复被拒绝，人工确认后可 override 并留审计事件。
 - 外部副作用审计：`write_file`、`apply_patch`、`run_command` 记录幂等键、参数哈希、执行状态、策略、尝试次数与人工处置结果。
 - 关闭主窗口隐藏到托盘，后台 worker 继续运行。
+- 四类 Agent 路线：API Agent（`pydantic_ai`）、Web Agent（`web_playwright`，浏览器账号 + 本地工具，已接入 Runtime）、Native Agent（`codex`，官方 app-server + ChatGPT 账号）、A2A Agent（仅保留路线）。
+- Native Agent 与 API Agent 平权：同一套 Runtime/消息总线/Task/预算/Supervisor；Codex 自带 shell、apply_patch、MCP 与沙箱；审批按会话权限自动裁决并逐条留痕；线程 id 持久化，支持关掉重开续聊。
 
 ## 技术基线
 
@@ -30,7 +32,7 @@ Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程�
 - SQLite（WAL）
 - Pydantic AI 2.77.0（仅作为 API Agent 适配器内部执行引擎）
 - Pydantic AI Harness 0.77.0（官方 FileSystem/Workspace/Compaction/Memory/ConversationStore 能力库）
-- 统一 `AgentAdapter`：API Agent 已实现；Web Agent 仅通过 Chromium + MutationObserver 机制 P0，未接入 V1.0。
+- 统一 `AgentAdapter`：API Agent、Web Agent、Native Agent（Codex app-server）均已实现；A2A 仅保留路线。
 
 ## 快速开始（开发）
 
@@ -48,7 +50,7 @@ py -3.12 -m venv .venv
 
 运行数据默认位于 `%LOCALAPPDATA%\AgentWorkbench`，与源码、用户工程分离。
 
-Web Agent 机制验证（可选，不属于 V1.0）：
+Web Agent（已接入 GUI，Open WebUI 预设）：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-web-p0.lock
@@ -85,8 +87,11 @@ artifacts/p0/    P0 真实证据 JSON
 - `docs/ARCHITECTURE-V2.md`：统一 Adapter、事件驱动 Runtime、有向拓扑决策
 - `docs/RELIABILITY-P0.md`：强杀、uncertain 恢复、DNS/TLS/响应丢失、Task 实体
 - `docs/RELIABILITY-P1.md`：外部副作用幂等边界、Task 预算、多 Agent 聚合与 Migration 5
+- `docs/ADR-SESSION-CENTRIC.md`：Session-Centric、AgentProfile、订阅、协作图与验收门禁
+- `docs/DATA-MODEL-SESSION-CENTRIC.md`：Migration 8、事件日志、收件箱、唤醒与恢复
 - `docs/MEMORY-AUDIT.md`：项目/共享/会话记忆与跨模型上下文
-- `docs/V1.1-WEB-SESSION-AGENT.md`：Web 登录 Agent 的 V1.1 设计提案（不在 V1.0 范围）
+- `docs/WEB-AGENT.md`：Web Agent 接入、账号、恢复、权限与验收
+- `docs/V1.1-WEB-SESSION-AGENT.md`：Web 登录 Agent 的早期设计提案
 
 ## 安全说明
 

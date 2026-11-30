@@ -6,8 +6,10 @@ import html
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -19,6 +21,59 @@ from PySide6.QtWidgets import (
 )
 
 from agent_workbench.application.service import AppService
+
+
+class BudgetRecoveryDialog(QDialog):
+    """Three explicit user choices when a Task reaches its budget caps."""
+
+    def __init__(self, reason: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("任务预算已超限")
+        self.setMinimumWidth(460)
+        layout = QVBoxLayout(self)
+        text = QLabel(reason or "该任务已达到预算上限。")
+        text.setWordWrap(True)
+        layout.addWidget(text)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("处理方式"))
+        self.action = QComboBox()
+        self.action.addItem("追加预算（提高已超限的上限）", "extend")
+        self.action.addItem("解除该任务的预算限制", "remove")
+        self.action.addItem("结束该任务", "cancel")
+        self.action.currentIndexChanged.connect(self._sync_percent)
+        row.addWidget(self.action, 1)
+        layout.addLayout(row)
+
+        percent_row = QHBoxLayout()
+        percent_row.addWidget(QLabel("追加比例"))
+        self.percent = QDoubleSpinBox()
+        self.percent.setRange(5, 500)
+        self.percent.setSingleStep(10)
+        self.percent.setValue(50)
+        self.percent.setSuffix("%")
+        percent_row.addWidget(self.percent)
+        percent_row.addStretch(1)
+        layout.addLayout(percent_row)
+
+        note = QLabel("追加只影响本任务，并记录在预算事件中；解除限制会移除本任务全部预算上限。")
+        note.setWordWrap(True)
+        note.setObjectName("subtle")
+        layout.addWidget(note)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._sync_percent()
+
+    def _sync_percent(self) -> None:
+        self.percent.setEnabled(self.action.currentData() == "extend")
+
+    def choice(self) -> tuple[str, int]:
+        return str(self.action.currentData()), int(self.percent.value())
 
 
 class TaskManagerDialog(QDialog):
@@ -76,6 +131,7 @@ class TaskManagerDialog(QDialog):
 
     def refresh(self) -> None:
         tasks = self.service.list_tasks()
+        keep_id = self._selected_task_id()
         self.table.setRowCount(len(tasks))
         for row, task in enumerate(tasks):
             sessions = self.service.task_sessions(task.id)
@@ -101,7 +157,16 @@ class TaskManagerDialog(QDialog):
                     item.setData(Qt.ItemDataRole.UserRole, task.id)
                 self.table.setItem(row, col, item)
         if tasks:
-            self.table.selectRow(0)
+            target = 0
+            if keep_id:
+                for row, task in enumerate(tasks):
+                    if task.id == keep_id:
+                        target = row
+                        break
+            self.table.selectRow(target)
+            # 选中行可能没变，selectionChanged 不会触发，这里强制重画详情，
+            # 避免列表已是新状态、详情还停在旧的“paused / 需恢复”。
+            self._show_detail()
         else:
             self.detail.clear()
 
@@ -184,19 +249,23 @@ class TaskManagerDialog(QDialog):
         if not task_id:
             return
         task = self.service.get_task(task_id)
-        force_budget = False
+        budget_action = None
+        budget_percent = 50
         if task is not None and task.progress.get("budget_blocked"):
-            if QMessageBox.question(
-                self, "预算已超限",
-                "该任务已达到预算上限。是否已人工确认，允许超预算继续？",
-            ) != QMessageBox.StandardButton.Yes:
+            reason = str(task.progress.get("budget_block_reason") or "该任务已达到预算上限。")
+            dialog = BudgetRecoveryDialog(reason, self)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
-            force_budget = True
-        asyncio.ensure_future(self._resume_async(task_id, force_budget))
+            budget_action, budget_percent = dialog.choice()
+        asyncio.ensure_future(self._resume_async(task_id, budget_action, budget_percent))
 
-    async def _resume_async(self, task_id: str, force_budget: bool) -> None:
+    async def _resume_async(
+        self, task_id: str, budget_action: str | None, budget_percent: int,
+    ) -> None:
         try:
-            await self.service.resume_task(task_id, force_budget=force_budget)
+            await self.service.resume_task(
+                task_id, budget_action=budget_action, budget_percent=budget_percent,
+            )
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(self, "恢复失败", str(exc))
         self.refresh()
@@ -231,6 +300,12 @@ class RecoveryDialog(QDialog):
         self.table.itemSelectionChanged.connect(self._show_actions)
 
         self.force = QCheckBox("已人工核验外部副作用，允许强制重新投递")
+        self.turns = QTableWidget(0, 4)
+        self.turns.setHorizontalHeaderLabels(["Turn", "会话", "原因", "发现时间"])
+        self.turns.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.turns.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.turns.horizontalHeader().setStretchLastSection(True)
+        self.turns.setMaximumHeight(160)
         self.actions = QTextBrowser()
         self.actions.setMaximumHeight(150)
 
@@ -248,12 +323,26 @@ class RecoveryDialog(QDialog):
         row.addWidget(self.force)
         row.addStretch(1)
 
+        self.turn_done = QPushButton("Turn 确认已完成")
+        self.turn_done.clicked.connect(lambda: self._resolve_turn("confirmed_done"))
+        self.turn_not_done = QPushButton("Turn 确认未执行")
+        self.turn_not_done.clicked.connect(lambda: self._resolve_turn("confirmed_not_done"))
+        self.turn_abandon = QPushButton("Turn 终止链")
+        self.turn_abandon.clicked.connect(lambda: self._resolve_turn("abandoned"))
+        turn_row = QHBoxLayout()
+        for button in (self.turn_done, self.turn_not_done, self.turn_abandon):
+            turn_row.addWidget(button)
+        turn_row.addStretch(1)
+
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         box.rejected.connect(self.reject)
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("进程中断后的 uncertain 投递不会自动重放。请先核对外部副作用，再选择动作。"))
         layout.addWidget(self.table, 1)
+        layout.addWidget(QLabel("中断 Turn 的人工核验（pending 不自动重放）"))
+        layout.addWidget(self.turns)
+        layout.addLayout(turn_row)
         layout.addWidget(QLabel("审批记录"))
         layout.addWidget(self.actions)
         layout.addLayout(row)
@@ -285,6 +374,31 @@ class RecoveryDialog(QDialog):
             self.table.selectRow(0)
         else:
             self.actions.setHtml("<i>当前没有 uncertain 投递。</i>")
+        pending_turns = self.service.pending_turn_verifications()
+        self.turns.setRowCount(len(pending_turns))
+        for row, item in enumerate(pending_turns):
+            for col, value in enumerate((
+                item["turn_id"], item["session_id"], item["reason"], item["created_at"],
+            )):
+                cell = QTableWidgetItem(str(value))
+                if col == 0:
+                    cell.setData(Qt.ItemDataRole.UserRole, item["turn_id"])
+                self.turns.setItem(row, col, cell)
+        if pending_turns:
+            self.turns.selectRow(0)
+
+    def _resolve_turn(self, status: str) -> None:
+        row = self.turns.currentRow()
+        if row < 0:
+            return
+        cell = self.turns.item(row, 0)
+        if cell is None:
+            return
+        turn_id = cell.data(Qt.ItemDataRole.UserRole)
+        if not turn_id:
+            return
+        self.service.resolve_turn_verification(turn_id, status)
+        self.refresh()
 
     def _show_actions(self) -> None:
         delivery_id = self._selected()

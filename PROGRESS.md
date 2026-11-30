@@ -4,12 +4,13 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P4 通过；可靠性 P0/P1 完成（有边界）；产品化与 Supervisor 最小版本已交付；P5 安装包已生成，A01–A10 部分通过**
+- 当前阶段：**P0–P6、P7（Web 独立验证）、P8（Native Agent 协议与集成）与 P9（Web Agent 接入 Runtime）通过；P8 模型回合待联网验收**
 - 当前分支：`main`
 - 最近更新：2026-11-30
-- 最近提交：`1fceab7 feat(product): add agent windows, supervisor, and P5 installer`
-- 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`）
-- 约束：V1.0 只验收 API Agent；Web Agent 仅完成机制 P0，不进入发布门禁；Supervisor 已解冻并以普通 Agent 能力配置实现
+- 最近提交：`1fceab7 feat(product): add agent windows, supervisor, and P5 installer`（P6 改动未提交）
+- 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/WEB-AGENT.md`）
+- 运行方式：**当前阶段从源码直接启动 GUI**（`start-gui.cmd`），安装包与安装向导开发暂停
+- 约束：四条路线并存（API / Web / Native / A2A）；Web 已作为普通 Agent 接入 Runtime（P9），仅 Open WebUI 预设；Native 用官方 Codex + ChatGPT 账号，不引入第三方模型 Key；A2A 仅保留路线
 
 ## 阶段门禁
 
@@ -25,7 +26,11 @@
 | 可靠性 P1 | 外部副作用幂等与缓存复用、Task 预算强制、多 Agent 聚合、Task UI | **通过（有明确边界）** | `docs/RELIABILITY-P1.md`、`artifacts/acceptance/p1_*.json` |
 | 产品化 | 独立会话窗口、模型绑定、实时工具/事件、启停干预、记忆入口 | **通过（真实桌面）** | `artifacts/acceptance/p5_product_acceptance.json`、`p5_installed_app.png` |
 | Supervisor | 普通 Agent 配置、本地事件记录、规则告警、按需模型分析、自动暂停 | **最小可用版本通过（真实桌面）** | `tests/test_supervisor.py`、`p5_product_acceptance.json` |
-| P5 | Windows 打包、A01–A10 验收 | **安装包与安装/启动通过；A05/A06/A09 待补** | `dist/installer/AgentWorkbench-Setup-0.1.0.exe`、`p5_product_acceptance.json` |
+| P5 | Windows 打包、A01–A10 验收 | **安装包与安装/启动通过；A05/A06/A09 待补；后续暂停** | `dist/installer/AgentWorkbench-Setup-0.1.0.exe`、`p5_product_acceptance.json` |
+| P6 | 三项必要修正（只读不缓存、幂等不误阻塞、预算三动作）+ GUI 商业化 + 启动性能 | **通过（真实桌面）** | `artifacts/acceptance/p6_*.png`、本节记录 |
+| P7 | Web Agent 独立验证环境：真实网页登录/持久化 Profile/收发/流式/停止/新会话 + 本地 MCP 闭环 | **通过（真实网页 + 真实工具）** | `artifacts/acceptance/web_tool_loop.jsonl`、`web_09_tool_loop_chat.png` |
+| P8 | Native Agent：官方 Codex app-server（stdio JSON-RPC）接入 Runtime/路由/审批/取消/恢复 + GUI 账号入口 | **协议与集成通过；模型回合待联网验收** | `docs/CODEX-NATIVE.md`、`artifacts/acceptance/codex_native_probe.json`、`codex_native_e2e.json`、`codex_gui_*.png` |
+| P9 | Web Agent 接入 Runtime：账号/浏览器池/普通 Agent 路由/会话恢复/多账号隔离 + GUI 入口 | **通过（真实网页 + 真实工具）** | `docs/WEB-AGENT.md`、`artifacts/acceptance/web_agent_e2e.json`、`web_gui_*.png` |
 
 ## P0 结论
 
@@ -34,7 +39,7 @@
 - 官方 `FileSystem`、`WindowsWorkspace.run`、`SqliteConversationStore`、`Memory`、`TieredCompaction` 均真实跑通。
 - 官方 `Coder` 不作为 V1.0 基座：捆绑 `delegate_task`，工具契约不符，Windows shell 不可控。
 - OpenAI/Anthropic 原生只有适配器与构造测试，本机无 Key，真实成功调用未验证。
-- Web Agent：Chromium + MutationObserver 机制通过；`WebPlaywrightAdapter` 五方法在本地 fixture 通过；未登录真实平台，不承诺兼容性。
+- Web Agent：已在真实 Open WebUI 网页完成登录、收发、流式、停止、新会话与本地 MCP 工具闭环（见 P7）；ChatGPT/Claude 条款禁止，未适配。
 
 ## 已落地架构
 
@@ -85,6 +90,143 @@
 | A09 | 本地记忆查看/编辑/删除 | 部分（UI 已有，本轮未真实桌面验证） |
 | A10 | 安装、启动、卸载 | 安装/启动通过，卸载未执行 |
 
+## P6 产品体验记录（2026-11-30）
+
+用户明确：**RELIABILITY-P1 认可，不再启动新的基础设施补强阶段**。只修三项直接影响正常使用的问题，其余全部转入“Agent 能否真正干活、软件是否好用”。
+
+### 三项必要修正
+
+1. **动态只读操作不再走副作用账本**
+   - `runtime/side_effects.py` 新增 `READ_ONLY` 策略与 `is_read_only_command()`：`git status/diff/log/show`、`dir/ls/Get-ChildItem`、`Get-Content/type`、`pwd/whoami/Get-Location/Test-Path`。
+   - 含重定向（`>`/`<`）或 `Out-File/Set-Content/Add-Content/New-Item/Remove-Item/Move-Item/Copy-Item/Rename-Item/Clear-Content/Tee-Object` 的命令不会被误判为只读；`echo` 已从只读名单移除。
+   - `reserve()`/`begin()` 对只读命令直接返回 `None`：不创建/读取 `external_effects`，不被历史 `started/uncertain` 阻塞，也不缓存结果；`session_worker._on_tool_call()` 兼容 `None`。
+2. **幂等保护收敛到异常恢复与不确定副作用**
+   - `run_command` 成功结果不复用，新调用重新执行；并行同键命令等首调结束再执行；`failed/denied/discarded` 可重试；`uncertain` 仍阻塞到人工核验。
+   - `write_file`/`apply_patch` 仅在相同 `delivery`/`turn` 内复用，且复用前重读文件校验内容与 `post_sha256`。
+3. **预算改为三种显式用户动作**
+   - 删除 `BudgetReport.overridden` 与永久 `budget_override`；`evaluate()` 不再读该标志，旧标志无法永久绕过。
+   - 新增 `raise_budget_limits()`（每类上限取 `max(旧上限×1.5, 实用量×1.1, 旧上限+1)`）与 `clear_budget_limits()`。
+   - Runtime 提供 `resume_task_with_budget` / `resume_task_without_budget`，共用 `_resume_after_budget_action()`：清标记、写 `last_budget_action`、持久化新预算、恢复 Task 与暂停协作、记 `budget_events`。
+   - UI 新增 `BudgetRecoveryDialog`：追加预算（5–500%，默认 50%）/ 解除限制 / 结束任务；不再有“超预算继续”开关。
+
+### GUI 与性能
+
+- `ui/theme.py` 统一 Fusion + `Segoe UI Variable` 中性蓝主题，覆盖工具栏、侧边栏、表格、按钮、Tab、滚动条。
+- 主窗口改为商业化侧边栏：品牌 `AgentWorkbench`、“多 Agent 本地工作台”、搜索、会话列表两行（名称 + 状态·模型）、底部“本地 Runtime · 源码运行”；header 卡片显示会话/模型/工作目录。
+- 独立 `SessionWindow` 增加 `记忆`、`打开目录`；聊天改气泡式；主窗口与独立窗口都在加载/新消息后滚到底部（`QTimer.singleShot(0, ...)`）。
+- 主窗口切换会话先刷 header 与“正在加载会话…”，再延迟渲染，并用 `_load_token` 防旧加载覆盖。
+- `app.py` 加入启动 splash 与延迟导入（provider / harness / memory / conversation），并提供 `AGENT_WORKBENCH_STARTUP_PROBE` 探针。
+- 启动性能：**总启动 3.3–3.65s**（import 0.54–0.56s、splash 2.70–2.94s、窗口 2.64–2.86s），常驻内存 **≈133MB**；优化前为 4.7–5.7s / ≈200MB。
+
+### 真实桌面证据
+
+- `artifacts/acceptance/p6_product_ui.png`：主窗口 + “桌面 Agent B”独立窗口并排，主题、会话列表、聊天、工具表、操作按钮全部正常。
+- `artifacts/acceptance/p6_budget_dialog.png`：便携数据目录实例中，`task_budget_demo` 超限后点“恢复”弹出“任务预算已超限”对话框（`max_tokens 已超限（100 / 100）` + 处理方式 + 追加比例）。
+- 实际执行“追加预算 50%”：任务由 `paused` 变 `running`，`budget_json` 由 `max_tokens=100` 变 `150`，`progress` 中 `budget_blocked`/`budget_override` 均已清除、`last_budget_action=limit_raised`，`budget_events` 记 `用户追加 50% 预算`，`external_effects` 为 0。
+- 任务管理对话框刷新修正：`refresh()` 保留原选中行并强制重画详情，避免“列表已是 running、详情仍显示 paused/需恢复”。
+
+### 验收口径
+
+- 不再用 offscreen/mock/fixture/单测单独宣称体验通过；体验结论只来自真实桌面操作。
+- 单测：**41 项通过**（新增只读绕过、预算追加/清除、Runtime 预算动作）。
+
+## P7 Web Agent 通道记录（2026-11-29）
+
+定位：**独立技术验证环境，不作为正式产品依赖**。正式产品不内嵌、不启动、不绑定 Open WebUI；验证环境放在 `.p0tmp\openwebui`，与主 venv（3.12）分离，Open WebUI 用自带 venv（3.11.18 / 0.13.5）。
+
+### 合规前置
+
+- ChatGPT / Claude 网页版条款明文禁止自动化操作，因此**未**对其打开登录窗口，也未做 DOM 适配；本条不再论证。
+
+### 已落地的代码（主仓 `src/agent_workbench/`）
+
+- `adapters/web_playwright.py`：`WebChatProfile` 全部平台字段可选（留空走通用信号）；`_wait_ready()`（等输入框，超时抛 `AdapterNotAvailable` 并标 `login_required`）、`_dismiss_overlays()`、tiptap 走键盘输入 + Enter 兜底、`wait_for_completion` 用“正文非空且稳定 1.0s”作通用完成判据、`get_output` 先剥按钮/行号再取文本。
+- `adapters/web_profiles.py`：Open WebUI 选择器 profile（平台专属部分集中在此，通用交互留在 adapter）。
+- `mcp_server.py`：官方 MCP SDK 2.x `MCPServer`，暴露 `read_file`/`write_file`/`list_dir`/`run_command`；`AW_MCP_ROOT` 限定根、路径越界拒绝、危险命令拦截、UTF-8 统一、300s 超时、20k 截断。
+- `mcp_client.py`：`LocalMCPClient`（stdio，显式 `errlog`，`model_dump(by_alias=True)` 取 `inputSchema`）。
+- `runtime/web_tool_loop.py`：`build_protocol()` / `parse_tool_call()`（fenced + 平衡 JSON 双路，可穿透 Open WebUI 代码块的“折叠/保存/复制/行号”污染）/ `WebToolLoop.run()`（空回复催一次、逐轮 JSONL 审计、`FINAL:` 收尾、上限 12 轮）。
+- `scripts/web_login_profile.py`（可见窗口人工登录，不读凭据）、`scripts/web_platform_probe.py`（任意平台 DOM 体检）。
+
+### 真实证据
+
+- 适配器端到端：`start_ms 1837`、首答 `5590ms`、二答 `4442ms`、停止 `61ms`、新会话后输入框可用；生成中事件 45 个。
+- 完整闭环（`artifacts/acceptance/web_tool_loop.jsonl` 8 行 + `web_tool_loop_report.json`）：7 轮工具调用，`list_dir → read_file(README) → read_file(calc.py) → read_file(test_calc.py) → run_command(pytest, 2 failed) → write_file(calc.py) → run_command(pytest, 4 passed)`，模型自行总结 `FINAL`；`elapsed_s 39.7`、`wall_s 48.0`、`pytest_exit 0`。
+- 截图：`web_09_tool_loop_chat.png`（真实网页对话，含工具结果回填与 FINAL 结论）、`web_04_first_reply.png`、`web_03_chat_home.png`。
+- 单测：**46 项通过**（新增 `tests/test_web_tool_loop.py` 5 项：fenced 解析、代码块污染解析、FINAL 不误判、无关 JSON 忽略、协议含工具）。
+
+### 验证环境说明（不属于交付物）
+
+- `ark_proxy.py`：本机 OpenAI 兼容网关（`127.0.0.1:9099`，对外 `aw-chat`，上游火山方舟接入点）。存在原因：Open WebUI 会拉 `/models` 并挑中视频模型，而方舟 chat 模型 id 不可直调。仅验证环境使用。
+- Open WebUI 连接配置只能改 `data/webui.db` 的 `config` 表并重启，`OPENAI_API_CONFIGS` 环境变量在 0.13.5 不生效。
+
+## P8 Native Agent（Codex App Server，2026-11-30）
+
+定位：把官方 Codex 作为**普通 Agent** 接进现有 Runtime，不复制执行器、不改核心状态机、不引入第三方模型 Key。
+
+### 接入方式
+
+- `adapters/codex_app_server.py`：进程池 + stdio JSON-RPC 2.0（换行分帧、请求/响应关联、服务端请求分发、通知多播）。一个进程服务多个线程，线程自带 `cwd`。
+- `adapters/codex_native.py`：`AgentAdapter` 五方法实现；`thread/start`/`thread/resume`/`turn/start`/`turn/interrupt`；事件映射到现有 `text_delta`/`tool_call`/`tool_result`/`completed`；审批按会话权限自动裁决并逐条落系统消息。
+- `adapters/registry.py`：显式声明四条路线（API / Web / Native / A2A），GUI 直接渲染；A2A 仅保留入口。
+- `application/codex_accounts.py` + `ui/codex_account_dialog.py`：账号读取、浏览器登录、设备码登录、退出；独立事件循环，Qt 不阻塞；登录后让运行时进程池失效，下一轮自动用新凭据。
+- Runtime：`session_worker` 对 `adapter_type=codex` 跳过 API Key 与 Pydantic 会话历史，其余（Turn、预算、消息、协作、Supervisor）完全复用。
+
+### 账号与配置边界
+
+- 共享模式复用 `~/.codex` 登录态；独立模式用 `%LOCALAPPDATA%\AgentWorkbench\codex_home`。
+- 只以 `-c mcp_servers={}`、`-c notify=[]` 做**进程内**覆盖，屏蔽全局 MCP 与 turn 结束钩子；不写、不改 `~/.codex/config.toml`。
+- 不读取、不复制、不打印 token；只渲染 `account/read` 的邮箱/套餐。
+
+### 真实证据
+
+- `scripts/codex_probe.py --home shared`：6.6s 完成 `initialize → account/read → thread/start`，返回真实 ChatGPT Plus 账号与 `gpt-6.2-astra`；报告 `artifacts/acceptance/codex_native_probe.json`。
+- 独立目录：`account/read` 返回未登录 + `requiresOpenaiAuth=true`；`account/login/start` 返回真实 `auth.openai.com` 链接与 `loginId`；`account/login/cancel` 返回 `canceled`。
+- `scripts/codex_e2e.py --timeout 60`：真实建会话 → `turn/start` → 60s 无助手消息 → `stop_session` → turn `cancelled`、session `idle`；报告 `codex_native_e2e.json`。
+- GUI：`codex_gui_main.png`（工具栏“Codex 账号”）、`codex_gui_account.png`（已登录/未登录、共享/独立切换）、`codex_gui_new_session.png`（Native Agent 选中后模型锁定为 Codex）。
+
+### 阻塞（如实记录）
+
+- 本机 `chatgpt.com:443` 与 `api.openai.com` 均不可达（TCP 不通、HTTP 超时），因此 `turn/start` 之后模型请求没有返回；未用任何第三方模型替代验收。
+- 需要用户在可访问 ChatGPT 的网络下点一次“浏览器登录/设备码登录”，再发一条消息，即可完成 P8 的模型回合验收。
+
+### 验收口径
+
+- 单测 **60 项通过**（新增 `tests/test_codex_native.py` 14 项：权限策略、线程存储、事件映射、审批应答、四路线清单、账号归一化、登录后进程池重建）。
+- `compileall` 通过；`pytest` 全量无回归。
+
+## P9 Web Agent 接入 Runtime（2026-11-30）
+
+定位：把"网页里已登录的对话"接成普通 Agent，与 API / Native / A2A 并存，不重构核心。
+
+### 落地方式
+
+- `adapters/web_profiles.py`：账号清单与浏览器目录（`%LOCALAPPDATA%\AgentWorkbench\web_accounts.json`、`web_profiles/<id>`），支持复用已有目录；中文名追加哈希避免 id 冲突；`WebSessionStore` 保存 `session_id → account_id / conversation_url`。
+- `adapters/web_browser.py`：按账号复用 persistent context；同一目录不允许两个 Chromium。
+- `adapters/web_agent.py`：`AgentAdapter` 五方法；每轮先 `goto` 上次 URL，再 attach page、跑工具循环、把 `page.url` 写回；工具事件映射为 Runtime 事件，token 记 0。
+- `adapters/registry.py`：Web 路由开放；未绑定账号时抛 `AdapterNotAvailable`。
+- `runtime/session_worker.py`：Web 跳过 API Key 与会话历史；`failed/failure` 映射为 ERROR（同时修掉 Codex 同类隐患）。
+- `application/service.py`：`ensure_web_model()`、账号 CRUD、`web_account_busy()`、Web 会话必绑工作目录。
+- `mcp_server.py` / `mcp_client.py`：`AW_MCP_PERMS` 按会话权限过滤工具清单。
+- GUI：主窗口「Web 账号」入口、账号对话框（新增/登录/检查/移除）、新建会话选 Web Agent + 账号，模型锁定 `Web（浏览器账号）`。
+
+### 真实证据
+
+- `scripts/web_agent_e2e.py --timeout 180` → `web_agent_e2e.json`，`ok=true`：
+  - remember 21.9s「已记住」；
+  - tool 44.0s：幻觉工具记 `error`、`read_file` 成功，答「第一行的一级标题是「计算器项目」」；
+  - restore 15.2s：重建 `AppService` 后同一会话答「你让我记住的数字是 731。」；
+  - isolated 30.6s：未登录账号失败并提示 `/auth`。
+- GUI：`web_gui_main.png`、`web_gui_accounts.png`、`web_gui_new_account.png`、`web_gui_new_session.png`。
+- 平台化：`scripts/web_agent_platform.py --timeout 120` → `web_agent_platform.json`，`ok=true`：路由可用、Web 会话写入 `task_sessions`、普通回合 `idle`、Supervisor 对失败账号记录 `turn_failed`/`session_failed`。
+- 单测 **69 passed**（新增 `tests/test_web_accounts.py` 9 项）；`compileall src` 通过。
+
+### 修复的真实缺陷
+
+- 网页完成判定曾把模型名 "aw-chat" 当答案：改为只取 `.markdown-prose`，正文稳定 1.8s（done 时 0.6s）。
+- 测试等待基线错误：改为发送前记录助手消息数，等消息数增长。
+- 工具失败曾被记成 success：适配器改发 `error`，Runtime 兼容 `failed/failure`。
+- GUI 工具栏动作创建后未加入布局；中文账号 id 撞车；对话框按钮英文——均已修。
+
 ## 未完成 / 风险
 
 - P1 的“双窗口”已完成：主窗口可打开多个独立 `SessionWindow`，共用一个 Runtime。
@@ -95,18 +237,33 @@
 - 项目/共享任务记忆与记忆管理 UI 已完成基础版；手动压缩、压缩可观测性、记忆 ACL/TTL 未实现，详见 `docs/MEMORY-AUDIT.md`。
 - Supervisor 最小可用版本已交付：本地事件记录、重复失败/任务阻塞/无进展规则、提醒与可选自动暂停、按需模型分析；告警表跳转目标 Agent、删除配置归档监督会话仍待补。
 - P5 安装包已生成并完成静默安装/启动；干净 Win11 机器、卸载、签名与升级尚未验收；A05/A06/A09 仍需真实桌面补测。
-- Web Agent 未验证真实 ChatGPT/Claude DOM、账号资格、服务条款、验证码/风控。
+- Web Agent 已作为普通 Agent 接入 Runtime（P9），真实跑通账号隔离、会话恢复、工具失败状态；仍只有 Open WebUI 预设，Web 作为协作收件方/发件方的真实往返、文件上传、模型切换未实测；ChatGPT/Claude 因条款禁止不做适配。
 - 独立后台 Runtime 进程未做；V1.0 采用单进程 + Runtime 无 Qt 依赖，关闭窗口由托盘保活。
 - `SummarizingCompaction` 可能有损；原始审计仍在 DB，但 UI 尚未标注“已压缩”。
 - 监督会话把本地记录摘要作为用户消息注入，内容正确但呈现方式可进一步收敛。
+- Native Agent（Codex）协议与 Runtime 集成已过：真实握手/账号读取/建线程/停止可用；但本机 `chatgpt.com` 不可达，模型回合与登录回调未验收；审批目前按会话权限自动裁决并留痕，不是逐次弹窗；Codex 若不发 `thread/tokenUsage/updated`，预算只统计回合与工具调用。
 
 ## 下一步
 
 1. 真实桌面补测 A05/A06/A09：多 Agent 协作、长任务暂停/恢复/停止、记忆查看/编辑/删除。
 2. 补监督告警双击跳转目标 Agent、删除配置时归档监督会话、摘要消息展示优化。
-3. 在干净 Win11 机器验证安装/卸载/升级与 SmartScreen，补齐安装包签名。
+3. **安装包与安装向导：暂停**（干净 Win11、卸载、签名、SmartScreen 一并冻结；不做无收益投入）。
 4. 补真实 HTTP/API 工具时，先设计服务端幂等键透传和查询接口；没有这些能力时继续使用 `uncertain_only`。
 5. 为 `apply_patch` 增加真实模型端到端缓存/冲突验收，并处理目标文件被外部修改时的失效策略。
 6. 完成手动压缩/重置、压缩事件留档、记忆 TTL/来源/冲突提示与项目实体表。
-7. Web Agent 另立 V1.1 P0：逐平台登录、DOM 选择器、完成信号、服务条款评估。
-8. 收集真实使用反馈，按影响面迭代，不再新增独立基础设施建设阶段。
+7. Web Agent 后续：补 Web→API 协作往返、文件上传、模型切换实测；按需做自定义平台选择器编辑与账号目录清理入口。
+8. 联网后完成 P8 模型回合验收：GUI 登录 → 发一条消息看流式输出、工具调用、停止与续聊；再补一次 Codex 与 API Agent 的协作往返。验收通过后再决定是否加逐次审批弹窗。
+9. 以“Agent 能否真正干活 + 软件是否好用”为唯一判断标准继续迭代：启动速度、内存、界面响应、多 Agent 协作效率、操作步数；不影响核心功能的问题记为技术债务，不扩建基础设施。
+
+
+
+
+## Session-Centric 增量（2026-11-30）
+
+- 状态：**R0–R5 已完成并通过监督复核，R6 文档与 Git 收尾中。** Migration 8 已落地；AgentProfile、会话订阅、持久事件日志、通用协作图和会话中心 UI 已接通。
+- 文档：`docs/ADR-SESSION-CENTRIC.md`、`docs/SESSION-CENTRIC-AUDIT.md`、`docs/DATA-MODEL-SESSION-CENTRIC.md`、`docs/migrations/down_8.sql`；批次证据在 `artifacts/acceptance/session_centric/`。
+- 数据：真实库已备份并迁移到 8（备份 `workbench_pre_m8_20261130_092417.db`）；新增 `agents`、订阅/收件箱/事件日志、`subscription_wake_grants`、`permission_grants`、`turn_verifications`、`session_wake_ledger`、连接状态三列。
+- 运行时：同一 Session 多 active 协作、多订阅来源；通信并行、Turn 按 SessionWorker 串行；Observe 默认、Wake 必须 grant；关键事件先落库再分发；subscription Turn 与 inbox consumed 同事务；跨订阅按 collaboration 分组去重；cooldown/限流按批执行；历史补读；启动时追平进程停机事件；claimed→uncertain 人工核验；归档/删除会停用/清理订阅。
+- UI：侧栏会话中心、配置库、新建会话语义、三状态 Pill、订阅面板、通用有向图协作创建、人工核验入口；拓扑同对会话多协作保留平行边。
+- 验证：全量 `pytest -q` **109 passed（R6 final 49.61s）**；`compileall` 通过。真实 Codex 单轮、同 AgentProfile 多会话、双 active 协作、双订阅、8 秒空闲零模型调用、自动唤醒、多轮协作、跨进程重启续读均通过；R6 补 **600 秒空闲 Observe**（turns/messages/usage/tool_calls/adapter_instances/model_events 全 0）与 **运行中强杀恢复**（Turn→interrupted、`turn_verifications` pending、无自动重放）。DeepSeek 仍为 402，未伪装成功。
+- 未完成（非阻塞边界）：真实鼠标拖动拓扑/托盘/多窗口手工操作仍以 offscreen 冒烟为主；外部 Codex/Web 断线重连依赖 Adapter 上报，未做网络故障注入；`wake_ledger` 24h 清理未做长时运行；拓扑仍是 Session 节点 + 每协作平行边，未升级每协作独立图层；`idx_inbox_collab_event` 由 `InboxRepository.__init__` 创建，未纳入 Migration 8。

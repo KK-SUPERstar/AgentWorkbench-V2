@@ -27,5 +27,6 @@ class SessionDeps:
     max_output_chars: int = 20_000
     default_command_timeout: float = 120.0
     collaboration: ActiveCollaboration | None = None
+    peer_signals: Callable[[str | None], list[dict[str, Any]]] | None = None
     memory_context: str = ""
     side_effects: Any | None = None

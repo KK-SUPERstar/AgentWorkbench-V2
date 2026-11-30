@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from pydantic_ai import Agent
@@ -10,13 +11,39 @@ from pydantic_ai_harness.memory import SqliteMemoryStore
 from agent_workbench.config import DEFAULT_MAX_READ_CHARS, memory_dir
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.providers.factory import build_model, model_settings
-from agent_workbench.tools.collaboration_tools import finish_collaboration, list_peers, send_message
+from agent_workbench.tools.collaboration_tools import (
+    finish_collaboration,
+    get_peer_status,
+    list_peers,
+    send_message,
+)
 from agent_workbench.tools.context import SessionDeps
 from agent_workbench.tools.workspace_tools import apply_patch, git_status, run_command, write_file
 
 
 def _read_tools() -> list[str]:
     return ["read_file", "list_files", "search_files"]
+
+
+def _tool_allowed(session: Session, name: str) -> bool:
+    policy = session.tool_policy or {}
+    allowed = {str(item) for item in (policy.get("allow") or [])}
+    denied = {str(item) for item in (policy.get("deny") or [])}
+    if name in denied:
+        return False
+    return not allowed or name in allowed
+
+
+def _memory_namespace(session: Session, deps: SessionDeps) -> str:
+    scope = session.memory_scope or "session"
+    if scope == "agent" and session.agent_id:
+        return f"agent-{session.agent_id}"
+    if scope == "workspace" and session.workspace_path:
+        digest = hashlib.sha1(session.workspace_path.encode("utf-8")).hexdigest()[:16]
+        return f"workspace-{digest}"
+    if scope == "collaboration" and deps.collaboration is not None:
+        return f"collaboration-{deps.collaboration.collaboration_id}"
+    return f"session-{session.id}"
 
 
 def build_agent(
@@ -32,17 +59,18 @@ def build_agent(
     workspace = Path(session.workspace_path).expanduser() if session.workspace_path else None
     if workspace is not None:
         capabilities.append(WindowsWorkspace(str(workspace)))
-        file_tools = _read_tools()
-        capabilities.append(
-            FileSystem(
-                root_dir=str(workspace),
-                tools=file_tools,
-                max_read_chars=DEFAULT_MAX_READ_CHARS,
-                max_read_lines=2000,
-                max_list_results=500,
-                max_search_results=200,
+        file_tools = [name for name in _read_tools() if _tool_allowed(session, name)]
+        if file_tools:
+            capabilities.append(
+                FileSystem(
+                    root_dir=str(workspace),
+                    tools=file_tools,
+                    max_read_chars=DEFAULT_MAX_READ_CHARS,
+                    max_read_lines=2000,
+                    max_list_results=500,
+                    max_search_results=200,
+                )
             )
-        )
 
     # Reuse the official compaction stack: cheap tool-result clearing first,
     # then an LLM summary only when the history is still near the window.
@@ -63,22 +91,30 @@ def build_agent(
         capabilities.append(
             Memory(
                 store,
-                namespace=f"session-{session.id}",
+                namespace=_memory_namespace(session, deps),
                 agent_name="workbench",
                 inject_memory=True,
             )
         )
 
-    if session.permissions.get("read", True):
+    if session.permissions.get("read", True) and _tool_allowed(session, "git_status"):
         tools.append(git_status)
-    if session.permissions.get("terminal", False):
+    if session.permissions.get("terminal", False) and _tool_allowed(session, "run_command"):
         tools.append(run_command)
     if session.permissions.get("write", False):
-        tools.append(write_file)
-        tools.append(apply_patch)
+        if _tool_allowed(session, "write_file"):
+            tools.append(write_file)
+        if _tool_allowed(session, "apply_patch"):
+            tools.append(apply_patch)
 
     if deps.collaboration is not None and deps.collaboration.mode == "active":
-        tools.extend([list_peers, send_message, finish_collaboration])
+        collaboration_tools = [
+            (list_peers, "list_peers"),
+            (get_peer_status, "get_peer_status"),
+            (send_message, "send_message"),
+            (finish_collaboration, "finish_collaboration"),
+        ]
+        tools.extend(tool for tool, name in collaboration_tools if _tool_allowed(session, name))
 
     permission_text = ", ".join(k for k, v in session.permissions.items() if v) or "无"
     workspace_text = str(workspace) if workspace else "（未设置工作目录，仅聊天）"
@@ -93,8 +129,10 @@ def build_agent(
         c = deps.collaboration
         instructions += (
             f"\nYou are in a collaboration with session '{c.peer_name}' ({c.peer_session_id}). "
-            "Use list_peers to see authorized targets, send_message to hand work to a peer, and "
-            "finish_collaboration when the task is complete. Only those targets are authorized. "
+            "Use list_peers to see authorized targets, get_peer_status for a read-only status "
+            "snapshot when you need to know whether a peer is running or finished, send_message "
+            "to hand work to a peer, and finish_collaboration when the task is complete. "
+            "Do not poll get_peer_status in a loop. Only those targets are authorized. "
             "Do not invent messages or claim a peer replied.\n"
         )
     if deps.memory_context.strip():

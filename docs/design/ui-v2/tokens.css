@@ -1,0 +1,171 @@
+/* AgentWorkbench UI v2 — three-layer tokens
+ * Primitive -> semantic -> component. Never use primitive values directly in widgets.
+ */
+:root {
+  /* ---------- primitive ---------- */
+  --p-graphite-950: #0B0D10;
+  --p-graphite-900: #111419;
+  --p-graphite-850: #151920;
+  --p-graphite-800: #1A1F27;
+  --p-graphite-750: #202630;
+  --p-graphite-700: #252B35;
+  --p-graphite-600: #39414D;
+
+  --p-white-100: #EDF0F4;
+  --p-white-300: #A9B2BF;
+  --p-white-500: #7C8797;
+
+  --p-lime-400: #C8F26B;
+  --p-blue-400: #7FA6FF;
+  --p-purple-400: #C7A6FF;
+  --p-red-400: #FF7B72;
+  --p-amber-400: #F3C56B;
+  --p-green-400: #78E0A5;
+
+  --p-radius-6: 6px;
+  --p-radius-10: 10px;
+  --p-radius-14: 14px;
+  --p-radius-18: 18px;
+  --p-space-1: 4px;
+  --p-space-2: 8px;
+  --p-space-3: 12px;
+  --p-space-4: 16px;
+  --p-space-5: 20px;
+  --p-space-6: 24px;
+  --p-space-8: 32px;
+  --p-space-10: 40px;
+
+  /* ---------- semantic ---------- */
+  --canvas: var(--p-graphite-950);
+  --surface: var(--p-graphite-900);
+  --surface-raised: var(--p-graphite-850);
+  --surface-hover: var(--p-graphite-800);
+  --surface-strong: var(--p-graphite-750);
+  --border: var(--p-graphite-700);
+  --border-soft: #1C2129;
+
+  --text-primary: var(--p-white-100);
+  --text-secondary: var(--p-white-300);
+  --text-muted: var(--p-white-500);
+
+  --signal-live: var(--p-lime-400);
+  --signal-info: var(--p-blue-400);
+  --signal-native: var(--p-purple-400);
+  --signal-danger: var(--p-red-400);
+  --signal-warning: var(--p-amber-400);
+  --signal-success: var(--p-green-400);
+
+  --focus-ring: rgba(200, 242, 107, 0.45);
+  --selection-bg: rgba(200, 242, 107, 0.11);
+  --danger-bg: rgba(255, 123, 114, 0.12);
+  --warning-bg: rgba(243, 197, 107, 0.12);
+  --info-bg: rgba(127, 166, 255, 0.12);
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+
+  --type-display: 28px/34px var(--font-display);
+  --type-h1: 20px/28px var(--font-display);
+  --type-h2: 15px/22px var(--font-ui);
+  --type-body: 13px/20px var(--font-ui);
+  --type-small: 11.5px/18px var(--font-ui);
+  --type-micro: 9.5px/14px var(--font-ui);
+  --type-code: 11px/18px var(--font-mono);
+
+  --radius-control: var(--p-radius-6);
+  --radius-card: var(--p-radius-10);
+  --radius-modal: var(--p-radius-14);
+  --radius-composer: var(--p-radius-18);
+
+  --motion-hover: 120ms;
+  --motion-panel: 180ms;
+  --motion-modal: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* ---------- component ---------- */
+  --button-primary-bg: var(--text-primary);
+  --button-primary-fg: #0B0D10;
+  --button-primary-hover: #FFFFFF;
+
+  --button-secondary-bg: var(--surface-raised);
+  --button-secondary-border: var(--border);
+  --button-secondary-fg: var(--text-primary);
+
+  --input-bg: var(--surface-raised);
+  --input-border: var(--border);
+  --input-focus-border: rgba(200, 242, 107, 0.55);
+  --input-placeholder: var(--text-muted);
+
+  --agent-row-bg: transparent;
+  --agent-row-hover: var(--surface-raised);
+  --agent-row-selected: var(--surface-strong);
+  --agent-row-selected-bar: var(--signal-live);
+
+  --tool-card-bg: #0E1116;
+  --tool-card-head: #0B0E12;
+  --tool-card-border: var(--border-soft);
+
+  --graph-node-bg: rgba(17, 20, 25, 0.96);
+  --graph-node-border: #2A313C;
+  --graph-node-selected: rgba(200, 242, 107, 0.55);
+  --graph-edge: #39414D;
+  --graph-edge-active: var(--signal-live);
+}
+
+
+/* ---------- light theme (optional; dark remains default) ---------- */
+[data-theme="light"] {
+  --canvas: #F6F7F9;
+  --surface: #FFFFFF;
+  --surface-raised: #F1F3F6;
+  --surface-hover: #E9EDF2;
+  --surface-strong: #E1E6EC;
+  --border: #D8DEE6;
+  --border-soft: #E8ECF1;
+
+  --text-primary: #15181D;
+  --text-secondary: #4E5866;
+  --text-muted: #7A8494;
+
+  --signal-live: #5C8A00;
+  --signal-info: #2F5FD0;
+  --signal-native: #6B45C9;
+  --signal-danger: #C02B22;
+  --signal-warning: #946200;
+  --signal-success: #1F7A4C;
+
+  --focus-ring: rgba(92, 138, 0, 0.38);
+  --selection-bg: rgba(120, 180, 0, 0.12);
+  --danger-bg: rgba(192, 43, 34, 0.08);
+  --warning-bg: rgba(148, 98, 0, 0.09);
+  --info-bg: rgba(47, 95, 208, 0.09);
+
+  --button-primary-bg: #15181D;
+  --button-primary-fg: #FFFFFF;
+  --button-primary-hover: #2A2F37;
+
+  --button-secondary-bg: #FFFFFF;
+  --button-secondary-border: #D8DEE6;
+  --button-secondary-fg: #15181D;
+
+  --input-bg: #FFFFFF;
+  --input-border: #D8DEE6;
+  --input-focus-border: rgba(92, 138, 0, 0.55);
+  --input-placeholder: #7A8494;
+
+  --agent-row-bg: transparent;
+  --agent-row-hover: #F1F3F6;
+  --agent-row-selected: #E9EDF2;
+  --agent-row-selected-bar: #5C8A00;
+
+  --tool-card-bg: #FAFBFC;
+  --tool-card-head: #F4F6F8;
+  --tool-card-border: #E8ECF1;
+
+  --graph-node-bg: rgba(255, 255, 255, 0.96);
+  --graph-node-border: #D8DEE6;
+  --graph-node-selected: rgba(92, 138, 0, 0.55);
+  --graph-edge: #B9C2CE;
+  --graph-edge-active: #5C8A00;
+}

@@ -1,0 +1,36 @@
+{
+  "home_mode": "shared",
+  "steps": [
+    "initialize",
+    "account/read",
+    "thread/start"
+  ],
+  "codex_home": "C:\\Users\\admin\\.codex",
+  "command": "G:\\AgentWorkbench\\.p0tmp\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe",
+  "server": {
+    "userAgent": "AgentWorkbench/0.172.0 (Windows 10.0.22000; x86_64) unknown (AgentWorkbench; 0.1.0)",
+    "codexHome": "C:\\Users\\admin\\.codex",
+    "platformFamily": "windows",
+    "platformOs": "windows"
+  },
+  "account": {
+    "account": {
+      "type": "chatgpt",
+      "email": "（已隐藏）",
+      "planType": "plus",
+      "workspaceName": null
+    },
+    "userId": "（已隐藏）",
+    "requiresOpenaiAuth": true,
+    "workspaceRouting": {
+      "chatgptAccountId": "（已隐藏）",
+      "backendOrigin": "https://chatgpt.com",
+      "accountRoutingOverride": "NO_CONSTRAINT"
+    }
+  },
+  "thread_id": "01a22939-9c2a-7c92-9d0e-b59096cb776f",
+  "model": "gpt-6.2-astra",
+  "model_provider": "openai",
+  "elapsed_s": 6.6,
+  "ok": true
+}

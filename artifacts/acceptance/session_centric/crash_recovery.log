@@ -1,0 +1,5 @@
+PHASE2_BEFORE {"turns": 1, "status": "running"}
+PHASE2_AFTER_START {"turns": 1, "status": "interrupted", "error": "应用上次退出时该轮次未完成，需人工确认", "verification_count": 1, "worker_count": 0, "adapter_instances": 0}
+PHASE2_STABLE {"turns": 1, "status": "interrupted", "verification_count": 1, "running_or_queued": 0}
+CRASH_RECOVERY_OK turn_6ed01c1f398cd516
+CRASH_DB C:\Users\admin\AppData\Local\Temp\aw_crash_b0f4fedf\workbench.db

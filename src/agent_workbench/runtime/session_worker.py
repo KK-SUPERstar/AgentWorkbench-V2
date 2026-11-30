@@ -38,11 +38,17 @@ from agent_workbench.utils.redact import redact
 @dataclass
 class TurnRequest:
     text: str
-    trigger: str  # user | delivery
+    trigger: str  # user | delivery | subscription
     collaboration_id: str | None = None
     delivery_id: str | None = None
     source_turn_id: str | None = None
     causation_id: str | None = None
+    subscription_id: str | None = None
+    inbox_event_ids: tuple[str, ...] = ()
+    chain_depth: int = 0
+    trace_id: str | None = None
+    correlation_id: str | None = None
+    root_turn_id: str | None = None
 
 
 class SessionWorker:
@@ -112,6 +118,14 @@ class SessionWorker:
         self._queue.put_nowait(TurnRequest(text="", trigger="delivery"))
         self._refresh_queued_status()
 
+    def enqueue_subscription(self, inbox_event_ids: list[str]) -> None:
+        if self._closed:
+            return
+        self._queue.put_nowait(TurnRequest(
+            text="", trigger="subscription", inbox_event_ids=tuple(inbox_event_ids)
+        ))
+        self._refresh_queued_status()
+
     def _refresh_queued_status(self) -> None:
         session = self.repo.sessions.get(self.session_id)
         if session and session.status in (SessionStatus.IDLE.value, SessionStatus.PAUSED.value):
@@ -165,6 +179,52 @@ class SessionWorker:
                     delivery_id=delivery.id,
                     source_turn_id=delivery.source_turn_id,
                     causation_id=delivery.causation_id,
+                    chain_depth=delivery.chain_depth,
+                    trace_id=delivery.trace_id or delivery.source_turn_id,
+                    correlation_id=delivery.correlation_id,
+                    root_turn_id=(
+                        self.repo.turns.get(delivery.source_turn_id).root_turn_id
+                        if delivery.source_turn_id and self.repo.turns.get(delivery.source_turn_id)
+                        else delivery.source_turn_id
+                    ),
+                )
+            elif request.trigger == "subscription":
+                anchor = next(
+                    (
+                        item for item in (
+                            self.repo.inbox.get(inbox_id)
+                            for inbox_id in request.inbox_event_ids
+                        ) if item is not None
+                    ),
+                    None,
+                )
+                anchor_collab = (
+                    str(anchor.payload.get("collaboration_id") or "") or None
+                    if anchor is not None else None
+                )
+                items = self.repo.inbox.claim_pending(
+                    self.session_id, collaboration_id=anchor_collab
+                )
+                if not items:
+                    items = self.repo.inbox.claim(self.session_id, request.inbox_event_ids)
+                if not items:
+                    continue
+                sub = self.repo.subscriptions.get(items[0].subscription_id)
+                collab = (
+                    self.repo.collaborations.get(sub.collaboration_id)
+                    if sub and sub.collaboration_id else None
+                )
+                request = TurnRequest(
+                    text=self._format_subscription_events(items),
+                    trigger="subscription",
+                    collaboration_id=sub.collaboration_id if sub else None,
+                    subscription_id=sub.id if sub else items[0].subscription_id,
+                    inbox_event_ids=tuple(item.id for item in items),
+                    causation_id=items[0].event_id,
+                    chain_depth=int(items[0].payload.get("chain_depth", 0) or 0),
+                    trace_id=items[0].payload.get("trace_id"),
+                    correlation_id=items[0].payload.get("correlation_id"),
+                    root_turn_id=items[0].payload.get("root_turn_id"),
                 )
             self._turn_task = asyncio.create_task(self._process(request), name=f"turn-{self.session_id}")
             try:
@@ -184,20 +244,45 @@ class SessionWorker:
                     ):
                         self._set_status(SessionStatus.IDLE.value)
 
+    @staticmethod
+    def _format_subscription_events(items) -> str:
+        lines = [
+            "【系统订阅事件】以下内容是事件通知，不是用户消息，也不是对端直接发给你的聊天。",
+            "只根据事件状态决定是否行动；不要声称看到了未提供的内容。",
+        ]
+        for item in items:
+            payload = item.payload or {}
+            source = payload.get("source_session_id") or payload.get("sender_session_id") or "unknown"
+            status = payload.get("status") or "unknown"
+            detail = ""
+            if payload.get("tool_name"):
+                detail = f" tool={payload.get('tool_name')}"
+            if payload.get("error"):
+                detail = f"{detail} error={str(payload.get('error'))[:180]}"
+            lines.append(
+                f"- seq={item.event_seq} kind={item.kind} source={source} status={status}"
+                f"{detail} chain={payload.get('chain_depth', 0)}"
+            )
+        lines.append("如需细节，请使用工具读取；不要轮询，也不要伪造对端回复。")
+        return "\n".join(lines)
+
     async def _process(self, request: TurnRequest) -> None:
         session = self.repo.sessions.get(self.session_id)
         if session is None:
             return
         if session.archived:
             return
+        self._set_connection("connecting")
         model_config = self.repo.models.get(session.model_config_id)
         if model_config is None:
             self._append_note("模型配置不存在，无法执行。")
+            self._set_connection("disconnected")
             self._set_status(SessionStatus.FAILED.value)
             return
-        api_key = self.credentials.load(model_config.credential_ref)
-        if not api_key:
+        api_key = self.credentials.load(model_config.credential_ref) if model_config.credential_ref else None
+        if not api_key and session.adapter_type not in ("codex", "web_playwright"):
             self._append_note("模型缺少可用的 API Key，请在模型管理中重新配置。")
+            self._set_connection("auth_missing")
             self._set_status(SessionStatus.FAILED.value)
             return
 
@@ -212,15 +297,34 @@ class SessionWorker:
                 self._set_status(SessionStatus.PAUSED.value)
                 return
 
-        turn = self.repo.turns.create(
-            turn_id=new_id("turn"),
+        turn_id = new_id("turn")
+        trace_id = request.trace_id or new_id("trace")
+        correlation_id = request.correlation_id or trace_id
+        turn_kwargs = dict(
+            turn_id=turn_id,
             session_id=self.session_id,
             trigger=request.trigger,
             collaboration_id=request.collaboration_id,
             source_delivery_id=request.delivery_id,
             task_id=task_id,
+            subscription_id=request.subscription_id,
+            inbox_event_id=request.inbox_event_ids[0] if request.inbox_event_ids else None,
+            chain_depth=request.chain_depth,
+            trace_id=trace_id,
+            correlation_id=correlation_id,
+            causation_id=request.causation_id,
+            root_turn_id=request.root_turn_id or turn_id,
             status=TurnStatus.RUNNING.value,
         )
+        if request.inbox_event_ids:
+            # The Turn and the consumed inbox rows are one durable boundary.
+            # If either write fails, neither is committed; startup can then
+            # mark a leftover claim uncertain instead of silently re-running.
+            with self.repo.db.transaction() as conn:
+                turn = self.repo.turns.create(**turn_kwargs, _conn=conn)
+                self.repo.inbox.mark_consumed(request.inbox_event_ids, _conn=conn)
+        else:
+            turn = self.repo.turns.create(**turn_kwargs)
         self._current_turn_id = turn.id
         self._tool_effects.clear()
         self._current_request = request
@@ -236,13 +340,29 @@ class SessionWorker:
         )
         self.repo.turns.set_running(turn.id)
         self._set_status(SessionStatus.RUNNING.value)
-        self.event_bus.emit("turn_started", self.session_id, turn_id=turn.id, trigger=request.trigger)
+        self.event_bus.emit(
+            "turn_started", self.session_id, turn_id=turn.id,
+            trigger=request.trigger, collaboration_id=request.collaboration_id,
+            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
+            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
+            root_turn_id=turn.root_turn_id,
+        )
 
         # Persist the incoming prompt before any network call.
         if request.trigger == "user":
             msg = self.repo.messages.add(
                 message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
                 role=MessageRole.USER.value, kind=MessageKind.TEXT.value, content=request.text,
+            )
+            self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
+        elif request.trigger == "subscription":
+            msg = self.repo.messages.add(
+                message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
+                role=MessageRole.USER.value, kind=MessageKind.NOTE.value, content=request.text,
+                metadata={
+                    "subscription_id": request.subscription_id,
+                    "inbox_event_ids": list(request.inbox_event_ids),
+                },
             )
             self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
         else:
@@ -276,6 +396,11 @@ class SessionWorker:
     async def _run_agent(self, session: Session, model_config, api_key: str, turn: Turn, request: TurnRequest) -> None:
         workspace = Path(session.workspace_path).expanduser() if session.workspace_path else Path.cwd()
         collaboration = self._build_collaboration(request.collaboration_id, turn.id)
+        peer_signals = None
+        if collaboration is not None:
+            peer_signals = lambda target=None: self.manager.peer_signals(
+                self.session_id, target, collaboration_id=collaboration.collaboration_id
+            )
         memory_context = ""
         if self.memory is not None:
             try:
@@ -291,10 +416,15 @@ class SessionWorker:
             max_output_chars=DEFAULT_MAX_TOOL_OUTPUT_CHARS,
             default_command_timeout=DEFAULT_COMMAND_TIMEOUT,
             collaboration=collaboration,
+            peer_signals=peer_signals,
             memory_context=memory_context,
             side_effects=self._side_effects,
         )
-        conversation = await self.conversations.load(session.id)
+        conversation = (
+            None
+            if session.adapter_type in ("codex", "web_playwright")
+            else await self.conversations.load(session.id)
+        )
         adapter = create_adapter(
             session.adapter_type,
             session=session,
@@ -317,11 +447,23 @@ class SessionWorker:
                 self._on_tool_call(turn, event.data)
             elif event.kind == "tool_result":
                 self._on_tool_result(turn, event.data)
+            elif event.kind == "approval":
+                self._on_codex_approval(turn, event.data)
+            elif event.kind == "warning":
+                message = str(event.data.get("message") or "").strip()
+                if message:
+                    label = "Codex" if session.adapter_type == "codex" else "Web"
+                    self.event_bus.emit("error", self.session_id, message=f"{label}：{redact(message)}")
 
         adapter.set_event_handler(on_adapter_event)
         try:
             await adapter.send_message(request.text)
             await adapter.wait_for_completion()
+        except Exception:
+            adapter_state = getattr(adapter, "connection_state", "unknown")
+            if adapter_state != "unknown":
+                self._set_connection(str(adapter_state))
+            raise
         finally:
             self._adapter = None
 
@@ -330,8 +472,8 @@ class SessionWorker:
             output = "".join(assistant_text)
         if not output.strip():
             raise RuntimeError("模型运行结束但没有返回最终结果")
-        usage = adapter.usage_dict()
-        final_result = adapter.result
+        usage = adapter.usage_dict() if hasattr(adapter, "usage_dict") else {}
+        final_result = getattr(adapter, "result", None)
 
         msg = self.repo.messages.add(
             message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
@@ -354,7 +496,15 @@ class SessionWorker:
                 self.event_bus.emit("error", self.session_id, message=f"共享记忆写入失败：{redact(str(exc))}")
         self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
         self.event_bus.emit("assistant_done", self.session_id, turn_id=turn.id, text=output)
-        self.event_bus.emit("turn_finished", self.session_id, turn_id=turn.id, status=TurnStatus.COMPLETED.value, usage=usage)
+        self.event_bus.emit(
+            "turn_finished", self.session_id, turn_id=turn.id,
+            status=TurnStatus.COMPLETED.value, usage=usage,
+            collaboration_id=request.collaboration_id,
+            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
+            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
+            root_turn_id=turn.root_turn_id,
+        )
+        self._set_connection("connected")
         self._set_status(SessionStatus.IDLE.value)
 
         if request.delivery_id:
@@ -424,14 +574,15 @@ class SessionWorker:
             try:
                 assert self._side_effects is not None
                 effect = self._side_effects.reserve(tool_name, args, call_id)
-                if effect.status == "succeeded":
-                    self.event_bus.emit(
-                        "tool_effect", self.session_id, turn_id=turn.id,
-                        status="duplicate_detected", tool_name=tool_name,
-                        idempotency_key=effect.idempotency_key,
-                        policy=effect.policy,
-                    )
-                self._tool_effects[call_id] = effect.idempotency_key
+                if effect is not None:
+                    if effect.status == "succeeded":
+                        self.event_bus.emit(
+                            "tool_effect", self.session_id, turn_id=turn.id,
+                            status="duplicate_detected", tool_name=tool_name,
+                            idempotency_key=effect.idempotency_key,
+                            policy=effect.policy,
+                        )
+                    self._tool_effects[call_id] = effect.idempotency_key
             except Exception as exc:  # noqa: BLE001
                 self.event_bus.emit(
                     "error", self.session_id,
@@ -446,6 +597,8 @@ class SessionWorker:
         text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, default=str)
         payload = _parse_payload(text)
         status = str(payload.get("status") or ("denied" if data.get("outcome") == "denied" else "success"))
+        if status in ("failed", "failure"):
+            status = ToolCallStatus.ERROR.value
         if status not in {s.value for s in ToolCallStatus}:
             status = ToolCallStatus.SUCCESS.value
         started = self._tool_started.pop(call_id, None)
@@ -491,6 +644,35 @@ class SessionWorker:
         # indefinitely past the Task budget.
         self._check_mid_turn_budget(turn, phase="tool_result")
 
+    def _on_codex_approval(self, turn: Turn, data: dict[str, Any]) -> None:
+        """Codex asks its client to approve a command/patch; we answer by policy.
+
+        The decision must be visible: a user who granted terminal permission
+        deserves to see exactly what ran without a prompt.
+        """
+        kind = str(data.get("approval_kind") or data.get("kind") or "approval")
+        decision = str(data.get("decision") or "")
+        summary = str(data.get("summary") or "").strip()
+        label = {
+            "command": "执行命令",
+            "file_change": "修改文件",
+            "permissions": "额外权限",
+            "user_input": "请求补充信息",
+        }.get(kind, kind)
+        verdict = {
+            "accept": "已允许",
+            "decline": "已拒绝",
+            "granted": "已授予",
+            "declined": "已拒绝",
+            "auto_answer": "已自动答复",
+        }.get(decision, decision)
+        text = f"Codex 审批（{label}）：{summary} → {verdict}"
+        self._append_note(text, turn_id=turn.id)
+        self.event_bus.emit(
+            "codex_approval", self.session_id, turn_id=turn.id,
+            kind=kind, decision=decision, summary=summary,
+        )
+
     def _check_mid_turn_budget(self, turn: Turn, *, phase: str) -> bool:
         if not turn.task_id or self._budget_stop:
             return False
@@ -534,6 +716,10 @@ class SessionWorker:
             self.event_bus.emit(
                 "turn_finished", self.session_id, turn_id=turn.id,
                 status=TurnStatus.CANCELLED.value, budget_stop=True,
+                collaboration_id=request.collaboration_id,
+                chain_depth=turn.chain_depth, trace_id=turn.trace_id,
+                correlation_id=turn.correlation_id, causation_id=turn.causation_id,
+                root_turn_id=turn.root_turn_id,
             )
             if request.delivery_id:
                 self.bus.requeue(request.delivery_id, "任务预算暂停，等待恢复")
@@ -541,7 +727,13 @@ class SessionWorker:
         self.repo.turns.finish(turn.id, TurnStatus.CANCELLED.value, error="用户停止")
         self._append_note("本轮已由用户停止；已保存的工具调用记录保留。", turn_id=turn.id)
         self._set_status(SessionStatus.IDLE.value)
-        self.event_bus.emit("turn_finished", self.session_id, turn_id=turn.id, status=TurnStatus.CANCELLED.value)
+        self.event_bus.emit(
+            "turn_finished", self.session_id, turn_id=turn.id,
+            status=TurnStatus.CANCELLED.value, collaboration_id=request.collaboration_id,
+            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
+            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
+            root_turn_id=turn.root_turn_id,
+        )
         if request.delivery_id:
             self.bus.mark_failed(request.delivery_id, "用户停止，投递未完成")
 
@@ -552,8 +744,24 @@ class SessionWorker:
         self._clear_effects()
         self.repo.turns.finish(turn.id, TurnStatus.FAILED.value, error=message)
         self._append_note(f"本轮执行失败：{message}", turn_id=turn.id)
+        lower = message.lower()
+        self._set_connection(
+            "auth_expired"
+            if any(token in lower for token in (
+                "401", "unauthorized", "authentication", "invalid api key",
+                "login required", "login_required", "not logged in", "未登录", "登录已失效",
+            ))
+            else "disconnected"
+        )
         self._set_status(SessionStatus.FAILED.value)
-        self.event_bus.emit("turn_finished", self.session_id, turn_id=turn.id, status=TurnStatus.FAILED.value, error=message)
+        self.event_bus.emit(
+            "turn_finished", self.session_id, turn_id=turn.id,
+            status=TurnStatus.FAILED.value, error=message,
+            collaboration_id=request.collaboration_id,
+            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
+            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
+            root_turn_id=turn.root_turn_id,
+        )
         if request.delivery_id:
             # If any tool ran, an external side effect may have happened; mark uncertain.
             tool_rows = self.repo.tool_calls.list_by_turn(turn.id)
@@ -578,9 +786,20 @@ class SessionWorker:
         except Exception:
             pass
 
+    def _set_connection(self, state: str) -> None:
+        self.repo.sessions.set_connection_state(self.session_id, state)
+        self.event_bus.emit(
+            "session_connection", self.session_id, state=state,
+        )
+
     def _set_status(self, status: str) -> None:
         self.repo.sessions.set_status(self.session_id, status)
-        self.event_bus.emit("session_status", self.session_id, status=status)
+        request = getattr(self, "_current_request", None)
+        collaboration_id = getattr(request, "collaboration_id", None) if request else None
+        self.event_bus.emit(
+            "session_status", self.session_id, status=status,
+            collaboration_id=collaboration_id,
+        )
 
     @staticmethod
     def _usage_dict(result) -> dict[str, Any]:

@@ -15,15 +15,32 @@ from agent_workbench.utils.ids import new_id
 LOCAL_CACHE = "local_cache"
 SERVER_IDEMPOTENT = "server_idempotent"
 UNCERTAIN_ONLY = "uncertain_only"
+READ_ONLY = "read_only"
 
 SIDE_EFFECT_TOOLS = {"write_file", "apply_patch", "run_command"}
 
-# Only read-only shell commands may opt into local result reuse. Arbitrary
-# commands can have side effects that a local cache cannot prove safe.
-_SAFE_COMMAND = re.compile(
+# Dynamic read-only commands must always observe current state. They are never
+# cached and never participate in idempotency replay. Keep this list
+# conservative: a false positive would only add unnecessary audit work, while a
+# false negative could return stale directory/git content.
+_READ_ONLY_COMMAND = re.compile(
     r"(?i)^\s*(git\s+(status|diff|log|show)|dir\b|ls\b|get-childitem\b|"
-    r"get-content\b|type\b|echo\b|pwd\b|whoami\b|get-location\b|test-path\b)"
+    r"get-content\b|type\b|pwd\b|whoami\b|get-location\b|test-path\b)"
 )
+_WRITE_TOKENS = (
+    "out-file", "set-content", "add-content", "new-item", "remove-item",
+    "move-item", "copy-item", "rename-item", "clear-content", "tee-object",
+)
+
+
+def is_read_only_command(command: str) -> bool:
+    text = (command or "").strip()
+    if not text or not _READ_ONLY_COMMAND.search(text):
+        return False
+    if re.search(r"[<>]", text):
+        return False
+    lower = text.lower()
+    return not any(token in lower for token in _WRITE_TOKENS)
 
 
 def args_hash(args: dict[str, Any] | None) -> str:
@@ -50,7 +67,7 @@ def policy_for(tool_name: str, args: dict[str, Any] | None) -> str:
         return LOCAL_CACHE
     if tool_name == "run_command":
         command = str((args or {}).get("command") or "")
-        return LOCAL_CACHE if _SAFE_COMMAND.search(command) else UNCERTAIN_ONLY
+        return READ_ONLY if is_read_only_command(command) else UNCERTAIN_ONLY
     if tool_name == "http_request":
         return SERVER_IDEMPOTENT if (args or {}).get("idempotency_key") else UNCERTAIN_ONLY
     return UNCERTAIN_ONLY
@@ -133,10 +150,16 @@ class SideEffectManager:
         )
 
     def reserve(self, tool_name: str, args: dict[str, Any], call_id: str):
-        """Create/lookup the effect before the adapter executes the tool."""
+        """Create/lookup the effect before the adapter executes the tool.
+
+        Dynamic read-only commands return None: they must always execute and
+        observe current state, and must never create a replayable cache entry.
+        """
         canonical = canonical_args(tool_name, args)
-        digest = args_hash(canonical)
         policy = policy_for(tool_name, args)
+        if policy == READ_ONLY:
+            return None
+        digest = args_hash(canonical)
         scope = self._scope(tool_name, policy)
         key = make_key(scope, tool_name, canonical)
         effect = self.repo.external_effects.start(
@@ -167,11 +190,16 @@ class SideEffectManager:
             return same_tool[0]
         return None
 
-    async def begin(self, tool_name: str, args: dict[str, Any]) -> EffectDecision:
+    async def begin(self, tool_name: str, args: dict[str, Any]) -> EffectDecision | None:
         canonical = canonical_args(tool_name, args)
         digest = args_hash(canonical)
         pending = self._take_pending(tool_name, digest)
         policy = pending.policy if pending else policy_for(tool_name, args)
+        if policy == READ_ONLY:
+            # Deliberately no external_effects row: current git status, diff,
+            # directory listing and file reads must never be answered from a
+            # historical result or blocked by a previous uncertain run.
+            return None
         scope = pending.scope if pending else self._scope(tool_name, policy)
         key = pending.key if pending else make_key(scope, tool_name, canonical)
         effect = self.repo.external_effects.get_by_key(key)

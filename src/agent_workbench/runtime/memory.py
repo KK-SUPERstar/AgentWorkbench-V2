@@ -5,8 +5,6 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic_ai_harness.memory import SqliteMemoryStore
-
 
 AGENT_NAME = "workbench"
 MAIN_FILE = "MEMORY.md"
@@ -46,10 +44,20 @@ class MemoryService:
     def __init__(self, database: str | Path, *, project_id: str = "default"):
         self.database = Path(database)
         self.database.parent.mkdir(parents=True, exist_ok=True)
-        self.store = SqliteMemoryStore(database=self.database)
         self.project_id = project_id
+        self._store = None
         self._ready = False
         self._lock = asyncio.Lock()
+
+    @property
+    def store(self):
+        if self._store is None:
+            # The Harness memory capability imports a large tool graph; load it
+            # on first memory access, not when the GUI starts.
+            from pydantic_ai_harness.memory import SqliteMemoryStore
+
+            self._store = SqliteMemoryStore(database=self.database)
+        return self._store
 
     async def _ensure(self) -> None:
         if self._ready:
