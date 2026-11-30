@@ -173,4 +173,4 @@
   - 原生面包屑（`AW_SESSION_TRACE=1` → `%TEMP%\aw_session_trace.log`）显示 `on_create_begin → controller_created → on_create_end`，之后无 `on_destroy_*`，崩溃发生在引擎/视图存活期，而非我们的销毁路径。
 - 处置：能力开关化。`flutter_window.cpp` 的 `SessionWindowsEnabled()` 只认 `AW_SESSION_WINDOWS=1`；默认构建 `openSession` 直接返回 `unsupported`，Dart 侧通过 `supportsSessionWindows` 隐藏入口按钮，**默认产物不会走到该路径**。
 - 验收（默认路径安全）：`scripts/acceptance_ui_s7d_window.py` → `artifacts/migration/s7d/window_result.json`，`gated.ok=true`：probe 收到 `PlatformException(unsupported, …)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；同脚本 `crash_repro` 在开关打开时复现第二窗口（是否崩溃按运行记录，属竞态）。
-- 结论：B8-09 功能未交付，阻塞在本机 Flutter Windows 多引擎实例；源码、通道与 UI 已就绪，待引擎侧修复或改用「单引擎多 View」方案后打开开关复验。
+- 结论（2026-12-01 用户决定）：B8-09 **转为延期交付项**，不再投入多引擎排查；实现、通道、开关与本文故障记录全部保留，默认禁用，不计入 r11 本次验收门槛。恢复方式：引擎侧修复或改「单引擎多 View」后设 `AW_SESSION_WINDOWS=1` 复验。

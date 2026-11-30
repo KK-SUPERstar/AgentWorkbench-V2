@@ -1,6 +1,6 @@
 # 01 · 原有功能清单（迁移基线，逐项核对）
 
-> 状态图例：`—` 未开始 / `WIP` 开发中 / `✅` 已迁移并有真实证据 / `N/A` 明确不迁移（需说明）。
+> 状态图例：`—` 未开始 / `WIP` 开发中 / `✅` 已迁移并有真实证据 / `N/A` 明确不迁移（需说明）/ `DEFERRED` 延期交付（已实现但默认禁用，不计入本次 r11 门槛，需注明原因与开关）。
 > 「源」= 现有 PySide6 实现位置；「目标」= Flutter 实现位置；「API」= 对应 REST/WS 端点。
 
 ## A. 后端领域能力（必须 100% 保留，只加传输层）
@@ -130,7 +130,7 @@
 | B8-06 | 记忆对话框（旧版单会话记忆编辑） | `memory_dialog.py` | `frontend/lib/ui/dialogs/memory_file_dialog.dart` | ✅ |
 | B8-07 | 会话记忆归档对话框 | `session_memory_archive.py` | `frontend/lib/ui/dialogs/session_dialogs.dart` | ✅ |
 | B8-08 | 删除会话确认（归档/彻底删除/保留记忆） | `#_prompt_delete_session` | `frontend/lib/ui/dialogs/session_dialogs.dart` | ✅ |
-| B8-09 | 独立会话窗口（大窗会话，可多开） | `session_window.py`、`focus_window_v2.py` | `frontend/lib/windows/session_window.dart` + `frontend/windows/runner/session_window.cpp` | WIP（引擎阻塞，ISSUE-022） |
+| B8-09 | 独立会话窗口（大窗会话，可多开） | `session_window.py`、`focus_window_v2.py` | `frontend/lib/windows/session_window.dart` + `frontend/windows/runner/session_window.cpp` | **DEFERRED**（延期交付，ISSUE-022；实现与开关保留、默认禁用） |
 | B8-10 | 连接对话框（本机/远端连接信息） | `dialogs_v2.py#ConnectDialog` | `frontend/lib/ui/dialogs/accounts_dialog.dart` | ✅ |
 | B8-11 | 工作目录必需提示 | `#_prompt_workspace_required` | `frontend/lib/ui/pages/workbench_page.dart` | ✅ |
 
@@ -167,6 +167,7 @@
 
 ### S7d 核对结果（2026-12-01）
 
-- 70 项功能：**68 ✅ / 1 WIP（B8-09）/ 1 N/A**，未完成项仅剩独立会话窗口。
+- 70 项功能：**69 通过 / 1 DEFERRED（B8-09）/ 1 N/A**，全部可交付项已通过真实桌面验收。
+- B8-09 于 2026-12-01 经用户决定转为延期交付：实现（`sessionWindowMain`、`SessionWindow`、`agent_workbench/windows` 通道、`AttachedBackendSupervisor`）与开关（`AW_SESSION_WINDOWS`）保留，默认 `supportsSessionWindows=false`，不计入 r11 门槛；原因见 `06-ISSUES.md#ISSUE-022`。
 - 本轮转正：`B1-07`（托盘三项行为，`s7c/tray_result.json` ok=true）、`B9-07`（提示仅一次，phase2 `hint_not_repeated=true`）、`B2-02`（真实桌面 Markdown，`s7b3/capture/printwindow.png`）。
-- `B8-09` 的 Dart/原生实现与通道已就绪，但第二引擎间歇 `0xC0000005`（ISSUE-022），默认构建以下：`supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏。
+- `B8-09` 延期交付后仍保留完整实现与开关：第二引擎间歇 `0xC0000005`（ISSUE-022），默认构建 `supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏；`AW_SESSION_WINDOWS=1` 可重新进入该路径复验。
