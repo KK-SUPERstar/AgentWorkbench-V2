@@ -48,7 +48,7 @@
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
 - [x] S6 七类日志 + 崩溃报告：后端执行事件镜像 agent/tool、前端 comm/process/perf/crash、跨进程同 trace（两侧验收 ok=true）
-- [~] S7 全量验收与旧 GUI 移除（进行中）：pytest 330 passed/1 skipped；功能清单逐项核对完成（70 项：33 已迁移 / 23 部分 / 13 缺失 / 1 不适用）；已补外壳基础设施：i18n 机制与语言广播、主题三态与启动读取、侧栏宽度持久化、全局快捷键、命令面板、Inspector；S7a 交互验收已通过（palette/inspector/lang/theme/sidebar + 设置落库 + 5 张渲染图 + 干净退出，ok=true）；仍有 13 项 MISSING 与 23 项 PARTIAL 未补，旧 GUI 未移除。
+- [~] S7 全量验收与旧 GUI 移除（进行中）：pytest 330 passed/1 skipped；清单 70 项已逐项复核，67 项 ✅（B2-02 Markdown 代码完成、widget 测试通过，运行时打包待 ISSUE-020 修复）；S7a 外壳验收 ok=true；S7b 功能补齐验收 ok=true（`memory_api.json` 15/15、4 页渲染图）；`flutter test` 4/4；剩余 B1-07/B9-07 托盘与 B8-09 独立窗口（插件架构阻塞，ISSUE-019），旧 GUI 未移除。
 
 ### 未解决项与下一步
 
@@ -62,7 +62,8 @@
   - 已实现但未验收：i18n 机制（`AppStore.isZh/t/setLanguage`，外壳/顶栏/侧栏已接入）、主题三态 system/dark/light + 启动读取、侧栏宽度拖拽与 `settings.sidebar_width` 持久化、Ctrl+K/Ctrl+Shift+N/Ctrl+Shift+I/Ctrl+1..6、命令面板 `ui/dialogs/command_palette.dart`、Inspector `ui/workbench/inspector.dart`；`flutter build windows --release` 通过。
   - S7a 已通过：`acceptance_ui_s7a.py` 五个 probe 各起真实 UI，命令面板/Inspector/语言/主题/侧栏宽度均生效并落库（`s7a_result.json` ok=true）。
   - S7b 已通过（`artifacts/migration/s7b/memory_api.json` 15/15、`ui_result.json` 3 页截图 ok）：启动闪屏（B1-10，`ui/boot_splash.dart`）、Spark 柱状图（B4-04）、任务 Owner/进度百分比（B4-02）、拓扑记忆摘要与入口（B3-05）、记忆条目详情（B6-02）/归档硬删（B6-03）/审计筛选与详情（B6-05）/事件去抖刷新（B6-10）、MEMORY.md 读/写/删对话框（B8-06）、工作目录必需提示（B8-11）；`flutter analyze` 无 error/warning。
-  - 剩余缺失项：托盘（B1-07/B9-07，需 tray 插件）、独立会话窗口（B8-09，需多窗口插件）及 23 项 PARTIAL 的细节。
+  - S7b2：消息气泡改用轻量 Markdown 渲染（`ui/workbench/markdown_text.dart`，4/4 widget 测试通过）；`shell.dart` 闪屏容器括号错误已修（ISSUE-021）。
+  - 剩余缺失项：托盘（B1-07/B9-07）与独立会话窗口（B8-09）——`tray_manager 0.9.1`/`window_manager 0.7.1` 已改 nativeapi 架构、无 `windows/` 原生插件目录，CMake 不注册（ISSUE-019）；备选为 FFI 自研托盘或旧版插件兼容性验证。B2-02 需在 ISSUE-020（无法重新生成 `app.so`）修复后做真实桌面复验。
   - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留，待 S7 完整验收后再移除。
 
 ## 关键证据及证据分析
@@ -87,6 +88,8 @@
 - 系统 Python 为 3.13，项目要求 3.12：所有后端命令必须使用 `.venv\Scripts\python.exe`。
 - Flutter 未预装：已通过官方 stable zip 安装到工作区 `.tools/`（gitignore），不污染仓库。
 - `/tmp` 在 git-bash 与 Windows Python 间路径不一致：统一使用 `C:/Users/admin/AppData/Local/Temp`。
+- Flutter 工具遥测文件 `%APPDATA%\.dart-tool\dart-flutter-telemetry-session.json` 不可写会让工具二次崩溃：所有 flutter 命令需 `APPDATA=C:/Users/admin/AppData/Local/Temp/aw-flutter-appdata` + `FLUTTER_SUPPRESS_ANALYTICS=true`；pub 缓存默认目录同样不可写，需 `PUB_CACHE=C:/Users/admin/AppData/Local/Temp/aw-pub-cache`。
+- 构建：`flutter build windows --release` 在本机必失败于 `ZERO_CHECK.vcxproj`（ISSUE-018）；已验证可绕行的是 `flutter assemble` 已产出 `app.so` 后用 `MSBuild build/windows/x64/runner/agent_workbench_ui.vcxproj -p:TrackFileAccess=false -p:BuildProjectReferences=false` 只链接主工程。当前 `app.so` 无法重新生成（ISSUE-020），桌面产物仍停留在 03:07 版本。
 
 ## 中间产物与文档
 

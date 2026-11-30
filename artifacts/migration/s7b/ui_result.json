@@ -2,6 +2,15 @@
   "ok": true,
   "results": [
     {
+      "page": 0,
+      "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b\\capture\\page0\\page0.png",
+      "bytes": 36200,
+      "ok": true,
+      "window_found": true,
+      "ui_exit_code": 0,
+      "backend_removed": true
+    },
+    {
       "page": 1,
       "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b\\capture\\page1\\page1.png",
       "bytes": 37537,

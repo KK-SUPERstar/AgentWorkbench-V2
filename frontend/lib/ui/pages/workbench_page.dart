@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../workbench/composer.dart';
 import '../workbench/error_card.dart';
+import '../workbench/markdown_text.dart';
 import '../workbench/status_bar.dart';
 import '../workbench/tool_card.dart';
 
@@ -341,10 +342,7 @@ class _Bubble extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            SelectableText(
-              message.content,
-              style: TextStyle(fontSize: 12.5, height: 1.5, color: colors.text),
-            ),
+            MarkdownText(message.content),
           ],
         ),
       ),
@@ -388,7 +386,7 @@ class _StreamingBubble extends StatelessWidget {
             if (text.isEmpty)
               Text('等待首个增量…', style: TextStyle(fontSize: 11, color: colors.text3))
             else
-              SelectableText(text, style: TextStyle(fontSize: 12.5, height: 1.5, color: colors.text)),
+              MarkdownText(text),
           ],
         ),
       ),

@@ -140,6 +140,7 @@ class AgentWorkbenchApp extends StatefulWidget {
   /// Test hook: run one interaction (`--probe=palette|inspector|lang|theme|sidebar`).
   final String? probe;
 
+
   @override
   State<AgentWorkbenchApp> createState() => _AgentWorkbenchAppState();
 }

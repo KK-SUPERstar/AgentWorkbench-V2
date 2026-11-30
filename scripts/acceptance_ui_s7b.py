@@ -104,7 +104,7 @@ def main() -> int:
         )
         print(json.dumps(payload, ensure_ascii=False))
         return 1
-    pages = [1, 4, 5]
+    pages = [0, 1, 4, 5]
     results = [run_page(page) for page in pages]
     ok = bool(results) and all(bool(item.get("ok")) for item in results)
     payload = {"ok": ok, "results": results}
