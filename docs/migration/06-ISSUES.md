@@ -51,6 +51,13 @@
 - 根因：追加首帧标记时新增了一个 `dispose()`，与已有的 `_searchController.dispose()` 方法重复。
 - 修复：合并为单一 `dispose()`（移除监听 + 释放控制器 + super）。
 
+## ISSUE-008 工具成功后状态栏仍显示"工具执行中"
+
+- 现象：`list_files` 卡片显示 `success`、耗时 252ms，但底部状态栏仍是"工具执行中 · list_files"，计数"工具 0/1"。
+- 根因：`LiveTool.finished` 只认 `completed/failed/denied/cancelled`，而后端工具成功状态是 `success`。
+- 修复：`finished` 改为"状态不在 running/pending/queued 即结束"，`failed` 覆盖 failed/denied/timeout/error。
+- 验证：重跑 `acceptance_ui_s3.ps1`，截图状态栏恢复为"空闲"，工具计数 1/1。
+
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。

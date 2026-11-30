@@ -1,0 +1,17 @@
+﻿{
+    "ui_pid":  40996,
+    "backend_port":  23482,
+    "session_id":  "sess_3be892f1b66dc2b0",
+    "screenshot":  "G:\\AgentWorkbench\\artifacts\\migration\\s3\\s3_workbench.png",
+    "screenshot_bytes":  53740,
+    "ui_stream_delta_lines":  14,
+    "ui_tool_card_lines":  1,
+    "assistant_messages":  "æµå¼åºç­ï¼ç¬¬ä¸æ®µï¼ç¬¬äºæ®µï¼å®æã | å·¥å\u0085·å·²æ§è¡ï¼è¿æ¯æç»ç­æ¡ã",
+    "persisted_tool_calls":  [
+                                 "list_files"
+                             ],
+    "closed":  true,
+    "backend_json_removed":  true,
+    "python_child_alive_after_close":  false,
+    "state_root":  "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s3_ui_15b7607b"
+}

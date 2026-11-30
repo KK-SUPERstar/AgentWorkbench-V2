@@ -31,6 +31,9 @@
 | 2026-12-01 | S2 | `acceptance_ui_capture.ps1` + 像素采样：`#111A2B`/`#0B1220` 真实界面 | 通过 |
 | 2026-12-01 | S2 | `flutter analyze`（仅 info/deprecated）、`flutter test` 2/2 | 通过 |
 
+| 2026-12-01 | S3 | `acceptance_api_s3.py`：8 条增量、文本累积、消息落库、工具调用/结果、无错误、stop、退出 0 | 17/17 通过 |
+| 2026-12-01 | S3 | `acceptance_ui_s3.ps1`：前端 14 条增量、1 个工具卡、`list_files` 落库、截图、优雅关闭 | 通过 |
+
 ## 3. 证据登记
 
 | 日期 | 阶段 | 证据 | 结果 |

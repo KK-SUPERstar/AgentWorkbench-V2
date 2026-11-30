@@ -105,6 +105,27 @@
 
 已知边界：本轮截图曾出现纯白窗口，定位为"截图早于首帧呈现"，非渲染缺陷（见 `06-ISSUES.md` ISSUE-004）；S3 仍需真实流式对话验收。
 
+## S3 工作台（完成）
+
+实现（`frontend/lib/core/live_turn.dart`、`app_store.dart`、`ui/workbench/*`、`ui/pages/workbench_page.dart`）：
+
+- 实时状态：`LiveTurn`（文本增量、工具列表、状态、计时）/ `LiveTool`；`AppStore` 处理 `turn_started`、`assistant_delta`、`assistant_done`、`assistant_interrupted`、`tool_call`、`tool_result`、`turn_finished`、`turn_error`、`session_status`，并按会话保存错误载荷。
+- 渲染：历史消息（REST）+ 流式气泡 + 工具卡（参数/输出/错误/耗时，可折叠）+ 错误卡 + 执行状态栏。
+- 错误卡：中文标题/解释/可能原因/建议、HTTP 状态、`Retry-After` 倒计时、重试、继续（新请求）、查看日志（按 session 过滤的四类日志）、复制、原始错误（chain + traceback）。
+- 状态栏：模型/工具/空闲三态、计时、已完成工具计数、会话状态。
+- Composer：Enter 发送 / Shift+Enter 换行、停止/发送切换、工作目录绑定对话框、权限菜单（写入/终端）、记忆菜单（授予读取 本次/15 分钟/长期、记忆中心、记忆设置）。
+- 前端日志：`ui_stream_delta`、`ui_tool_card_opened` 写入同一 JSONL，可与后端行按 session/turn 对齐。
+
+真实验收：
+
+`scripts/acceptance_api_s3.py`（本地 OpenAI 兼容流式服务 `scripts/fake_openai_stream.py`，不调用外部 API）：17/17 通过——8 条 `assistant_delta`、文本"流式应答：第一段，第二段，完成。"、消息落库、`list_files` 工具调用与结果广播、工具结果落库、无 turn_error、stop 接口、后端退出码 0。
+
+`scripts/acceptance_ui_s3.ps1`（真实桌面 + 真实后端 + 假流式服务）：UI 收到 14 条增量（前端 agent.log）、1 个工具卡（tool.log）、`list_files` 持久化、截图 `artifacts/migration/s3/s3_workbench.png`（工具卡 success 252ms + 最终答案 + 状态栏 + Composer）、优雅关闭且无残留进程。
+
+修复：状态栏在 `list_files success` 后仍显示"工具执行中"，因 `finished` 未识别 `success`；改为"非 running/pending/queued 即结束"（见 `06-ISSUES.md` ISSUE-008）。
+
+残留：真实的第三方模型流式（DeepSeek/Ark/OpenAI）本轮未重复调用（已有 P0 证据），S7 若需要可用既有 Key 复验。
+
 ## 阶段记录模版
 
 - 阶段：Sx

@@ -62,6 +62,22 @@
 | 新增 | `scripts/diag_ui_tree.ps1` | 子窗口/尺寸诊断 |
 | 新增 | `artifacts/migration/s2/` | 截图与结果 JSON 证据 |
 
+## S3（2026-12-01）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `frontend/lib/core/live_turn.dart` | 实时轮次/工具状态 |
+| 修改 | `frontend/lib/core/app_store.dart` | 事件归约、流式状态、权限/目录/记忆动作、前端日志钩子 |
+| 新增 | `frontend/lib/ui/workbench/tool_card.dart` | 工具调用卡 |
+| 新增 | `frontend/lib/ui/workbench/error_card.dart` | 错误卡 + 日志对话框 |
+| 新增 | `frontend/lib/ui/workbench/status_bar.dart` | 执行状态栏 |
+| 新增 | `frontend/lib/ui/workbench/composer.dart` | 输入框与权限/目录/记忆入口 |
+| 修改 | `frontend/lib/ui/pages/workbench_page.dart` | 组装消息流、流式气泡、工具卡、错误卡、状态栏 |
+| 新增 | `scripts/fake_openai_stream.py` | 本地 OpenAI 兼容流式服务（验收用） |
+| 新增 | `scripts/acceptance_api_s3.py` | 流式 + 工具链路验收 |
+| 新增 | `scripts/acceptance_ui_s3.ps1` | 桌面端流式显示与生命周期验收 |
+| 新增 | `artifacts/migration/s3/` | 截图与结果 JSON |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。
