@@ -32,6 +32,7 @@
 | 日期 | 阶段 | 证据 | 结果 |
 |---|---|---|---|
 | 2026-12-01 | S0 | `flutter doctor`、`git bundle verify`、依赖 import | 通过 |
+| 2026-12-01 | S1 | `scripts/acceptance_api_s1.py`：握手/鉴权/健康/模型/会话/上下文/错误映射/WS/日志/trace/shutdown/进程退出 | 18/18 通过 |
 
 ## 4. 已知不验收项（如存在）
 
