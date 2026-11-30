@@ -7,7 +7,9 @@
 | `backup/pre-flutter-migration` | git 轻量标签 | 迁移前 main@0a2d644 完整提交 | `git checkout backup/pre-flutter-migration` |
 | `.snapshots/pre-flutter-migration.bundle` | git bundle | 全部历史与分支 | `git clone <bundle> <dir>` 或 `git fetch <bundle>` |
 | `feature/flutter-migration` 各阶段提交 | 分支历史 | 每阶段可单独 revert | `git revert <sha>` |
-| `feature/flutter-migration@b2c6075` | 分支 HEAD（S7 暂缓点） | S7b/S7b2 后的最新状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
+| `feature/flutter-migration@b2c6075` | 分支历史（S7 暂缓点） | S7b/S7b2 后的状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
+| `backup/pre-gui-removal` | git 轻量标签 | **移除旧 GUI 前**的完整状态 `ad6c274`（含 S7e 文档修正、r11 修订、托盘与门控窗口实现、旧 `ui/` 仍在） | `git checkout backup/pre-gui-removal` |
+| `.snapshots/pre-gui-removal.bundle` | git bundle（`--all`） | 19,510,936 B，`git bundle verify` 报告记录完整历史，含全部 20+ 迁移提交与标签 | `git clone .snapshots/pre-gui-removal.bundle <dir>` |
 
 ## 2. 回滚场景
 
@@ -47,7 +49,7 @@ git revert <阶段提交sha>                          # 生成反向提交，保
 
 - [ ] `git status` clean，HEAD 指向目标提交
 - [ ] `.venv` 依赖与 `pyproject` 一致（`pip install -e .` 后 `pytest` 全绿）
-- [ ] `python -m agent_workbench` 能启动旧 GUI
+- [ ] `python -m agent_workbench` 能启动 FastAPI 后端（`--help` 输出 `agent-workbench-server` 参数）；桌面端用 Flutter Release（`start-gui.cmd`）
 - [ ] 数据库可打开（`schema_migrations` 版本符合预期）
 
 ## 4. 记录
@@ -56,3 +58,9 @@ git revert <阶段提交sha>                          # 生成反向提交，保
 |---|---|---|---|
 | 2026-12-01 | 建立分支与备份（未执行回滚） | 主 Agent | 备份校验通过 |
 | 2026-12-01 | 登记 S7c/S7d 回滚点：托盘与独立窗口代码可用 `git revert` 单独撤销；独立窗口默认关闭（`AW_SESSION_WINDOWS` 未设），撤销不影响主窗口 | 主 Agent | 新增回滚点，无回滚执行 |
+| 2026-12-01 | 建立 `backup/pre-gui-removal` 标签与 `.snapshots/pre-gui-removal.bundle`（移除旧 GUI 前，`ad6c274`） | 主 Agent | `bundle verify` 通过；远端推送待网络恢复 |
+| 2026-12-01 | 移除旧 PySide6 GUI 与专属依赖；`.venv` 卸载 PySide6/shiboken6/qasync | 主 Agent | 未执行回滚；移除后 pytest 246 passed、S1/S3 与 Flutter 桌面复验通过 |
+
+## 5. 待办
+
+- `feature/flutter-migration` 仍未推送到 `origin`：本机访问 `github.com:443` 走代理 `127.0.0.1` 不通（`Failed to connect`）。网络恢复后执行 `git push -u origin feature/flutter-migration --tags`，使远端同时具备分支与两个备份标签。当前离线冗余为 `.snapshots/pre-gui-removal.bundle`（完整历史）。

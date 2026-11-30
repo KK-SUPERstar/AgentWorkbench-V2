@@ -58,7 +58,7 @@ def main() -> int:
         "versions": {
             name: _version(name)
             for name in (
-                "pydantic-ai-slim", "pydantic-ai-harness", "pydantic", "PySide6", "qasync",
+                "pydantic-ai-slim", "pydantic-ai-harness", "pydantic",
                 "aiosqlite", "httpx", "openai", "anthropic", "pytest", "pytest-asyncio",
             )
         },
@@ -68,11 +68,10 @@ def main() -> int:
         "web": None,
     }
     for module in (
-        "agent_workbench.app",
+        "agent_workbench.api.server",
         "agent_workbench.application.service",
         "agent_workbench.adapters.registry",
         "agent_workbench.runtime.manager",
-        "agent_workbench.ui.main_window",
     ):
         try:
             __import__(module)

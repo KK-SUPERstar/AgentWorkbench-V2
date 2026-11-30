@@ -10,8 +10,6 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "pydantic-ai-slim[openai,anthropic]==2.77.0",
   "pydantic-ai-harness==0.77.0",
-  "PySide6==6.12.0",
-  "qasync==0.28.0",
   "aiosqlite==0.22.1",
   "httpx==0.29.0",
   "fastapi==0.165.0",
@@ -30,7 +28,7 @@ web-p0 = [
 ]
 
 [project.scripts]
-agent-workbench = "agent_workbench.app:main"
+agent-workbench = "agent_workbench.api.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

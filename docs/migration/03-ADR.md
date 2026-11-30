@@ -70,3 +70,15 @@
   - 独立窗口用 `SessionWindow`（第二 `FlutterViewController` + `sessionWindowMain` 入口）+ `agent_workbench/windows` 方法通道。
 - 理由：两个插件已改 nativeapi 架构，包里没有 `windows/` 原生工程，CMake 插件列表为空（ISSUE-019）；自研不引入新依赖、不改变 Dart/后端契约。
 - 代价：原生代码进 runner（需保持 ASCII 源码以规避 MSVC 936 代码页错误）；第二引擎在本机间歇 `0xC0000005`（ISSUE-022），故默认关闭，仅 `AW_SESSION_WINDOWS=1` 启用。
+
+## ADR-013 移除旧 PySide6 GUI，`python -m agent_workbench` 语义改为后端
+
+- 背景：r11 规定「69 项功能通过真实桌面验收后移除旧 GUI」；S7e 全量回归与独立复核通过了代码安全门槛（后端/Runtime/Task Planner/Agent 调度对 Qt 命中 0）。
+- 决策：
+  1. 删除 `src/agent_workbench/ui/` 与 `app.py`，`PySide6`/`qasync` 从核心依赖、锁文件与打包入口移除；桌面端唯一入口是 Flutter Release（`start-gui.cmd` → `agent_workbench_ui.exe`）。
+  2. `python -m agent_workbench` 保留命令面，但改为启动 FastAPI 后端（`agent_workbench.api.server:main`）。理由：Flutter 外壳本来就以 `python -m agent_workbench.api.server` 拉起后端，让包级入口与之一致，避免「模块名指向已删除代码」的悬空入口；`[project.scripts] agent-workbench` 同步指向同一入口。
+  3. 打包脚本（PyInstaller spec）只产出后端可执行文件；桌面交付以 Flutter 构建为准。
+  4. 保留回滚点 `backup/pre-gui-removal` 与 `.snapshots/pre-gui-removal.bundle`；回滚即 `git checkout backup/pre-gui-removal` 并重装依赖。
+- 影响：`pytest` 从 330 降到 246（减少的 84 条全部是 Qt 控件测试）。UI 行为改由 Flutter widget 测试（4 条）与真实桌面验收脚本（S4/S5/S6/S7a–S7d）覆盖；后端语义测试（记忆生命周期、会话删除、预算、幂等等）未减少。
+- 替代方案与否决原因：保留 `app.py` 作为「薄壳打印提示」——会让 `python -m agent_workbench` 成为无意义命令，且仍牵出 Qt 可选依赖，故否决。
+

@@ -56,6 +56,10 @@
 | 2026-12-01 | S7d | `scripts/acceptance_ui_s7d_window.py`：默认构建下 probe 收到 `PlatformException(unsupported…)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；开关打开（`AW_SESSION_WINDOWS=1`）时能拉出第二窗口。该次 `crash_repro` 为 `second_window_seen=true / crashed=false / reproduced=false`——崩溃是随机竞态，当次未触发，完整复现证据在 `06-ISSUES.md` ISSUE-022 | `artifacts/migration/s7d/window_result.json` `gated.ok=true`（B8-09 已转为 DEFERRED） |
 | 2026-12-01 | S7d | 构建链路复验：`flutter build windows --release` 成功；`app.so` 7,685,080 B（06:26:32）；`flutter analyze` 0 error / 0 warning；`pytest -q` 330 passed / 1 skipped | 通过（ISSUE-018/020 结论已改写） |
 | 2026-12-01 | S7d | `scripts/acceptance_ui_s7b.py` 回归 4 页 + `s7b3_markdown.py`（73,307 B）+ `s7b3_printwindow.py`（5,184,054 B BMP / 61,489 B PNG） | 全部 ok=true |
+| 2026-12-01 | S7e | 全量回归（移除前，HEAD `c81dc5b`）：`pytest` 330 passed / 1 skipped、`flutter analyze` 0 error / 0 warning / 49 info、`flutter test` 4/4、`flutter build windows --release`（`app.so` 7,685,080 B）；S1 18 项、S3、记忆 15 项、S4 五页、S5 八对话框、S6 七类日志、S7a 五探针、S7b 四页、S7b3、S7c、S7d 全部重跑 | `artifacts/migration/s7e/regression.json`、`s7e/*.log`、`s7e/s4|s5/*.json` |
+| 2026-12-01 | S7e | 独立验收复核（独立 Agent，不复用主 Agent 结论）：亲自重跑 pytest/analyze/build/PrintWindow、目视截图、文档一致性、Qt 依赖审计、回滚点核对；判据 1/2/4 与 B8-09 默认禁用 PASS，判据 3/5 需补门槛（文档 10 处不符、回滚点落后 20 个提交） | `artifacts/migration/s7e/independent-review.md`（条件通过） |
+| 2026-12-01 | S7e | 门槛补齐：`backup/pre-gui-removal` 标签 + `.snapshots/pre-gui-removal.bundle`（19,510,936 B，`bundle verify` 完整历史）；清单/STATE/证据登记 10 处修正；HEAD 重生成 `analyze.log` | 标签与 bundle 校验通过；远端推送因网络不可达待办（08-ROLLBACK §5） |
+| 2026-12-01 | S7e | 移除旧 GUI 后验证：`.venv` 卸载 PySide6/shiboken6/qasync；`pytest` 246 passed / 1 skipped（减少的 84 条皆为 Qt 控件测试）；`import agent_workbench` 与 `python -m agent_workbench --help` 正常（后端参数）；S1（`process_exited exit=0`）、S3（`backend_exit code=0`）通过；Flutter PrintWindow 复验 `sessions_loaded=true / ui_exit_code=0 / backend_removed=true`（61,899 B） | `s7e/pytest-after-removal.log`；`s7b3/printwindow_result.json` |
 ## 4. 已知不验收项（如存在）
 
 - B8-09 独立会话窗口：**延期交付**（用户决定，2026-12-01）。第二引擎间歇 `0xC0000005`（ISSUE-022，含最小入口复现）；实现/通道/开关保留、默认禁用（`supportsSessionWindows=false`），不计入 r11 本次验收门槛。

@@ -25,7 +25,7 @@ for package, distribution in PACKAGES.items():
     datas += copy_metadata(distribution)
 
 a = Analysis(
-    [os.path.join(SRC, "agent_workbench", "app.py")],
+    [os.path.join(SRC, "agent_workbench", "api", "server.py")],
     pathex=[SRC],
     binaries=binaries,
     datas=datas,
