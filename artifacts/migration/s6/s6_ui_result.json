@@ -1,0 +1,65 @@
+{
+  "ok": true,
+  "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s6_ui_1796063145",
+  "checks": {
+    "ui_ready": true,
+    "ui_ready_sessions": 0,
+    "backend_pid": 34256,
+    "window_found": true,
+    "ui_exit_code": 0,
+    "backend_json_removed": true,
+    "backend_process_gone": true,
+    "ui_comm_events": [
+      "http_request",
+      "http_response",
+      "ws_close_requested",
+      "ws_connecting",
+      "ws_open"
+    ],
+    "ui_process_events": [
+      "backend_exit",
+      "backend_ready",
+      "backend_spawn",
+      "backend_stop",
+      "ui_exit",
+      "ui_start"
+    ],
+    "ui_perf_events": [
+      "ui_perf"
+    ],
+    "ui_crash_events": [
+      "ui_crash"
+    ],
+    "crash_stack_present": true,
+    "crash_last_position": "s6_acceptance",
+    "crash_error": "Bad state: S6 crash probe: intentional error for crash-log acceptance",
+    "ui_perf_fields": true,
+    "shared_trace_count": 36,
+    "shared_trace_sample": "tr_2ef48c565c293db9",
+    "shared_session_rows": 0,
+    "comm_complete": true,
+    "process_complete": true,
+    "crash_log_present": true,
+    "backend_side_present": true
+  },
+  "counts": {
+    "ui": {
+      "comm": 39,
+      "process": 6,
+      "agent": 0,
+      "tool": 0,
+      "perf": 1,
+      "audit": 0,
+      "crash": 1
+    },
+    "backend": {
+      "comm": 50,
+      "process": 12,
+      "agent": 0,
+      "tool": 0,
+      "perf": 2,
+      "audit": 1,
+      "crash": 0
+    }
+  }
+}

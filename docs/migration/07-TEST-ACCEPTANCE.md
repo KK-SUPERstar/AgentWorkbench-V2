@@ -40,6 +40,8 @@
 
 | 日期 | 阶段 | 证据 | 结果 |
 |---|---|---|---|
+| 2026-12-01 | S6 | `acceptance_logs_s6.py`：七类文件齐全、字段完整、agent（turn_started/turn_finished/model_call_done）、tool（args/duration_ms）、perf（cpu/rss/threads/handles/backlog）、process（start/listening/heartbeat/exit）、audit（permission_granted），同一 trace 覆盖 comm/agent/tool | ok=true |
+| 2026-12-01 | S6 | `acceptance_ui_s6.py`：ui 侧 comm/process/perf/crash 齐全，崩溃报告含堆栈与 last_position，36 条后端记录与 UI 请求共享同一 trace，WM_CLOSE 后后端退出、`backend.json` 删除 | ok=true |
 | 2026-12-01 | S0 | `flutter doctor`、`git bundle verify`、依赖 import | 通过 |
 | 2026-12-01 | S1 | `scripts/acceptance_api_s1.py`：握手/鉴权/健康/模型/会话/上下文/错误映射/WS/日志/trace/shutdown/进程退出 | 18/18 通过 |
 | 2026-12-01 | S5 | `scripts/acceptance_ui_s5.ps1`：8 个对话框各自真实启动（渲染图 64–90KB、`sessions_loaded=true`、关闭后 `backend.json` 删除且 python 退出），模型探测三项（文本流/工具调用/错误返回）通过，Agent 创建/改名/归档/删除、会话创建/删除（purge_all）、协作双向边 2 条、订阅创建/停用/删除、Web 账号创建/列出/删除、Codex 状态可读、记忆归档可读 | 通过（`artifacts/migration/s5/s5_ui_result.json` ok=true） |

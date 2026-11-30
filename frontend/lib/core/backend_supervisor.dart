@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import 'app_paths.dart';
+import 'frontend_log.dart';
 
 enum BackendStatus { stopped, starting, ready, degraded, failed, stopping }
 
@@ -90,6 +91,11 @@ class BackendSupervisor {
       _setStatus(BackendStatus.failed, detail: '无法启动后端：$error');
       return false;
     }
+    FrontendLog.write('process', 'backend_spawn', data: {
+      'backend_pid': _process!.pid,
+      'parent_pid': pid,
+      'log_dir': AppPaths.logsDir,
+    });
     _process!.stdout.transform(utf8.decoder).listen((line) {
       if (line.trim().isEmpty) return;
       onLog?.call('stdout', line.trimRight());
@@ -101,7 +107,13 @@ class BackendSupervisor {
       if (_stderrTail.length > 60) _stderrTail.removeAt(0);
       onLog?.call('stderr', trimmed);
     });
-    unawaited(_process!.exitCode.then((code) {
+unawaited(_process!.exitCode.then((code) {
+      FrontendLog.write('process', 'backend_exit', level: code == 0 ? 'info' : 'warn', data: {
+        'backend_pid': _process?.pid,
+        'code': code,
+        'expected': _shuttingDown,
+        'stderr_tail': _stderrTail.isEmpty ? null : _stderrTail.last,
+      });
       _process = null;
       _heartbeat?.cancel();
       if (_shuttingDown) {
@@ -118,6 +130,10 @@ class BackendSupervisor {
       if (handshake != null) {
         _port = handshake['port'] as int;
         if (await _checkHealth()) {
+          FrontendLog.write('process', 'backend_ready', data: {
+            'backend_pid': handshake['pid'],
+            'port': _port,
+          });
           _setStatus(BackendStatus.ready, detail: 'pid=${handshake['pid']} port=$_port');
           _startHeartbeat();
           return true;
@@ -160,7 +176,11 @@ class BackendSupervisor {
       }
       _missed += 1;
       if (_missed >= maxMissedHeartbeats && _status != BackendStatus.failed) {
-        // Fault isolation: the UI stays alive and offers an explicit restart.
+// Fault isolation: the UI stays alive and offers an explicit restart.
+        FrontendLog.write('process', 'backend_degraded', level: 'warn', data: {
+          'backend_pid': _process?.pid,
+          'missed_heartbeats': _missed,
+        });
         _setStatus(BackendStatus.degraded, detail: '心跳连续 $_missed 次失败');
       }
     });
@@ -204,8 +224,9 @@ class BackendSupervisor {
         // Nothing else can be done; the pid is dead or unreachable.
       }
     }
-    AppPaths.clearHandshake();
+AppPaths.clearHandshake();
     _process = null;
+    FrontendLog.write('process', 'backend_stop', data: {'port': _port});
     _setStatus(BackendStatus.stopped, detail: 'shutdown complete');
   }
 

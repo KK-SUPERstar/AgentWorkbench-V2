@@ -12,12 +12,18 @@ class FrontendLog {
   static bool _ready = false;
   static final Map<String, RandomAccessFile> _files = {};
 
+  /// Last action recorded before a crash: the "最后执行位置" in the report.
+  static String? lastAction;
+
   static void init() {
     if (_ready) return;
     try {
       AppPaths.ensureDirs();
       for (final category in ['comm', 'process', 'agent', 'tool', 'perf', 'audit', 'crash']) {
-        final file = File('${AppPaths.logsDir}/$category.log');
+        // Each side owns its file: the backend writes `<category>.log`, the UI writes
+// `<category>.ui.log`. Two processes appending to one JSONL interleaves and
+// truncates lines on Windows; readers merge both by timestamp instead.
+        final file = File('${AppPaths.logsDir}/$category.ui.log');
         if (!file.existsSync()) file.createSync(recursive: true);
         _files[category] = file.openSync(mode: FileMode.append);
       }
@@ -38,6 +44,7 @@ class FrontendLog {
     Map<String, dynamic>? data,
   }) {
     if (!_ready) init();
+    lastAction = '$category.$event';
     final handle = _files[category];
     if (handle == null) return;
     final record = <String, dynamic>{
@@ -69,7 +76,7 @@ class FrontendLog {
       data: {
         'error': '$error',
         'stack': stack.toString().split('\n').take(40).join('\n'),
-        'last_position': lastPosition,
+        'last_position': lastPosition ?? lastAction,
       },
     );
   }

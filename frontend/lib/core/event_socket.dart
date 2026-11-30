@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'frontend_log.dart';
+
 enum SocketState { disconnected, connecting, connected }
 
 /// Event stream client with exponential-backoff reconnect.
@@ -40,6 +42,11 @@ class EventSocket {
     _retryTimer?.cancel();
     _watchdog?.cancel();
     _setState(SocketState.connecting);
+    FrontendLog.write('comm', 'ws_connecting', data: {
+      'port': port,
+      'session_id': _sessionFilter,
+      'attempt': _attempt,
+    });
     final uri = Uri(
       scheme: 'ws',
       host: '127.0.0.1',
@@ -56,15 +63,24 @@ class EventSocket {
       _subscription = channel.stream.listen(
         _onMessage,
         onError: (Object error) {
+          FrontendLog.write('comm', 'ws_error', level: 'warn', data: {'error': '$error'});
           onError?.call(error);
           _scheduleReconnect('error: $error');
         },
         onDone: () {
+          FrontendLog.write('comm', 'ws_closed', data: {
+            'attempt': _attempt,
+            'session_id': _sessionFilter,
+          });
           if (!_closed) _scheduleReconnect('closed');
         },
         cancelOnError: true,
       );
       _setState(SocketState.connected);
+      FrontendLog.write('comm', 'ws_open', data: {
+        'port': port,
+        'session_id': _sessionFilter,
+      });
       _attempt = 0;
       _lastMessageAt = DateTime.now();
       _watchdog?.cancel();
@@ -99,6 +115,9 @@ class EventSocket {
     final last = _lastMessageAt;
     if (last == null) return;
     if (DateTime.now().difference(last) > const Duration(seconds: 40)) {
+      FrontendLog.write('comm', 'ws_timeout', level: 'warn', data: {
+        'silence_ms': DateTime.now().difference(last).inMilliseconds,
+      });
       _scheduleReconnect('silence');
     }
   }
@@ -112,6 +131,11 @@ class EventSocket {
     _watchdog?.cancel();
     _attempt += 1;
     final delayMs = (500 * (1 << (_attempt - 1).clamp(0, 4))).clamp(500, 8000);
+    FrontendLog.write('comm', 'ws_reconnect', level: 'warn', data: {
+      'reason': reason,
+      'attempt': _attempt,
+      'delay_ms': delayMs,
+    });
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(milliseconds: delayMs), () {
       connect(sessionId: _sessionFilter);
@@ -138,6 +162,7 @@ class EventSocket {
 
   Future<void> close() async {
     _closed = true;
+    FrontendLog.write('comm', 'ws_close_requested', data: {'session_id': _sessionFilter});
     _retryTimer?.cancel();
     _watchdog?.cancel();
     await _subscription?.cancel();

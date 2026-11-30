@@ -116,6 +116,22 @@
 | 新增 | `scripts/acceptance_ui_s5.ps1` | 8 个对话框真实启动 + 渲染捕获 + REST 写路径断言 |
 | 新增 | `artifacts/migration/s5/` | 8 个对话框 PNG、`s5_ui_result.json` |
 
+## S6（2026-12-01）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `src/agent_workbench/api/events.py` | 执行事件镜像到 agent/tool 日志（turn/model/tool，含参数、耗时、错误） |
+| 修改 | `src/agent_workbench/api/app.py` | 中间件新增 `comm.request` 行 |
+| 修改 | `src/agent_workbench/api/logging_setup.py` | `tail()` 合并 `<cat>.log` 与 `<cat>.ui.log` 并按时间排序 |
+| 修改 | `frontend/lib/core/frontend_log.dart` | 写 `<cat>.ui.log`；新增 `lastAction` 供崩溃报告定位最后执行位置 |
+| 修改 | `frontend/lib/core/api_client.dart` | http_request/response/error/timeout 日志（耗时、状态、trace） |
+| 修改 | `frontend/lib/core/event_socket.dart` | ws_connecting/open/error/closed/timeout/reconnect/close_requested 日志 |
+| 修改 | `frontend/lib/core/backend_supervisor.dart` | backend_spawn/ready/exit/degraded/stop 日志 |
+| 修改 | `frontend/lib/main.dart` | `ui_perf` 定时采样、`ui_exit`、`--crash-test` 崩溃注入 |
+| 新增 | `scripts/acceptance_logs_s6.py` | 后端七类日志与 trace 关联验收 |
+| 新增 | `scripts/acceptance_ui_s6.py` | 前端日志/崩溃报告/跨进程 trace 验收 |
+| 新增 | `artifacts/migration/s6/` | 两份结果 JSON |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。

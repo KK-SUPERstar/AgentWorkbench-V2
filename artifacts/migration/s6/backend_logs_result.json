@@ -1,0 +1,82 @@
+{
+  "ok": true,
+  "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s6_logs_1796062925",
+  "checks": {
+    "files_present": true,
+    "non_empty_categories": [
+      "comm",
+      "process",
+      "agent",
+      "tool",
+      "perf",
+      "audit"
+    ],
+    "fields_complete": true,
+    "comm_events": [
+      "request",
+      "response",
+      "ws_close",
+      "ws_open"
+    ],
+    "agent_events": [
+      "message_submitted",
+      "model_call_done",
+      "session_created",
+      "session_status",
+      "turn_finished",
+      "turn_started"
+    ],
+    "tool_events": [
+      "call",
+      "result"
+    ],
+    "process_events": [
+      "exit",
+      "heartbeat",
+      "listening",
+      "shutdown_begin",
+      "shutdown_phase",
+      "shutdown_requested",
+      "start",
+      "startup_phase"
+    ],
+    "audit_events": [
+      "model_saved",
+      "permission_granted",
+      "session_created"
+    ],
+    "tool_call_has_args": true,
+    "tool_result_has_duration": true,
+    "perf_fields": true,
+    "heartbeat_present": true,
+    "exit_present": true,
+    "trace_comm_rows": 12,
+    "trace_agent_rows": 8,
+    "trace_tool_rows": 2,
+    "trace_cross_category": true,
+    "same_session_across_categories": true
+  },
+  "api": {
+    "health": 200,
+    "model_id": "model_95ec88b33ac7d752",
+    "session_id": "sess_b1fd73ed9cc82712",
+    "permission_status": 200,
+    "send_status": 200,
+    "trace_id": "tr_s6_81e929cd",
+    "messages": 2
+  },
+  "ws": {
+    "hello": "{\"type\": \"hello\", \"backend_pid\": 21956, \"clients\": 1}",
+    "closed_cleanly": true
+  },
+  "exit_code": 0,
+  "counts": {
+    "comm": 18,
+    "process": 12,
+    "agent": 10,
+    "tool": 2,
+    "perf": 2,
+    "audit": 3,
+    "crash": 0
+  }
+}

@@ -107,6 +107,15 @@
 - 修复：`Start-Ui` 为每个对话框建 `capture/<dialog>/` 子目录，`Wait-Capture` 增加目录参数。
 - 验证：`capture/{model,agent,new_session,collaboration,subscription,accounts,memory_archive,session_delete}/page0.png` 各自存在（64–90KB），逐张核对内容正确。
 
+## ISSUE-016 前后端共写同一 JSONL 导致行交错与丢失
+
+- 现象：S6 首轮 UI 验收中 `comm.log` 同时含 ui 与 backend 行，后端仅留下 `/system/health`，UI 的 `/sessions` 响应行缺失；文件末尾出现被截断的半行 JSON。
+- 排查：对照前端 `http_response 200` 与后端 `/system/logs/comm`，确认请求已成功处理；同一 root 读取两侧行后定位为两进程 append 同一文件。
+- 根因：Windows 上两个独立文件句柄追加写同一文件时 `WriteFile` 非行级原子，写入会落在另一进程行中间。
+- 修复：前端改写 `<category>.ui.log`（与后端 `<category>.log` 同目录），`LogHub.tail()` 合并两侧按 `ts` 排序；`/system/logs/*`、trace 聚合与验收脚本同步。
+- 验证：重跑 S6 两侧验收均 ok=true，`comm.log` 无截断行，UI 与后端记录通过同一 trace 关联 36 条。
+- 关联：ADR-011。
+
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。
