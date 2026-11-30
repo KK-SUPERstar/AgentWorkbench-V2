@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import WindowsWorkspace
-from pydantic_ai_harness import FileSystem, Memory, SummarizingCompaction, TieredCompaction, ClearToolResults
-from pydantic_ai_harness.memory import SqliteMemoryStore
+from pydantic_ai_harness import FileSystem, SummarizingCompaction, TieredCompaction, ClearToolResults
 
-from agent_workbench.config import DEFAULT_MAX_READ_CHARS, memory_dir
+from agent_workbench.config import DEFAULT_MAX_READ_CHARS
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.providers.factory import build_model, model_settings
 from agent_workbench.tools.collaboration_tools import (
@@ -32,18 +30,6 @@ def _tool_allowed(session: Session, name: str) -> bool:
     if name in denied:
         return False
     return not allowed or name in allowed
-
-
-def _memory_namespace(session: Session, deps: SessionDeps) -> str:
-    scope = session.memory_scope or "session"
-    if scope == "agent" and session.agent_id:
-        return f"agent-{session.agent_id}"
-    if scope == "workspace" and session.workspace_path:
-        digest = hashlib.sha1(session.workspace_path.encode("utf-8")).hexdigest()[:16]
-        return f"workspace-{digest}"
-    if scope == "collaboration" and deps.collaboration is not None:
-        return f"collaboration-{deps.collaboration.collaboration_id}"
-    return f"session-{session.id}"
 
 
 def build_agent(
@@ -85,23 +71,18 @@ def build_agent(
         )
     )
 
-    if session.memory_enabled:
-        memory_dir().mkdir(parents=True, exist_ok=True)
-        store = SqliteMemoryStore(database=memory_dir() / "memory.db")
-        capabilities.append(
-            Memory(
-                store,
-                namespace=_memory_namespace(session, deps),
-                agent_name="workbench",
-                inject_memory=True,
-            )
-        )
+    # F1: the harness Memory capability is deliberately NOT mounted. Its
+    # built-in read/search/write/delete tools are independent of the
+    # `inject_memory` switch, so mounting it would let an unauthorized Agent
+    # read or erase memory directly. Authorization-gated context reaches the
+    # model only through `deps.memory_context` (service layer, policy-decided);
+    # no memory tool is ever exposed to the Agent.
 
-    if session.permissions.get("read", True) and _tool_allowed(session, "git_status"):
+    if workspace is not None and session.permissions.get("read", True) and _tool_allowed(session, "git_status"):
         tools.append(git_status)
-    if session.permissions.get("terminal", False) and _tool_allowed(session, "run_command"):
+    if workspace is not None and session.permissions.get("terminal", False) and _tool_allowed(session, "run_command"):
         tools.append(run_command)
-    if session.permissions.get("write", False):
+    if workspace is not None and session.permissions.get("write", False):
         if _tool_allowed(session, "write_file"):
             tools.append(write_file)
         if _tool_allowed(session, "apply_patch"):
@@ -118,13 +99,19 @@ def build_agent(
 
     permission_text = ", ".join(k for k, v in session.permissions.items() if v) or "无"
     workspace_text = str(workspace) if workspace else "（未设置工作目录，仅聊天）"
+    no_workspace_note = ""
+    if workspace is None and (session.permissions.get("write") or session.permissions.get("terminal")):
+        no_workspace_note = (
+            "\nFile tools are unavailable: the user must first choose a project folder; "
+            "do not attempt file or command operations."
+        )
     instructions = (
         "You are a session in AgentWorkbench, a Windows 11 desktop multi-session agent workbench.\n"
         f"Session: {session.name}. Workspace: {workspace_text}. Enabled permissions: {permission_text}.\n"
         "Use the provided tools for real work. Never claim a file operation, command, or message succeeded "
         "unless a tool result confirms it. If a tool is denied, explain the permission boundary instead of "
         "trying to bypass it. Keep answers concise unless the user asks for detail.\n"
-    )
+    ) + no_workspace_note
     if deps.collaboration is not None:
         c = deps.collaboration
         instructions += (

@@ -46,15 +46,25 @@ class RuntimeManager:
         conversations: ConversationManager,
         max_concurrent_inference: int = DEFAULT_MAX_CONCURRENT_INFERENCE,
         memory: MemoryService | None = None,
+        memory_context_provider: Any | None = None,
+        memory_authorized_provider: Any | None = None,
+        memory_record_provider: Any | None = None,
     ):
         self.repo = repo
         self.credentials = credentials
         self.event_bus = event_bus
         self.conversations = conversations
         self.memory = memory or MemoryService(memory_dir() / "memory.db", project_id="default")
+        self.memory_context_provider = memory_context_provider
+        self.memory_authorized_provider = memory_authorized_provider
+        self.memory_record_provider = memory_record_provider
         self.budget = TaskBudgetService(repo)
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
-        self.deleting_sessions: set[str] = set()
+        self.deleting_sessions = {
+            row["session_id"] for row in repo.db.query(
+                "SELECT session_id FROM session_deletions WHERE completed_at IS NULL"
+            )
+        }
         self.workers: dict[str, SessionWorker] = {}
         self.bus = DurableMessageBus(repo, event_bus)
         self.bus.set_wake(self._wake)
@@ -156,6 +166,9 @@ class RuntimeManager:
                 manager=self,
                 inference_semaphore=self.semaphore,
                 memory=self.memory,
+                memory_context_provider=self.memory_context_provider,
+                memory_authorized_provider=self.memory_authorized_provider,
+                memory_record_provider=self.memory_record_provider,
             )
             self.workers[session_id] = worker
             worker.start()

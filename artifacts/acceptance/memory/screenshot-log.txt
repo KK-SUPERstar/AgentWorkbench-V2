@@ -1,0 +1,13 @@
+data dir: C:\Users\admin\AppData\Local\Temp\awb-memory-shot-0dh6cf5y
+[会话记忆] 已加载
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\01-session.png
+[项目记忆] 已加载
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\02-project.png
+[工作组记忆] 已加载
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\03-workgroup.png
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\04-archive.png
+[授权管理] 授权 4 条
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\05-grants.png
+[访问审计] 记录 31 条
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\06-audit.png
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\07-settings-memory.png

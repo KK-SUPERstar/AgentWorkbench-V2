@@ -37,7 +37,9 @@ class SupervisorEditDialog(QDialog):
         self.name = QLineEdit(config.get("name", "") if config else "")
         self.name.setPlaceholderText("例如：交付质量监督")
         self.model = QComboBox()
-        for model in service.list_models(enabled_only=True):
+        # The supervisor is an LLM judge: route placeholders (codex/web) are
+        # bookkeeping rows with no usable endpoint.
+        for model in service.list_api_models():
             self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
         current_model = config.get("model_config_id") if config else None
         if current_model:

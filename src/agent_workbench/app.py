@@ -21,6 +21,46 @@ from agent_workbench.ui.design import install_theme
 _IMPORTS_DONE = time.perf_counter()
 _SPLASH_SHOWN = 0.0
 
+# The design baseline is 13px text at 100% DPI, which reads small on a
+# 2560x1440 desktop. Zoom the whole shell (text, icons, spacing) by 1.35x so
+# the app keeps its proportions while becoming legible. Override per machine
+# with AGENT_WORKBENCH_UI_SCALE=1.5 or an explicit QT_SCALE_FACTOR.
+UI_SCALE = 1.35
+
+
+def _os_scale_factor() -> float:
+    """Windows DPI scale that Qt already applies on top of QT_SCALE_FACTOR."""
+    if sys.platform != "win32":
+        return 1.0
+    try:
+        import ctypes
+
+        dpi = int(ctypes.windll.user32.GetDpiForSystem())
+    except Exception:  # noqa: BLE001 - old Windows builds lack GetDpiForSystem
+        return 1.0
+    return dpi / 96.0 if dpi > 0 else 1.0
+
+
+def _configure_ui_scale() -> float:
+    """Apply UI_SCALE before QApplication reads QT_SCALE_FACTOR.
+
+    Qt multiplies QT_SCALE_FACTOR with the OS DPI scale, so the requested
+    zoom is divided by the OS factor to keep the result at UI_SCALE times the
+    size the app renders today. Returns the effective zoom.
+    """
+    if "QT_SCALE_FACTOR" in os.environ:
+        try:
+            return float(os.environ["QT_SCALE_FACTOR"])
+        except ValueError:
+            pass
+    try:
+        zoom = float(os.environ.get("AGENT_WORKBENCH_UI_SCALE", UI_SCALE))
+    except ValueError:
+        zoom = UI_SCALE
+    zoom = max(1.0, min(3.0, zoom))
+    os.environ["QT_SCALE_FACTOR"] = f"{zoom / _os_scale_factor():.4f}"
+    return zoom
+
 
 def _splash_pixmap() -> QPixmap:
     pixmap = QPixmap(560, 320)
@@ -66,6 +106,7 @@ def _write_startup_probe() -> None:
 def main() -> int:
     global _SPLASH_SHOWN
 
+    _configure_ui_scale()
     app = QApplication(sys.argv)
     app.setApplicationName("AgentWorkbench")
     app.setOrganizationName("AgentWorkbench")
@@ -118,7 +159,13 @@ def main() -> int:
     window = MainWindowV2(service, bridge, on_replace=replace_window)
     state["window"] = window
     window.quit_requested.connect(request_quit)
-    window.show()
+    # If the zoomed design window is larger than the desktop, fill the screen
+    # instead of letting Windows clip the title bar.
+    available = window.screen().availableGeometry() if window.screen() else app.primaryScreen().availableGeometry()
+    if window.width() > available.width() or window.height() > available.height():
+        window.showMaximized()
+    else:
+        window.show()
     window.raise_()
     window.activateWindow()
     splash.finish(window)

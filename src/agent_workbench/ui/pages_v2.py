@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QTableWidget,
@@ -28,6 +27,7 @@ from agent_workbench.ui.components import Card, IconButton, Pill, SectionLabel
 from agent_workbench.ui.design import ThemeManager, colors, connect_theme, theme_bus
 from agent_workbench.ui.i18n import status_text, t
 from agent_workbench.ui.icons import icon
+from agent_workbench.ui.memory_center import MemoryCenterPage, MemorySettingsSection
 
 
 def _spawn(coro):
@@ -539,131 +539,16 @@ class SupervisionPage(QWidget):
             self.refresh()
 
 
-class MemoryPage(QWidget):
+class MemoryPage(MemoryCenterPage):
+    """Backward-compatible thin wrapper.
+
+    The real six-section implementation lives in :mod:`memory_center`; this
+    alias keeps existing wiring (main window stack / palette) working without
+    a second duplicate page.
+    """
+
     def __init__(self, service: AppService, parent=None):
-        super().__init__(parent)
-        self.service = service
-        self._loading = False
-        self._build()
-
-    def _build(self) -> None:
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        head = PageHeader(t("记忆", "Memory"), t("按项目 / 会话 / 任务作用域管理的本地记忆", "Local memory scoped by project / session / task"))
-        archived = QPushButton(t("已删除会话记忆", "Archived session memories"))
-        archived.clicked.connect(self._open_archives)
-        head.actions.addWidget(archived)
-        refresh = IconButton("refresh", 30, t("刷新", "Refresh"))
-        refresh.clicked.connect(self.refresh)
-        head.actions.addWidget(refresh)
-        lay.addWidget(head)
-        body = QHBoxLayout()
-        body.setContentsMargins(22, 8, 18, 14)
-        body.setSpacing(10)
-        left = Card()
-        left.setFixedWidth(280)
-        ll = QVBoxLayout(left)
-        ll.setContentsMargins(10, 10, 10, 10)
-        ll.setSpacing(6)
-        ll.addWidget(SectionLabel(t("作用域", "Scopes")))
-        self.scopes = QListWidget()
-        self.scopes.setObjectName("ScopeList")
-        self.scopes.setStyleSheet(
-            f"QListWidget#ScopeList{{color:{colors()['text_2']};font-size:10px;}}"
-            f"QListWidget#ScopeList::item{{padding:6px 7px;border-radius:5px;}}"
-            f"QListWidget#ScopeList::item:selected{{background:{colors()['selection_bg']};color:{colors()['text']};}}"
-        )
-        self.scopes.currentItemChanged.connect(self._scope_changed)
-        ll.addWidget(self.scopes, 1)
-        body.addWidget(left)
-
-        right = QVBoxLayout()
-        right.setSpacing(6)
-        self.record_title = QLabel(t("选择一个作用域", "Select a scope"))
-        self.record_title.setStyleSheet("font-size:14px;font-weight:700;")
-        right.addWidget(self.record_title)
-        self.editor = QPlainTextEdit()
-        self.editor.setPlaceholderText(t("MEMORY.md 内容", "MEMORY.md content"))
-        right.addWidget(self.editor, 1)
-        actions = QHBoxLayout()
-        self.status = QLabel("")
-        self.status.setStyleSheet(f"color:{colors()['text_3']};font-size:9.5px;")
-        actions.addWidget(self.status)
-        actions.addStretch(1)
-        save = QPushButton(t("保存", "Save"))
-        save.setObjectName("Primary")
-        save.clicked.connect(self._save)
-        actions.addWidget(save)
-        delete = QPushButton(t("删除", "Delete"))
-        delete.setObjectName("Danger")
-        delete.clicked.connect(self._delete)
-        actions.addWidget(delete)
-        right.addLayout(actions)
-        body.addLayout(right, 1)
-        lay.addLayout(body, 1)
-
-    def _open_archives(self):
-        from agent_workbench.ui.session_memory_archive import ArchiveDialog
-
-        ArchiveDialog(self.service, self).exec()
-
-    def refresh(self) -> None:
-        choices = self.service.memory_scope_choices()
-        self.scopes.clear()
-        for scope, label in choices:
-            item = QListWidgetItem(label)
-            item.setData(Qt.ItemDataRole.UserRole, scope)
-            self.scopes.addItem(item)
-        if self.scopes.count():
-            self.scopes.setCurrentRow(0)
-
-    def _scope_changed(self, current, previous) -> None:
-        if current is None:
-            return
-        scope = current.data(Qt.ItemDataRole.UserRole)
-        self.record_title.setText(current.text())
-        self.status.setText(t("读取中…", "Loading…"))
-        _spawn(self._load(scope))
-
-    async def _load(self, scope: str) -> None:
-        try:
-            record = await self.service.read_memory(scope)
-            self.editor.setPlainText(record.content if record else "")
-            self.status.setText(t("已加载", "Loaded") if record else t("尚无记录", "No record yet"))
-        except Exception as exc:  # noqa: BLE001
-            self.status.setText(f"{type(exc).__name__}: {exc}")
-
-    def _save(self) -> None:
-        current = self.scopes.currentItem()
-        if current is None:
-            return
-        scope = current.data(Qt.ItemDataRole.UserRole)
-        _spawn(self._save_async(scope, self.editor.toPlainText()))
-
-    async def _save_async(self, scope: str, text: str) -> None:
-        try:
-            await self.service.write_memory(scope, text)
-            self.status.setText(t("已保存", "Saved"))
-        except Exception as exc:  # noqa: BLE001
-            self.status.setText(f"{type(exc).__name__}: {exc}")
-
-    def _delete(self) -> None:
-        current = self.scopes.currentItem()
-        if current is None:
-            return
-        scope = current.data(Qt.ItemDataRole.UserRole)
-        if QMessageBox.question(self, t("删除记忆", "Delete memory"), t("确认删除该作用域的 MEMORY.md？", "Delete MEMORY.md for this scope?")) != QMessageBox.StandardButton.Yes:
-            return
-        _spawn(self._delete_async(scope))
-
-    async def _delete_async(self, scope: str) -> None:
-        try:
-            await self.service.delete_memory(scope)
-            self.editor.clear()
-            self.status.setText(t("已删除", "Deleted"))
-        except Exception as exc:  # noqa: BLE001
-            self.status.setText(f"{type(exc).__name__}: {exc}")
+        super().__init__(service, parent)
 
 
 class SettingsPage(QWidget):
@@ -736,6 +621,15 @@ class SettingsPage(QWidget):
             btn.clicked.connect(handler)
             cl.addWidget(btn)
         left.addWidget(connections)
+
+        memory = Card()
+        ml = QVBoxLayout(memory)
+        ml.setContentsMargins(14, 12, 14, 12)
+        ml.setSpacing(9)
+        ml.addWidget(SectionLabel(t("记忆与权限", "Memory & permissions")))
+        self.memory_section = MemorySettingsSection(self.service, memory)
+        ml.addWidget(self.memory_section)
+        left.addWidget(memory)
         left.addStretch(1)
         body.addLayout(left, 1)
 
@@ -779,6 +673,7 @@ class SettingsPage(QWidget):
             f"{t('会话', 'Sessions')}  {len(self.service.list_sessions())}  ·  "
             f"{t('模型', 'Models')}  {len(self.service.list_models())}"
         )
+        self.memory_section.refresh()
 
     def _theme_changed(self) -> None:
         ThemeManager.instance().set_mode(str(self.theme.currentData()))

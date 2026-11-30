@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import asyncio
 import html
+import time
+from pathlib import Path
 from PySide6.QtCore import QSettings
 from datetime import datetime
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -47,6 +50,7 @@ from agent_workbench.ui.components import (
 from agent_workbench.ui.design import ThemeManager, colors, connect_theme, theme_bus
 from agent_workbench.ui.dialogs_v2 import CommandPalette, NewAgentDialog
 from agent_workbench.ui.agent_config_dialog import AgentConfigDialog
+from agent_workbench.ui.execution_status_bar import FloatingExecutionStatusBar
 from agent_workbench.ui.i18n import status_text, t
 from agent_workbench.ui.icons import icon
 
@@ -132,7 +136,7 @@ class TopBar(QWidget):
 
 
 class WorkbenchPage(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, bridge=None, parent=None):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -160,6 +164,14 @@ class WorkbenchPage(QWidget):
         lay.addWidget(self.thread_head)
         self.chat = ChatView()
         lay.addWidget(self.chat, 1)
+        self.status_bar = FloatingExecutionStatusBar(bridge, self)
+        self.status_bar.set_maximum_width(920)
+        status_row = QHBoxLayout()
+        status_row.setContentsMargins(24, 2, 24, 0)
+        status_row.addStretch(1)
+        status_row.addWidget(self.status_bar, 20)
+        status_row.addStretch(1)
+        lay.addLayout(status_row)
         self.composer_wrap = QWidget()
         cl = QVBoxLayout(self.composer_wrap)
         cl.setContentsMargins(24, 2, 24, 10)
@@ -197,6 +209,7 @@ class MainWindowV2(QMainWindow):
         self._really_quit = False
         self._busy = False
         self._filter = "all"
+        self._workspace_required_at: dict[str, float] = {}
         self._sidebar_pref = True
         self._inspector_pref = False
         self._build()
@@ -232,9 +245,13 @@ class MainWindowV2(QMainWindow):
         self.topbar.theme_toggled.connect(self._toggle_theme)
         cl.addWidget(self.topbar)
         self.stack = QStackedWidget()
-        self.workbench = WorkbenchPage()
+        self.workbench = WorkbenchPage(self.bridge)
         self.workbench.composer.submitted.connect(self._send)
         self.workbench.composer.bind_stop(self.bridge, self.service.stop_session)
+        self.workbench.composer.project_clicked.connect(self._on_project_clicked)
+        self.workbench.composer.workspace_chosen.connect(self._on_workspace_chosen)
+        self.workbench.composer.permission_action.connect(self._on_permission_action)
+        self.workbench.status_bar.open_details_requested.connect(self._open_inspector_from_status_bar)
         self.stack.addWidget(self.workbench)
         from agent_workbench.ui.topology_v2 import TopologyPage
 
@@ -301,7 +318,7 @@ class MainWindowV2(QMainWindow):
             ("flow", t("拓扑", "Topology")),
             ("task", t("任务", "Tasks")),
             ("shield", t("监督", "Supervision")),
-            ("brain", t("记忆", "Memory")),
+            ("brain", t("记忆中心", "Memory Center")),
         ]
         for index, (icon_name, tip) in enumerate(specs):
             btn = RailButton(icon_name, tip)
@@ -425,7 +442,7 @@ class MainWindowV2(QMainWindow):
             (t("拓扑", "Topology"), t("多会话协作", "Multi-session collaboration")),
             (t("任务", "Tasks"), t("Task / Turn / Delivery", "Task / Turn / Delivery")),
             (t("监督", "Supervision"), t("Supervisor", "Supervisor")),
-            (t("记忆", "Memory"), t("作用域与条目", "Scopes and entries")),
+            (t("记忆中心", "Memory Center"), t("空间、条目、授权与审计", "Spaces, entries, grants and audit")),
             (t("设置", "Settings"), t("外观、连接与本地 Runtime", "Appearance, connections and runtime")),
         ]
         title, detail = labels[index] if index < len(labels) else ("", "")
@@ -565,11 +582,16 @@ class MainWindowV2(QMainWindow):
         )
         self._refresh_subscription_status(session.id)
         self._refresh_peer_status(session.id)
+        grants = self.service.session_permission_grants(session.id)
         self.workbench.composer.set_context(
             session.model_display_name, session.workspace_path or "", session.permissions or {}
         )
-        self.inspector.set_session(session)
+        self.workbench.composer.set_project_context(
+            session.workspace_path or "", session.permissions or {}, grants
+        )
+        self.inspector.set_session(session, grants)
         self.inspector.set_task(task, budget)
+        self.workbench.status_bar.set_session(session)
 
     def _refresh_subscription_status(self, session_id: str | None = None) -> None:
         sid = session_id or self._current_session_id
@@ -641,6 +663,14 @@ class MainWindowV2(QMainWindow):
         else:
             self.splitter.setSizes([self.sidebar.width(), max(800, self.content.width()), 0])
         self._save_layout()
+
+    def _open_inspector_from_status_bar(self, session_id: str) -> None:
+        session = self.service.get_session(session_id)
+        if session is not None:
+            self.inspector.set_session(session, self.service.session_permission_grants(session_id))
+        self._inspector_pref = True
+        self.inspector.setVisible(True)
+        self.splitter.setSizes([self.sidebar.width(), max(600, self.content.width() - 320), 320])
 
     def _toggle_theme(self) -> None:
         manager = ThemeManager.instance()
@@ -718,7 +748,7 @@ class MainWindowV2(QMainWindow):
             (t("拓扑", "Topology"), "Ctrl+2", lambda: self._select_page(1)),
             (t("任务", "Tasks"), "Ctrl+3", lambda: self._select_page(2)),
             (t("监督", "Supervision"), "Ctrl+4", lambda: self._select_page(3)),
-            (t("记忆", "Memory"), "Ctrl+5", lambda: self._select_page(4)),
+            (t("记忆中心", "Memory Center"), "Ctrl+5", lambda: self._select_page(4)),
             (t("设置", "Settings"), "", self._settings),
             (t("切换 Inspector", "Toggle inspector"), "Ctrl+Shift+I", self._toggle_inspector),
         ]
@@ -736,7 +766,7 @@ class MainWindowV2(QMainWindow):
     def _manage_supervisors(self, *, preselected_session_id: str | None = None) -> None:
         from agent_workbench.ui.supervisor_dialog import SupervisorDialog
 
-        if not self.service.list_models(enabled_only=True):
+        if not self.service.list_api_models():
             QMessageBox.information(self, t("没有模型", "No model"), t("请先配置一个可用模型。", "Configure a model first."))
             return
         try:
@@ -767,6 +797,96 @@ class MainWindowV2(QMainWindow):
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
         self.workbench.composer.set_activity(self._current_session_id, busy)
+
+    # ---- workspace & permissions (window layer owns the AppService calls) ----
+    def _on_project_clicked(self, session_id: str) -> None:
+        session = self.service.get_session(session_id)
+        if session is None:
+            return
+        grants = self.service.session_permission_grants(session.id)
+        self.workbench.composer.set_project_context(
+            session.workspace_path or "", session.permissions or {}, grants
+        )
+        btn = self.workbench.composer.project_btn
+        pos = btn.mapToGlobal(QPoint(0, btn.height() + 6))
+        self.workbench.composer.show_project_menu(pos)
+
+    def _on_workspace_chosen(self, session_id: str, action: str) -> None:
+        if not session_id:
+            return
+        if action == "browse":
+            path = QFileDialog.getExistingDirectory(
+                self, t("选择工作目录", "Choose workspace"), str(Path.home())
+            )
+            if not path:
+                return
+            self._apply_workspace(session_id, path)
+        else:
+            self._apply_workspace(session_id, None)
+
+    def _apply_workspace(self, session_id: str, path: str | None) -> None:
+        try:
+            self.service.set_session_workspace(session_id, path)
+        except ValueError as exc:
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        session = self.service.get_session(session_id)
+        if session:
+            self._load_context(session)
+            self._load_chat()
+        self.refresh_sessions()
+
+    def _on_permission_action(self, session_id: str, permission: str, grant: bool) -> None:
+        if not session_id:
+            return
+        try:
+            if grant:
+                self.service.authorize_session_permission(session_id, permission)
+            else:
+                self.service.revoke_session_permission(session_id, permission)
+        except ValueError as exc:
+            QMessageBox.warning(self, t("权限变更失败", "Permission change failed"), str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("权限变更失败", "Permission change failed"), str(exc))
+            return
+        session = self.service.get_session(session_id)
+        if session:
+            self._load_context(session)
+
+    def _prompt_workspace_required(self, session_id: str) -> None:
+        now = time.monotonic()
+        last = self._workspace_required_at.get(session_id, 0.0)
+        if now - last < 60:
+            return
+        self._workspace_required_at[session_id] = now
+        box = QMessageBox(self)
+        box.setWindowTitle(t("需要项目文件夹", "Project folder needed"))
+        box.setText(t("该任务需要访问项目文件，请选择项目文件夹。", "This task needs access to project files. Choose a project folder."))
+        choose = box.addButton(t("选择文件夹", "Choose folder"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(t("取消", "Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is not choose:
+            return
+        path = QFileDialog.getExistingDirectory(
+            self, t("选择工作目录", "Choose workspace"), str(Path.home())
+        )
+        if not path:
+            return
+        try:
+            self.service.set_session_workspace(session_id, path, reason="workspace_required prompt")
+        except ValueError as exc:
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        QMessageBox.information(
+            self, t("已选择", "Folder selected"), t("将在下一轮生效。", "It takes effect on the next turn.")
+        )
+        session = self.service.get_session(session_id)
+        if session:
+            self._load_context(session)
 
     def _stop(self) -> None:
         if self._current_session_id and self.service.stop_session(self._current_session_id):
@@ -862,8 +982,10 @@ class MainWindowV2(QMainWindow):
             self.status_label.setText(f"UI event error: {exc}")
 
     def _dispatch(self, event: RuntimeEvent) -> None:
+        self.workbench.status_bar.feed(event)
         sid = event.session_id
         if event.kind == "session_deleted":
+            self.workbench.status_bar.forget_session(sid)
             window = self._session_windows.get(sid)
             if window:
                 window.close()
@@ -876,13 +998,17 @@ class MainWindowV2(QMainWindow):
                 self.workbench.thread_title.clear()
                 self.workbench.thread_meta.clear()
                 self.workbench.composer.set_context("", "", {})
+                self.workbench.composer.set_project_context("", {}, [])
                 self.inspector.hide()
+            self.memory_page.on_event(event.kind, sid)
             self.refresh_sessions()
             return
         try:
             self.topology.update_event(event)
         except Exception:
             pass
+        if event.kind in ("session_created", "session_deleted") or event.kind.startswith("memory"):
+            self.memory_page.on_event(event.kind, sid)
         if event.kind in PEER_SIGNAL_EVENTS:
             self._refresh_peer_status()
         if event.kind == "collaboration" and self.stack.currentIndex() == 1:
@@ -925,6 +1051,18 @@ class MainWindowV2(QMainWindow):
                 self._load_context(session)
         elif event.kind in ("subscription", "subscription_blocked") and sid == self._current_session_id:
             self._refresh_subscription_status(sid)
+        elif event.kind in (
+            "session_workspace_changed",
+            "session_permission_granted",
+            "session_permission_revoked",
+        ):
+            if sid == self._current_session_id:
+                session = self.service.get_session(sid)
+                if session:
+                    self._load_context(session)
+            self._refresh_row(sid)
+        elif event.kind == "workspace_required" and sid == self._current_session_id:
+            self._prompt_workspace_required(sid)
         elif event.kind == "error" and sid == self._current_session_id:
             self.status_label.setText(str(event.data.get("message") or "Runtime error"))
 

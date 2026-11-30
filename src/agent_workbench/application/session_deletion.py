@@ -12,27 +12,42 @@ class SessionDeletionService:
         self.db = service.repo.db
         self.lock = asyncio.Lock()
 
+    @staticmethod
+    def _mode_from_flag(keep_memory: bool) -> str:
+        return "keep" if keep_memory else "purge_session_only"
+
     async def recover(self):
         pending = self.db.query("SELECT * FROM session_deletions WHERE completed_at IS NULL")
         self.service.runtime.deleting_sessions.update(row["session_id"] for row in pending)
         for row in pending:
             try:
-                await self.delete(row["session_id"], bool(row["keep_memory"]))
+                await self.delete(
+                    row["session_id"],
+                    memory_mode=self._mode_from_flag(bool(row["keep_memory"])),
+                )
             except Exception as exc:
                 self.service.event_bus.emit("error", row["session_id"], message=f"会话删除待重试：{exc}")
 
-    async def delete(self, sid: str, keep_memory: bool):
+    async def delete(self, sid: str, *, memory_mode: str = "purge_session_only", keep_memory: bool | None = None):
         async with self.lock:
+            # Backward compatibility: legacy boolean callers map keep_memory
+            # True -> keep, False -> purge_session_only.
+            if keep_memory is not None:
+                memory_mode = self._mode_from_flag(keep_memory)
+            if memory_mode not in ("keep", "purge_session_only", "purge_all"):
+                raise ValueError("memory_mode 必须是 keep / purge_session_only / purge_all")
             session = self.service.repo.sessions.get(sid)
             if session is None:
                 return
+            keep_flag = int(memory_mode == "keep")
             self.db.execute("INSERT OR IGNORE INTO session_deletions(session_id, keep_memory) VALUES (?,?)",
-                            (sid, int(keep_memory)))
+                            (sid, keep_flag))
             # Retry the originally confirmed choice, including after process restart.
             original_choice = self.db.scalar("SELECT keep_memory FROM session_deletions WHERE session_id=?", (sid,))
-            if bool(original_choice) != keep_memory:
+            if bool(original_choice) != bool(keep_flag):
                 mode = "保留" if original_choice else "抹除"
                 raise ValueError(f"上次已确认{mode}会话专属记忆，请按原选项重试。")
+            self._purge_memory_m0(sid, memory_mode)
             runtime = self.service.runtime
             runtime.deleting_sessions.add(sid)
             worker = runtime.workers.get(sid)
@@ -43,7 +58,7 @@ class SessionDeletionService:
             memory = self.service.memory
             prefix = memory.session_scope(sid) + "/"
             records = await memory.list_records(prefix)
-            if keep_memory and records:
+            if memory_mode == "keep" and records:
                 files = {r.path.removeprefix(prefix): r.content for r in records}
                 self.db.execute(
                     "INSERT OR IGNORE INTO archived_session_memories VALUES (?,?,?,?,?)",
@@ -67,6 +82,30 @@ class SessionDeletionService:
                     runtime.signals.open(remaining)
             runtime.deleting_sessions.discard(sid)
             self.service.event_bus.emit("session_deleted", sid)
+
+    def _purge_memory_m0(self, sid: str, memory_mode: str) -> None:
+        """Long-term memory cleanup for session deletion (M0 tables).
+
+        - keep: nothing touched.
+        - purge_session_only: delete the session's own space entries and all of
+          its grants; project/workgroup shared entries are preserved.
+        - purge_all: additionally archive the session space; shared spaces still
+          untouched.
+        """
+        if memory_mode == "keep":
+            return
+        repo = self.service.repo
+        space = repo.memory.spaces.find("session", owner_id=sid)
+        space_id = space["id"] if space else None
+        if space is not None:
+            repo.memory.entries.delete_for_space(space_id)
+        repo.memory.grants.delete_for_session(sid)
+        if memory_mode == "purge_all" and space is not None:
+            repo.memory.spaces.archive(space_id)
+        repo.memory.access_log.add(
+            session_id=sid, space_id=space_id, action="delete",
+            reason=f"会话删除：{memory_mode}", source="policy",
+        )
 
     def _finish(self, sid):
         with self.db.transaction() as conn:

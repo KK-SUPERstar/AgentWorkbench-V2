@@ -601,6 +601,91 @@ MIGRATIONS: list[tuple[int, str]] = [
             COALESCE(json_extract(CASE WHEN json_valid(payload_json) THEN payload_json ELSE '{}' END,
             '$.collaboration_id'), ''),event_seq);
     """),
+    (10, """
+        -- Long-term memory M0: spaces are the authoritative grouping; entries are
+        -- the fact source. The legacy official `memory_files` table in memory.db
+        -- remains an injection projection rendered from entries (see
+        -- docs/design/memory/AUDIT-AND-MODEL.md). No strong foreign keys:
+        -- referential integrity is enforced in the service layer, matching the
+        -- existing repository style.
+
+        CREATE TABLE IF NOT EXISTS memory_spaces (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            owner_id TEXT,
+            name TEXT,
+            workgroup_id TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            archived_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_spaces_kind ON memory_spaces(kind, status);
+        CREATE INDEX IF NOT EXISTS idx_spaces_owner ON memory_spaces(owner_id);
+
+        CREATE TABLE IF NOT EXISTS memory_entries (
+            id TEXT PRIMARY KEY,
+            space_id TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'note',
+            title TEXT,
+            content TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'auto',
+            contributed_session_id TEXT,
+            content_hash TEXT,
+            lineage_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_entries_space ON memory_entries(space_id, deleted_at);
+        CREATE INDEX IF NOT EXISTS idx_entries_lineage ON memory_entries(lineage_id);
+        CREATE INDEX IF NOT EXISTS idx_entries_hash ON memory_entries(space_id, content_hash);
+
+        CREATE TABLE IF NOT EXISTS memory_grants (
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            space_id TEXT NOT NULL,
+            permission TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            expires_at TEXT,
+            revoked_at TEXT,
+            consumed_at TEXT,
+            granted_by TEXT NOT NULL,
+            reason TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(session_id, space_id, permission)
+        );
+        CREATE INDEX IF NOT EXISTS idx_grants_session ON memory_grants(session_id, revoked_at);
+        CREATE INDEX IF NOT EXISTS idx_grants_space ON memory_grants(space_id, revoked_at);
+
+        CREATE TABLE IF NOT EXISTS memory_access_log (
+            id TEXT PRIMARY KEY,
+            session_id TEXT,
+            space_id TEXT,
+            action TEXT NOT NULL,
+            entry_id TEXT,
+            reason TEXT,
+            source TEXT,
+            at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_log_session ON memory_access_log(session_id, at);
+        CREATE INDEX IF NOT EXISTS idx_log_space ON memory_access_log(space_id, at);
+        CREATE INDEX IF NOT EXISTS idx_log_action ON memory_access_log(action, at);
+
+        CREATE TABLE IF NOT EXISTS memory_workgroup_members (
+            workgroup_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
+            joined_at TEXT NOT NULL,
+            left_at TEXT,
+            PRIMARY KEY(workgroup_id, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_wg_members_session ON memory_workgroup_members(session_id, left_at);
+
+        CREATE TABLE IF NOT EXISTS memory_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+    """),
 ]
 
 
