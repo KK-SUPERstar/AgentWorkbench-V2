@@ -40,3 +40,6 @@ Thumbs.db
 desktop.ini
 .tools/
 flutter_backup
+
+# acceptance scratch roots (recreated per run)
+artifacts/migration/**/root_*/

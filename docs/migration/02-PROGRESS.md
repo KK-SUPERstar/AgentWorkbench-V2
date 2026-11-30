@@ -13,7 +13,7 @@
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
 | S6 七类日志 | 完成 | 2026-12-01 | 本次提交 | `backend_logs_result.json` ok=true、`s6_ui_result.json` ok=true |
-| S7 验收与移除旧 GUI | 进行中 | — | 本次提交 | `pytest` 330/331；S7a/S7b 验收 ok=true；清单 70 项 67 ✅（B2-02 Markdown 代码完成、widget 测试通过，运行时打包待工具链修复复验）；`flutter test` 4/4；剩余 B1-07/B9-07 托盘与 B8-09 独立窗口（插件架构阻塞） |
+| S7 验收与移除旧 GUI | 暂停（阻塞） | — | `b2c6075` | `pytest` 330/331；S7a/S7b/S7b2 验收 ok=true；清单 70 项 67 ✅（B2-02 待打包复验）；`flutter test` 4/4；阻塞：托盘/独立窗口（ISSUE-019）与 `app.so` 无法重新生成（ISSUE-020），按用户决定暂缓 |
 
 ## S0 基线与安全（完成）
 

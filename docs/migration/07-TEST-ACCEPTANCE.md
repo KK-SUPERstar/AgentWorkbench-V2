@@ -54,4 +54,7 @@
 
 ## 4. 已知不验收项（如存在）
 
-- 无（尚无）。
+- B1-07/B9-07 托盘、B8-09 独立会话窗口：`tray_manager 0.9.1` / `window_manager 0.7.1` 改为 nativeapi 架构，包内无 `windows/` 原生工程，CMake 不注册插件（ISSUE-019）；本轮暂缓。
+- B2-02 Markdown 渲染的桌面运行验证：代码完成并有 widget 测试（`flutter test` 4/4），但本机无法重新生成 `app.so`（ISSUE-020），当前 exe 仍加载 03:07 产物。
+- 真实第三方模型流式（DeepSeek/Ark/OpenAI）：沿用 P0 证据，本轮未重复调用。
+- WS 断线重连的前端交互：S2 已实现重连逻辑，未做真实断线实测。
