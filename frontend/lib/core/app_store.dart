@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 import 'backend_supervisor.dart';
 import 'event_socket.dart';
-
-export 'event_socket.dart' show SocketState;
+import 'frontend_log.dart';
+import 'live_turn.dart';
 import 'models.dart';
 
-/// Single source of truth for the shell: sessions, connection state and
-/// backend lifecycle. Pages listen instead of polling on their own.
+export 'event_socket.dart' show SocketState;
+
+/// Single source of truth for the shell: sessions, live turn state, connection
+/// and backend lifecycle. Pages listen instead of polling on their own.
 class AppStore extends ChangeNotifier {
   AppStore({required this.supervisor});
 
@@ -20,7 +22,10 @@ class AppStore extends ChangeNotifier {
   EventSocket? _socket;
   List<SessionModel> _sessions = const [];
   final Map<String, Map<String, dynamic>> _contexts = {};
+  final Map<String, LiveTurn> _live = {};
+  final Map<String, Map<String, dynamic>> _errors = {};
   final List<Map<String, dynamic>> _recentEvents = [];
+  final Set<String> _unreadSessions = {};
   String? _selectedId;
   String _search = '';
   String _filter = 'all';
@@ -41,6 +46,7 @@ class AppStore extends ChangeNotifier {
     }
     return null;
   }
+
   String get search => _search;
   String get filter => _filter;
   int get page => _page;
@@ -51,6 +57,9 @@ class AppStore extends ChangeNotifier {
   SocketState get socketState => _socketState;
   List<Map<String, dynamic>> get recentEvents => List.unmodifiable(_recentEvents);
   Map<String, dynamic>? contextFor(String id) => _contexts[id];
+  LiveTurn? liveFor(String id) => _live[id];
+  Map<String, dynamic>? errorFor(String id) => _errors[id];
+  bool isUnread(String id) => _unreadSessions.contains(id);
 
   int get runningCount => _sessions.where((s) => s.isRunning).length;
   int get attentionCount => _sessions.where((s) => s.needsAttention).length;
@@ -74,7 +83,12 @@ class AppStore extends ChangeNotifier {
     final ok = await supervisor.start();
     if (!ok) return;
     _api = ApiClient(baseUrl: supervisor.baseUrl, token: supervisor.token);
-    final socket = EventSocket(
+    _bindSocket();
+    await refreshSessions();
+  }
+
+  void _bindSocket() {
+    _socket = EventSocket(
       port: supervisor.port,
       token: supervisor.token,
       onEvent: _onSocketEvent,
@@ -83,10 +97,7 @@ class AppStore extends ChangeNotifier {
         notifyListeners();
       },
       onError: (error) => debugPrint('[ws] $error'),
-    );
-    _socket = socket;
-    socket.connect();
-    await refreshSessions();
+    )..connect(sessionId: _selectedId);
   }
 
   void _onBackendStatus(BackendStatus status, {String? detail}) {
@@ -103,15 +114,7 @@ class AppStore extends ChangeNotifier {
     final ok = await supervisor.restart();
     if (!ok) return;
     _api = ApiClient(baseUrl: supervisor.baseUrl, token: supervisor.token);
-    _socket = EventSocket(
-      port: supervisor.port,
-      token: supervisor.token,
-      onEvent: _onSocketEvent,
-      onState: (state, {attempt = 0, String? reason}) {
-        _socketState = state;
-        notifyListeners();
-      },
-    )..connect(sessionId: _selectedId);
+    _bindSocket();
     await refreshSessions();
   }
 
@@ -138,6 +141,7 @@ class AppStore extends ChangeNotifier {
   Future<void> selectSession(String? id) async {
     if (_selectedId == id) return;
     _selectedId = id;
+    if (id != null) _unreadSessions.remove(id);
     _socket?.subscribe(id);
     notifyListeners();
     if (id != null) await loadContext(id);
@@ -149,6 +153,10 @@ class AppStore extends ChangeNotifier {
     try {
       final context = await api.sessionContext(id);
       _contexts[id] = context;
+      final latest = context['latest_error'];
+      if (latest is Map && latest.isNotEmpty) {
+        _errors[id] = latest.cast<String, dynamic>();
+      }
       notifyListeners();
     } catch (error) {
       _lastError = error is ApiException ? error.message : '$error';
@@ -171,15 +179,113 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- actions ---------------------------------------------------------
+  Future<void> sendMessage(String id, String text) async {
+    final api = _api;
+    if (api == null || text.trim().isEmpty) return;
+    final live = _live.putIfAbsent(id, () => LiveTurn(sessionId: id));
+    live.reset();
+    notifyListeners();
+    try {
+      await api.sendMessage(id, text);
+    } catch (error) {
+      live.running = false;
+      _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> stop(String id) async {
+    final api = _api;
+    if (api == null) return;
+    await api.stopSession(id);
+  }
+
+  Future<void> retryTurn(String id, String? turnId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.post('/sessions/$id/retry', query: {'turn_id': turnId});
+      _live.putIfAbsent(id, () => LiveTurn(sessionId: id)).reset();
+      _errors.remove(id);
+      notifyListeners();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> continueRequest(String id) async {
+    final api = _api;
+    if (api == null) return;
+    await api.post('/sessions/$id/continue');
+  }
+
+  Future<void> setPermission(String id, String permission, bool grant) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      if (grant) {
+        await api.post('/sessions/$id/permissions', body: {'permission': permission});
+      } else {
+        await api.delete('/sessions/$id/permissions/$permission');
+      }
+      await loadContext(id);
+      await refreshSessions();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setWorkspace(String id, String? path, {String? reason}) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.post('/sessions/$id/workspace', body: {'workspace_path': path, 'reason': reason});
+      await loadContext(id);
+      await refreshSessions();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> grantMemory(String sessionId, String spaceId, String permission, String mode, {int? ttlSeconds}) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.post('/memory/grants', body: {
+        'session_id': sessionId,
+        'space_id': spaceId,
+        'permission': permission,
+        'mode': mode,
+        if (ttlSeconds != null) 'ttl_seconds': ttlSeconds,
+      });
+      await loadContext(sessionId);
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> dismissError(String id) async {
+    _errors.remove(id);
+    notifyListeners();
+  }
+
+  // ---- events ----------------------------------------------------------
   void _onSocketEvent(Map<String, dynamic> event) {
     _recentEvents.add(event);
     if (_recentEvents.length > 200) _recentEvents.removeAt(0);
     final kind = event['kind'] as String? ?? '';
     final sessionId = event['session_id'] as String?;
+    final data = (event['data'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    if (sessionId != null) _applyLiveEvent(kind, sessionId, data);
+
     if (const {
       'session_created',
       'session_updated',
-      'session_status',
       'session_archived',
       'session_workspace_changed',
       'turn_started',
@@ -192,6 +298,95 @@ class AppStore extends ChangeNotifier {
       unawaited(loadContext(sessionId));
     }
     notifyListeners();
+  }
+
+  void _applyLiveEvent(String kind, String sessionId, Map<String, dynamic> data) {
+    final live = _live.putIfAbsent(sessionId, () => LiveTurn(sessionId: sessionId));
+    live.lastEvent = kind;
+    switch (kind) {
+      case 'turn_started':
+        live.reset(turnId: data['turn_id'] as String?);
+        _errors.remove(sessionId);
+        return;
+      case 'assistant_delta':
+        final delta = data['text'] as String? ?? '';
+        if (delta.isNotEmpty) {
+          if (!live.running) live.reset();
+          live.text += delta;
+          FrontendLog.write(
+            'agent', 'ui_stream_delta',
+            traceId: data['trace_id'] as String?,
+            sessionId: sessionId,
+            turnId: data['turn_id'] as String?,
+            data: {'chars': live.text.length, 'delta': delta},
+          );
+        }
+        return;
+      case 'assistant_done':
+        live.text = data['text'] as String? ?? live.text;
+        return;
+      case 'assistant_interrupted':
+        live.text = data['text'] as String? ?? live.text;
+        live.running = false;
+        return;
+      case 'tool_call':
+        final raw = (data['tool_call'] as Map?)?.cast<String, dynamic>();
+        if (raw != null) {
+          live.upsertTool(raw);
+          FrontendLog.write(
+            'tool', 'ui_tool_card_opened',
+            traceId: data['trace_id'] as String?,
+            sessionId: sessionId,
+            turnId: data['turn_id'] as String?,
+            data: {'tool': raw['tool_name'], 'call_id': raw['call_id']},
+          );
+        }
+        return;
+      case 'tool_result':
+        final raw = (data['tool_call'] as Map?)?.cast<String, dynamic>();
+        if (raw != null) live.upsertTool(raw);
+        return;
+      case 'turn_finished':
+        live.running = false;
+        live.status = data['status'] as String? ?? 'completed';
+        if (sessionId != _selectedId) _unreadSessions.add(sessionId);
+        return;
+      case 'turn_error':
+        final payload = (data['payload'] as Map?)?.cast<String, dynamic>();
+        if (payload != null) _errors[sessionId] = payload;
+        live.running = false;
+        live.status = 'failed';
+        return;
+      case 'session_status':
+        final status = data['status'] as String?;
+        if (status != null) {
+          _sessions = _sessions.map((s) => s.id == sessionId
+              ? SessionModel(
+                  id: s.id,
+                  name: s.name,
+                  status: status,
+                  adapterType: s.adapterType,
+                  workspacePath: s.workspacePath,
+                  modelDisplayName: s.modelDisplayName,
+                  agentId: s.agentId,
+                  permissions: s.permissions,
+                  memoryEnabled: s.memoryEnabled,
+                  updatedAt: s.updatedAt,
+                  archived: s.archived,
+                  sessionOverrides: s.sessionOverrides,
+                )
+              : s).toList();
+          if (status != 'running' && status != 'queued' && status != 'tool') {
+            live.running = false;
+          }
+        }
+        return;
+    }
+  }
+
+  void clearLiveText(String sessionId) {
+    final live = _live[sessionId];
+    if (live != null) live.text = '';
   }
 
   Future<void> shutdown() async {
