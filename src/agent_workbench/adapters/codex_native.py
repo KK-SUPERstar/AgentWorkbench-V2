@@ -291,11 +291,9 @@ class CodexNativeAdapter(AgentAdapter):
             self._listener = None
 
     # ---- execution -------------------------------------------------------
-    def _workspace(self) -> Path:
+    def _workspace(self) -> Path | None:
         raw = getattr(self.session, "workspace_path", None)
-        if raw:
-            return Path(raw).expanduser()
-        return Path.cwd()
+        return Path(raw).expanduser() if raw else None
 
     async def _run(self, message: str) -> None:
         try:
@@ -316,6 +314,13 @@ class CodexNativeAdapter(AgentAdapter):
             self.close()
 
     async def _run_inner(self, message: str) -> None:
+        if self._workspace() is None:
+            reason = "未选择项目工作区：Codex 文件任务需要先选择项目文件夹"
+            self._status = "failed"
+            self._last_error = reason
+            self._emit("error", message=reason)
+            self._emit("failed", error=reason)
+            return
         launch = self._launch or CodexLaunchConfig.build(cwd=str(self._workspace()))
         process = await self.pool.get(launch)
         self._process = process

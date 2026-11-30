@@ -21,7 +21,7 @@ class ActiveCollaboration:
 class SessionDeps:
     session_id: str
     session_name: str
-    workspace_root: Path
+    workspace_root: Path | None
     permissions: dict[str, bool]
     attachments_dir: Path
     max_output_chars: int = 20_000
@@ -29,4 +29,5 @@ class SessionDeps:
     collaboration: ActiveCollaboration | None = None
     peer_signals: Callable[[str | None], list[dict[str, Any]]] | None = None
     memory_context: str = ""
+    memory_authorized: bool = False
     side_effects: Any | None = None
