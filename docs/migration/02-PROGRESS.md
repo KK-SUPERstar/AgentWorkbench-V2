@@ -76,6 +76,35 @@
 - `send_message` 的真实模型调用未在 S1 验收（无有效 Key），留给 S3 用现有 Key 或本地 Codex 真实验证。
 - WS 事件不落盘，仅实时推送；历史事件仍查 `/sessions/{id}/events`（数据库为事实来源）。
 
+## S2 Flutter 外壳（完成）
+
+新增 `frontend/`（Flutter 3.50.1 / Dart 3.14，Windows 桌面）：
+
+- `lib/core/app_paths.dart`：`%LOCALAPPDATA%\AgentWorkbench` 状态根、仓库根与 `.venv` 解释器发现（支持 `AW_BASE_DIR`/`AW_REPO_ROOT`/`AW_PYTHON` 覆盖）。
+- `lib/core/backend_supervisor.dart`：拉起后端（`python -m agent_workbench.api.server`，随机端口、随机 token、`--parent-pid`、握手文件、日志目录），轮询 `/system/health`，5s 心跳、连续 3 次失败转 `degraded`（故障隔离，不静默重启），退出时先 `/system/shutdown` 再等待，超时 `taskkill /T /F` 回收进程树。
+- `lib/core/api_client.dart`：REST 客户端，每请求带 `X-Trace-Id`，错误映射为 `ApiException(status, code, message, traceId)`。
+- `lib/core/event_socket.dart`：WS 客户端，0.5s→8s 指数退避重连、ping/pong、40s 静默判定、会话订阅。
+- `lib/core/app_store.dart`：会话列表/选中/上下文、事件驱动刷新、后端与 WS 状态。
+- `lib/core/frontend_log.dart`：前端写同一七类 JSONL（`side=ui`）。
+- `lib/ui/`：主题令牌（明暗两套，沿用 Qt 配色）、Shell（64px 导航栏 + 292px 会话侧栏 + 顶栏 + 六页索引栈）、组件（Pill/Dot/StatCard/EmptyState/StatusBanner）。
+- 六页首版：工作台（历史消息 + 发送 + 停止）、拓扑（节点/协作边）、任务（统计/列表/详情/暂停恢复取消）、监督（监督器/告警流）、记忆中心（空间/归档/授权/审计/设置五 Tab）、设置（主题/模型/账号/设置/后端进程）。
+- `windows/runner/main.cpp`：窗口标题 `AgentWorkbench`、默认 1440×900。
+- `lib/smoke_probe.dart`：最小渲染探针（仅诊断用）。
+
+真实验收（`scripts/acceptance_ui_s2.ps1` + `scripts/acceptance_ui_capture.ps1`）：
+
+| 项 | 结果 |
+|---|---|
+| 启动后自动拉起后端（python 子进程 + 握手文件） | PASS（port=22979, pid=5604） |
+| 首帧标记 `ui_ready.json`（会话 20、已选中会话） | PASS |
+| 窗口渲染（截图 + 像素采样 #111A2B/#0B1220） | PASS |
+| WS 连接（顶栏"WS 已连接"） | PASS |
+| REST 会话列表（20 条，comm.log 200） | PASS |
+| WM_CLOSE 优雅退出 | PASS |
+| 退出后 `backend.json` 删除、python 子进程消失 | PASS |
+
+已知边界：本轮截图曾出现纯白窗口，定位为"截图早于首帧呈现"，非渲染缺陷（见 `06-ISSUES.md` ISSUE-004）；S3 仍需真实流式对话验收。
+
 ## 阶段记录模版
 
 - 阶段：Sx

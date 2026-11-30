@@ -24,6 +24,33 @@
 - 处理：所有后端命令显式使用 `.venv/Scripts/python.exe`；新增脚本内固定该解释器。
 - 提交：S0。
 
+## ISSUE-004 截图出现纯白窗口（已定位，非缺陷）
+
+- 现象：S2 首轮 `/system/shutdown` 验收截图与两次 `PrintWindow`/屏幕截图均为纯白，但 `ui_ready.json` 已写入且会话 20 条。
+- 排查：枚举子窗口确认 `FLUTTERVIEW` 存在且 1424×861；改用最小渲染探针（红屏 + SMOKE）可正常渲染，排除引擎/GPU/机器问题；随后对同一构建再次截图，`printwindow.png` 从 11,688 字节变为 116,915 字节，像素采样得到 `#111A2B`（侧栏）与 `#0B1220`（画布）。
+- 根因：截图动作发生在首帧实际呈现之前（窗口已创建、Dart 已跑完初始化，但首帧尚未合成到窗口表面）。
+- 修复：验收脚本改为等待 `ui_ready.json` 中 `sessions_loaded=true` 后再延时 3s 截图，并对窗口执行 `SetWindowPos TOPMOST` 后取图。
+- 验证：`artifacts/migration/s2/capture_diag/printwindow.png` 显示完整界面（导航、20 会话、顶栏状态灯、消息流、Composer）。
+- 备注：`FLUTTER_ENGINE_SWITCHES` 在 Windows 嵌入层不生效（日志仍打印 Impeller），不再作为排查手段。
+
+## ISSUE-005 `AppExitResponse` 不属于 flutter/services
+
+- 现象：`AppLifecycleListener(onExitRequested:)` 中使用 `AppExitResponse.exit` 报未定义。
+- 根因：该类型位于 `dart:ui`（`ui.AppExitResponse`），Flutter 3.50 不再经 `package:flutter/services.dart` 导出。
+- 修复：`import 'dart:ui' as ui;` 并使用 `ui.AppExitResponse.exit`。
+
+## ISSUE-006 `--parent-pid` 传入 null 导致后端启动失败
+
+- 现象：自测报 `argument --parent-pid: invalid int value: 'null'`。
+- 根因：`BackendSupervisor` 内的实例 getter `pid`（后端进程 pid，初始为 null）遮蔽了 `dart:io` 顶层 `pid`（当前 UI 进程）。
+- 修复：getter 改名 `backendPid`，`start()` 内使用 `dart:io` 的 `pid` 作为父进程。
+
+## ISSUE-007 `_ShellState` 重复 `dispose()` 导致构建失败
+
+- 现象：`flutter build windows` 报 `Build process failed`。
+- 根因：追加首帧标记时新增了一个 `dispose()`，与已有的 `_searchController.dispose()` 方法重复。
+- 修复：合并为单一 `dispose()`（移除监听 + 释放控制器 + super）。
+
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。

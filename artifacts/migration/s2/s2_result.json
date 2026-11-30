@@ -1,0 +1,22 @@
+{
+    "ui_pid":  3472,
+    "window_found":  true,
+    "backend_handshake":  true,
+    "backend_port":  22979,
+    "backend_pid":  5604,
+    "backend_python_child":  true,
+    "ui_ready":  true,
+    "ui_ready_payload":  {
+                             "ready":  true,
+                             "at":  "2026-11-30T16:53:30.061816Z",
+                             "pid":  3472,
+                             "sessions":  20,
+                             "sessions_loaded":  true,
+                             "selected":  "sess_db80781f05fa42bf"
+                         },
+    "screenshot":  "G:\\AgentWorkbench\\artifacts\\migration\\s2\\s2_window_final.png",
+    "screenshot_bytes":  51305,
+    "closed_gracefully":  true,
+    "backend_json_removed":  true,
+    "python_child_alive_after_close":  false
+}

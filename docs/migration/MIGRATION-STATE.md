@@ -42,7 +42,7 @@
 ### 当前计划
 
 - [x] S0 基线与安全：独立分支、完整备份、文档骨架、工具链就绪、依赖安装
-- [ ] S1 API 层：FastAPI REST + WebSocket 事件流 + 生命周期/健康检查 + 统一日志与 ID 关联
+- [x] S1 API 层：FastAPI REST + WebSocket 事件流 + 生命周期/健康检查 + 统一日志与 ID 关联（18/18 真实验收通过）
 - [ ] S2 Flutter 外壳：进程管理（自动启动/安全关闭）、主题、导航骨架、WS 客户端（重连）
 - [ ] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）
 - [ ] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面
@@ -52,14 +52,17 @@
 
 ### 未解决项与下一步
 
-- 待确认 Flutter Windows 桌面工具链完整性（flutter doctor）。
-- 下一步：完成 S0 文档骨架并提交，然后进入 S1 API 层。
+- S1 已完成：95 个 REST 端点 + WS `/events`，鉴权、Trace 中间件、优雅关闭、七类日志全部真实验证。
+- 未验证：真实模型流式调用（无 Key，留 S3 用 Codex 或现有 Key 验），WS 断线重连的前端行为（S2 实现后验）。
+- 下一步：S2 Flutter 外壳——进程管理（自动拉起/安全关闭）、主题、导航、WS 客户端重连。
 
 ## 关键证据及证据分析
 
 - `git log -1` = 0a2d644；备份 tag 与 bundle 已生成，可完整回滚。
 - 事件面：`EventBus.emit(kind, session_id, **data)` 是唯一事件出口，WebSocket 可直接桥接，无需改 runtime。
 - 服务面：`AppService` 是 UI 唯一依赖（`MainWindowV2(service, bridge)`），REST 映射以 service 方法为准即可保证功能不遗漏。
+- S1 证据：`scripts/acceptance_api_s1.py` 18/18 通过（握手 port=22606、401、ready、CRUD、404/400 映射、WS hello+session_created、trace 查询 3 条、shutdown exit=0、七类日志齐全）。
+- S1 设计：`EventHub` 订阅既有 `EventBus`；`runtime/events.py` 仅新增 `set_trace_provider`（注入式，不 import api）；事件 trace 优先取请求上下文，其次按 session 最近 trace 回退。
 
 ## 工具使用与问题反馈
 
@@ -78,3 +81,5 @@
 - `docs/migration/06-ISSUES.md` 问题修复
 - `docs/migration/07-TEST-ACCEPTANCE.md` 测试验收
 - `docs/migration/08-ROLLBACK.md` 回滚记录
+- `src/agent_workbench/api/` REST/WS 传输层（11 路由 + 进程入口 + 日志 + 性能采样）
+- `scripts/acceptance_api_s1.py` S1 真实验收脚本
