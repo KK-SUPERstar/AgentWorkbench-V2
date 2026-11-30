@@ -64,7 +64,7 @@ Web Agent（已接入 GUI，Open WebUI 预设）：
 
 ```
 src/agent_workbench/
-  ui/            Qt 界面：会话、模型、协作拓扑、工具记录、托盘
+  api/           FastAPI 后端（桌面端为 frontend/ 的 Flutter 外壳）
   application/   统一用例
   runtime/       事件驱动多会话调度、取消、会话 worker
   adapters/      统一 AgentAdapter；Pydantic AI / Web 占位

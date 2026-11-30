@@ -65,4 +65,4 @@ git revert <阶段提交sha>                          # 生成反向提交，保
 ## 5. 待办
 
 - `.snapshots/pre-gui-removal.bundle` 有意停在 `ad6c274`（移除前），**不要**把它当作最新状态的备份；最新状态看 `.snapshots/s7e-complete.bundle`（每次新增提交后需重新生成）。
-- `feature/flutter-migration` 仍未推送到 `origin`：本机访问 `github.com:443` 走代理 `127.0.0.1` 不通（`Failed to connect`）。网络恢复后执行 `git push -u origin feature/flutter-migration --tags`，使远端同时具备分支与两个备份标签。当前离线冗余为 `.snapshots/pre-gui-removal.bundle`（完整历史）。
+- `feature/flutter-migration` 仍未推送到 `origin`：本机访问 `github.com:443` 走代理 `127.0.0.1` 不通（`Failed to connect`）。网络恢复后执行 `git push -u origin feature/flutter-migration --tags`，使远端同时具备分支与两个备份标签。当前离线冗余：`.snapshots/s7e-complete.bundle`（最新全量，含移除后提交）与 `.snapshots/pre-gui-removal.bundle`（回滚移除本身，停在 `ad6c274`）。
