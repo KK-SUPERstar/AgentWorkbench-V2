@@ -255,3 +255,48 @@ AppPaths.clearHandshake();
     onStatus?.call(next, detail: detail);
   }
 }
+
+/// Front-end that attaches to a backend owned by another process.
+///
+/// The main window spawns and supervises the single Python backend; secondary
+/// windows (B8-09) reuse it through the endpoint and token handed over by the
+/// runner. Nothing here may spawn or shut the backend down: closing one window
+/// must never take the shared service away from the others.
+class AttachedBackendSupervisor extends BackendSupervisor {
+  AttachedBackendSupervisor({required int port, required String token})
+      : _port = port,
+        _token = token;
+
+  final int _port;
+  final String _token;
+
+  @override
+  BackendStatus get status => BackendStatus.ready;
+
+  @override
+  int get port => _port;
+
+  @override
+  String get token => _token;
+
+  @override
+  String get baseUrl => 'http://127.0.0.1:$_port';
+
+  @override
+  Future<bool> start({Duration timeout = const Duration(seconds: 90)}) async {
+    if (_port <= 0 || _token.isEmpty) {
+      _setStatus(BackendStatus.failed, detail: '未收到后端端点');
+      return false;
+    }
+    _setStatus(BackendStatus.ready, detail: 'attached');
+    return true;
+  }
+
+  @override
+  Future<bool> restart() async => start();
+
+  @override
+  Future<void> shutdown({Duration grace = const Duration(seconds: 12)}) async {
+    // Detach only: the backend belongs to the main window.
+  }
+}
