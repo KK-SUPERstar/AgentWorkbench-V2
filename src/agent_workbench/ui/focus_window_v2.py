@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QCloseEvent
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QCloseEvent, QGuiApplication
 from PySide6.QtWidgets import (
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -25,6 +29,7 @@ from agent_workbench.ui.components import (
     SectionLabel,
 )
 from agent_workbench.ui.design import colors, connect_theme, theme_bus
+from agent_workbench.ui.execution_status_bar import FloatingExecutionStatusBar
 from agent_workbench.ui.i18n import status_text, t
 from agent_workbench.ui.icons import icon
 
@@ -40,11 +45,22 @@ class FocusWindowV2(QWidget):
         self.session_id = session_id
         self._stream_text = ""
         self._peer_ids: set[str] = set()
+        self._workspace_required_at: dict[str, float] = {}
         self.setWindowTitle(t("会话", "Session"))
         self.resize(1180, 820)
         self.setMinimumSize(980, 660)
+        # The shell is zoomed, so the design height (820) can exceed the usable
+        # desktop; shrink the client area instead of hiding the composer.
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            self.resize(
+                min(1180, available.width()),
+                min(820, max(660, available.height() - 48)),
+            )
         self._build()
         self.bridge.event_received.connect(self._on_event)
+        self.status_bar.open_details_requested.connect(self._open_inspector)
         connect_theme(self, self._restyle)
         self.refresh()
 
@@ -126,6 +142,14 @@ class FocusWindowV2(QWidget):
         cl.addWidget(head)
         self.chat = ChatView()
         cl.addWidget(self.chat, 1)
+        self.status_bar = FloatingExecutionStatusBar(self.bridge, self)
+        self.status_bar.set_maximum_width(820)
+        srow = QHBoxLayout()
+        srow.setContentsMargins(18, 2, 18, 0)
+        srow.addStretch(1)
+        srow.addWidget(self.status_bar, 20)
+        srow.addStretch(1)
+        cl.addLayout(srow)
         wrap = QWidget()
         wl = QVBoxLayout(wrap)
         wl.setContentsMargins(18, 2, 18, 10)
@@ -134,6 +158,9 @@ class FocusWindowV2(QWidget):
         self.composer.setMaximumWidth(820)
         self.composer.submitted.connect(self._send)
         self.composer.bind_stop(self.bridge, self.service.stop_session)
+        self.composer.project_clicked.connect(self._on_project_clicked)
+        self.composer.workspace_chosen.connect(self._on_workspace_chosen)
+        self.composer.permission_action.connect(self._on_permission_action)
         crow = QHBoxLayout()
         crow.setContentsMargins(0, 0, 0, 0)
         crow.addStretch(1)
@@ -187,9 +214,12 @@ class FocusWindowV2(QWidget):
         self.perms.setText("  ·  ".join(enabled) if enabled else "read-only")
         task = self._task_for(session.id)
         budget = self.service.task_budget(task.id) if task else None
-        self.inspector.set_session(session)
+        grants = self.service.session_permission_grants(session.id)
+        self.inspector.set_session(session, grants)
         self.inspector.set_task(task, budget)
+        self.status_bar.set_session(session)
         self.composer.set_context(session.model_display_name, session.workspace_path or "", session.permissions or {})
+        self.composer.set_project_context(session.workspace_path or "", session.permissions or {}, grants)
         self.composer.set_activity(session.id, session.status in ("running", "tool", "queued"))
         self._load_chat()
 
@@ -240,7 +270,94 @@ class FocusWindowV2(QWidget):
         self.service.stop_session(self.session_id)
         self.refresh()
 
+    def _open_inspector(self, session_id: str) -> None:
+        session = self.service.get_session(session_id)
+        if session is not None:
+            self.inspector.set_session(session, self.service.session_permission_grants(session_id))
+        self.inspector.setVisible(True)
+
+    # ---- workspace & permissions (window layer owns the AppService calls) ----
+    def _on_project_clicked(self, session_id: str) -> None:
+        session = self.service.get_session(session_id)
+        if session is None:
+            return
+        grants = self.service.session_permission_grants(session.id)
+        self.composer.set_project_context(session.workspace_path or "", session.permissions or {}, grants)
+        btn = self.composer.project_btn
+        pos = btn.mapToGlobal(QPoint(0, btn.height() + 6))
+        self.composer.show_project_menu(pos)
+
+    def _on_workspace_chosen(self, session_id: str, action: str) -> None:
+        if not session_id:
+            return
+        if action == "browse":
+            path = QFileDialog.getExistingDirectory(
+                self, t("选择工作目录", "Choose workspace"), str(Path.home())
+            )
+            if not path:
+                return
+            self._apply_workspace(session_id, path)
+        else:
+            self._apply_workspace(session_id, None)
+
+    def _apply_workspace(self, session_id: str, path: str | None) -> None:
+        try:
+            self.service.set_session_workspace(session_id, path)
+        except ValueError as exc:
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        self.refresh()
+
+    def _on_permission_action(self, session_id: str, permission: str, grant: bool) -> None:
+        if not session_id:
+            return
+        try:
+            if grant:
+                self.service.authorize_session_permission(session_id, permission)
+            else:
+                self.service.revoke_session_permission(session_id, permission)
+        except ValueError as exc:
+            QMessageBox.warning(self, t("权限变更失败", "Permission change failed"), str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("权限变更失败", "Permission change failed"), str(exc))
+            return
+        self.refresh()
+
+    def _prompt_workspace_required(self, session_id: str) -> None:
+        now = time.monotonic()
+        last = self._workspace_required_at.get(session_id, 0.0)
+        if now - last < 60:
+            return
+        self._workspace_required_at[session_id] = now
+        box = QMessageBox(self)
+        box.setWindowTitle(t("需要项目文件夹", "Project folder needed"))
+        box.setText(t("该任务需要访问项目文件，请选择项目文件夹。", "This task needs access to project files. Choose a project folder."))
+        choose = box.addButton(t("选择文件夹", "Choose folder"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(t("取消", "Cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is not choose:
+            return
+        path = QFileDialog.getExistingDirectory(
+            self, t("选择工作目录", "Choose workspace"), str(Path.home())
+        )
+        if not path:
+            return
+        try:
+            self.service.set_session_workspace(session_id, path, reason="workspace_required prompt")
+        except ValueError as exc:
+            QMessageBox.warning(self, t("无法切换工作目录", "Cannot switch workspace"), str(exc))
+            return
+        QMessageBox.information(
+            self, t("已选择", "Folder selected"), t("将在下一轮生效。", "It takes effect on the next turn.")
+        )
+        self.refresh()
+
     def _on_event(self, event: RuntimeEvent) -> None:
+        self.status_bar.feed(event)
         if event.session_id != self.session_id:
             if event.kind in PEER_SIGNAL_EVENTS and event.session_id in self._peer_ids:
                 self._refresh_peer_status()
@@ -253,6 +370,14 @@ class FocusWindowV2(QWidget):
             self.refresh()
         elif event.kind == "session_status":
             self.refresh()
+        elif event.kind in (
+            "session_workspace_changed",
+            "session_permission_granted",
+            "session_permission_revoked",
+        ):
+            self.refresh()
+        elif event.kind == "workspace_required":
+            self._prompt_workspace_required(self.session_id)
         if event.kind in PEER_SIGNAL_EVENTS:
             self._refresh_peer_status()
 

@@ -1,0 +1,9 @@
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\01-thinking.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\02-generating.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\03-tool-running.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\04-stopping.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\05-completed.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\06-failed.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\07-dark-workbench-card.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\08-main-layout.png
+saved G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\status-bar\screenshots\09-focus-layout.png

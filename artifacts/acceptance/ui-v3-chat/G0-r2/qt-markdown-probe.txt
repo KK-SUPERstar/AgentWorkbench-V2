@@ -1,0 +1,43 @@
+Qt runtime: 6.12.0
+PASS  H1 (<h1>)
+PASS  H2 (<h2>)
+PASS  H3 (<h3>)
+FAIL  粗体 <b>/<strong>
+FAIL  斜体 <em>/<i>
+FAIL  行内代码 <code>
+FAIL  无序列表 <ul>
+FAIL  有序列表 <ol>
+FAIL  嵌套列表
+FAIL  引用块 <blockquote>
+PASS  代码块 <pre>
+PASS  Markdown 表格 <table>
+PASS  超链接 <a>
+PASS  分隔线 <hr>
+HTML chars: 4886 -> G:\AgentWorkbench\artifacts\acceptance\ui-v3-chat\G0-r2\qt-markdown-dump.html
+b>             0
+strong>        0
+em>            0
+i>             6
+code           1
+ul             4
+ol             5
+li             21
+blockquote     0
+table          2
+th             1
+td             14
+hr             3
+a              3
+h1             3
+h2             3
+h3             3
+h4             3
+h5             3
+h6             3
+img            1
+pre            5
+monospace      3
+font-weight    9
+font-style     2
+QTextBrowser.setMarkdown: True
+Pygments installed: 2.21.0

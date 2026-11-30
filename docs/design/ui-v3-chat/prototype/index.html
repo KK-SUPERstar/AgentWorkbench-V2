@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgentWorkbench · Chat UI V3 设计原型</title>
+<style>
+/* ===== 内联自 spec/tokens.css（规范基线，数值不得在组件侧改动） ===== */
+:root {
+  --aw-font-ui: 'Microsoft YaHei UI', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --aw-font-mono: 'Cascadia Code', 'Consolas', 'JetBrains Mono', monospace;
+
+  --aw-text-body: 16px;
+  --aw-leading-body: 28px;
+  --aw-text-composer: 16px;
+  --aw-leading-composer: 24px;
+  --aw-text-title: 20px;
+  --aw-text-agent: 15px;
+  --aw-text-meta: 14px;
+  --aw-text-metric: 12.5px;
+  --aw-text-code: 14px;
+  --aw-leading-code: 22px;
+
+  --aw-content-max: 960px;
+  --aw-radius-bubble: 16px;
+  --aw-radius-composer: 16px;
+  --aw-radius-card: 12px;
+  --aw-radius-tool: 10px;
+  --aw-radius-button: 12px;
+  --aw-size-avatar: 32px;
+  --aw-size-send: 40px;
+  --aw-size-toolbar: 32px;
+  --aw-size-icon: 18px;
+}
+
+:root[data-theme='light'] {
+  --aw-chat-bg: #ffffff;
+  --aw-nav-bg: #f7f8fa;
+  --aw-bubble-user: #f0f2f5;
+  --aw-border: #e2e5e9;
+  --aw-border-soft: #edeff2;
+  --aw-text: #202124;
+  --aw-text-2: #646b76;
+  --aw-brand: #557c16;
+  --aw-brand-accent: #c8f26b;
+  --aw-brand-fg: #ffffff;
+  --aw-selected: #eef3e2;
+  --aw-hover: #f2f4f7;
+  --aw-code-bg: #f6f7f9;
+  --aw-tool-bg: #fafbfc;
+  --aw-tool-head: #f2f4f7;
+  --aw-error-bg: #fef4f3;
+  --aw-error-border: #f0c7c4;
+  --aw-error-text: #b42318;
+  --aw-success: #1f7a4c;
+  --aw-warning: #8a5a00;
+}
+
+:root[data-theme='dark'] {
+  --aw-chat-bg: #181a1f;
+  --aw-nav-bg: #131519;
+  --aw-bubble-user: #282b32;
+  --aw-border: #363a42;
+  --aw-border-soft: #2b2f36;
+  --aw-text: #f0f1f3;
+  --aw-text-2: #a1a7b3;
+  --aw-brand: #c8f26b;
+  --aw-brand-accent: #c8f26b;
+  --aw-brand-fg: #0b0d10;
+  --aw-selected: #252e1d;
+  --aw-hover: #21252c;
+  --aw-code-bg: #101216;
+  --aw-tool-bg: #101216;
+  --aw-tool-head: #0c0e12;
+  --aw-error-bg: #2a1b1c;
+  --aw-error-border: #5a2a2c;
+  --aw-error-text: #ff9b93;
+  --aw-success: #78e0a5;
+  --aw-warning: #e0b44a;
+}
+
+/* density: compact / standard / comfortable */
+:root[data-density='compact'] {
+  --aw-msg-gap: 24px;
+  --aw-block-gap: 8px;
+  --aw-pad-x: 20px;
+  --aw-composer-min: 96px;
+  --aw-composer-max: 260px;
+  --aw-bubble-pad-y: 8px;
+  --aw-bubble-pad-x: 10px;
+}
+:root[data-density='standard'],
+:root:not([data-density]) {
+  --aw-msg-gap: 30px;
+  --aw-block-gap: 12px;
+  --aw-pad-x: 24px;
+  --aw-composer-min: 112px;
+  --aw-composer-max: 320px;
+  --aw-bubble-pad-y: 12px;
+  --aw-bubble-pad-x: 14px;
+}
+:root[data-density='comfortable'] {
+  --aw-msg-gap: 36px;
+  --aw-block-gap: 14px;
+  --aw-pad-x: 32px;
+  --aw-composer-min: 128px;
+  --aw-composer-max: 360px;
+  --aw-bubble-pad-y: 14px;
+  --aw-bubble-pad-x: 16px;
+}
+/* ===== tokens.css 结束 ===== */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; }
+
+body {
+  font-family: var(--aw-font-ui);
+  font-size: var(--aw-text-body);
+  line-height: var(--aw-leading-body);
+  color: var(--aw-text);
+  background: var(--aw-chat-bg);
+  overflow: hidden;
+}
+
+.app { display: flex; height: 100vh; }
+
+/* ---------- 左侧会话导航 ---------- */
+.sidebar {
+  width: 280px;
+  flex: 0 0 280px;
+  background: var(--aw-nav-bg);
+  border-right: 1px solid var(--aw-border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  gap: 12px;
+}
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.side-brand .logo {
+  width: 32px; height: 32px; border-radius: 10px;
+  background: var(--aw-brand); color: var(--aw-brand-fg);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 15px;
+}
+.side-brand .name { font-size: 15px; font-weight: 600; }
+.side-brand .proto-tag {
+  font-size: 12px; color: var(--aw-text-2);
+  border: 1px solid var(--aw-border); border-radius: 999px; padding: 1px 8px;
+}
+.new-session {
+  height: 40px; border-radius: var(--aw-radius-button);
+  border: 1px dashed var(--aw-border); background: transparent;
+  color: var(--aw-text); font-size: var(--aw-text-meta);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  cursor: pointer; font-family: inherit;
+}
+.new-session:hover { background: var(--aw-hover); }
+
+.session-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.session-item {
+  border-radius: var(--aw-radius-button);
+  padding: 10px 12px; cursor: pointer;
+  border: 1px solid transparent;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.session-item:hover { background: var(--aw-hover); }
+.session-item.selected { background: var(--aw-selected); border-color: var(--aw-border-soft); }
+.session-item .row1 { display: flex; align-items: center; gap: 8px; }
+.session-item .title { font-size: var(--aw-text-meta); font-weight: 500; flex: 1; }
+.session-item .sub { font-size: var(--aw-text-metric); color: var(--aw-text-2); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
+.dot-idle { background: var(--aw-text-2); }
+.dot-ok { background: var(--aw-success); }
+.dot-fail { background: var(--aw-error-text); }
+.dot-stream { background: var(--aw-brand); }
+.unread {
+  min-width: 18px; height: 18px; border-radius: 999px;
+  background: var(--aw-error-text); color: #fff;
+  font-size: 12px; display: flex; align-items: center; justify-content: center; padding: 0 5px;
+}
+
+/* ---------- 主区域 ---------- */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--aw-chat-bg); }
+
+.topbar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px var(--aw-pad-x);
+  border-bottom: 1px solid var(--aw-border-soft);
+  flex-wrap: wrap;
+}
+.proto-notice {
+  font-size: var(--aw-text-metric); color: var(--aw-text-2);
+  display: flex; align-items: center; gap: 6px;
+}
+.proto-notice .pill {
+  background: var(--aw-brand-accent); color: var(--aw-brand-fg);
+  border-radius: 999px; padding: 1px 9px; font-weight: 600;
+}
+:root[data-theme='dark'] .proto-notice .pill { color: var(--aw-brand-fg); }
+.topbar .spacer { flex: 1; }
+.ctrl-group { display: flex; align-items: center; gap: 4px; }
+.ctrl-group .label { font-size: var(--aw-text-metric); color: var(--aw-text-2); margin-right: 4px; }
+.seg {
+  border: 1px solid var(--aw-border); background: transparent; color: var(--aw-text-2);
+  font-size: var(--aw-text-metric); font-family: inherit;
+  border-radius: 8px; padding: 4px 10px; cursor: pointer;
+}
+.seg.active { background: var(--aw-selected); color: var(--aw-text); border-color: var(--aw-brand); }
+
+/* ---------- 会话标题栏 ---------- */
+.session-header {
+  max-width: var(--aw-content-max); width: 100%;
+  margin: 0 auto;
+  padding: 16px var(--aw-pad-x) 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.session-header .title { font-size: var(--aw-text-title); font-weight: 600; line-height: 28px; }
+.route-badge {
+  font-size: var(--aw-text-metric); color: var(--aw-text-2);
+  border: 1px solid var(--aw-border); border-radius: 999px; padding: 2px 10px;
+}
+.status-capsule {
+  font-size: var(--aw-text-metric); font-weight: 500;
+  border-radius: 999px; padding: 2px 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.status-capsule.idle { background: var(--aw-hover); color: var(--aw-text-2); }
+.status-capsule.done { background: var(--aw-selected); color: var(--aw-success); }
+.status-capsule.failed { background: var(--aw-error-bg); color: var(--aw-error-text); }
+.status-capsule.streaming { background: var(--aw-selected); color: var(--aw-brand); }
+.header-metrics { font-size: var(--aw-text-metric); color: var(--aw-text-2); }
+.header-actions { margin-left: auto; display: flex; gap: 4px; flex-wrap: nowrap; }
+.icon-btn {
+  width: var(--aw-size-toolbar); height: var(--aw-size-toolbar);
+  border: none; background: transparent; border-radius: 8px; cursor: pointer;
+  color: var(--aw-text-2); display: flex; align-items: center; justify-content: center;
+  font-family: inherit; font-size: var(--aw-text-metric); white-space: nowrap; flex: 0 0 auto;
+}
+.icon-btn:hover { background: var(--aw-hover); color: var(--aw-text); }
+.icon-btn.disabled { cursor: not-allowed; opacity: 0.45; }
+.icon-btn .unopened { font-size: 11px; margin-left: 2px; }
+
+/* ---------- 消息滚动区 ---------- */
+.scroll-wrap { flex: 1; position: relative; min-height: 0; display: flex; }
+.scroll { flex: 1; overflow-y: auto; }
+.stream-col {
+  max-width: var(--aw-content-max); margin: 0 auto;
+  padding: 8px var(--aw-pad-x) 24px;
+  display: flex; flex-direction: column; gap: var(--aw-msg-gap);
+}
+
+.msg { display: flex; gap: 12px; }
+.msg.user { justify-content: flex-end; }
+.msg .avatar {
+  width: var(--aw-size-avatar); height: var(--aw-size-avatar); border-radius: 50%;
+  flex: 0 0 var(--aw-size-avatar);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600;
+  background: var(--aw-bubble-user); color: var(--aw-text);
+  border: 1px solid var(--aw-border);
+}
+.msg.assistant .avatar { background: var(--aw-brand); color: var(--aw-brand-fg); border: none; }
+.msg .body { flex: 1; min-width: 0; max-width: 100%; }
+
+.bubble-user {
+  max-width: 76%;
+  background: var(--aw-bubble-user);
+  border-radius: var(--aw-radius-bubble);
+  padding: var(--aw-bubble-pad-y) var(--aw-bubble-pad-x);
+  font-size: var(--aw-text-body); line-height: var(--aw-leading-body);
+}
+.msg.user .body { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+.msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.msg-head .name { font-size: var(--aw-text-agent); font-weight: 500; }
+.msg-head .route { font-size: var(--aw-text-meta); color: var(--aw-text-2); }
+.msg-head .state { font-size: var(--aw-text-metric); color: var(--aw-success); display: inline-flex; align-items: center; gap: 5px; }
+.msg-head .state.failed { color: var(--aw-error-text); }
+
+.msg-text { font-size: var(--aw-text-body); line-height: var(--aw-leading-body); }
+.msg-text p + p { margin-top: 8px; }
+
+.action-bar {
+  display: flex; align-items: center; gap: 2px; margin-top: 6px;
+  opacity: 0.4; transition: opacity 0.15s;
+}
+.msg:hover .action-bar { opacity: 1; }
+.action-bar .time { font-size: var(--aw-text-metric); color: var(--aw-text-2); margin-right: 6px; }
+.action-bar .icon-btn { width: 28px; height: 28px; }
+
+/* 运行时事件（工具 / 预算 / 交接） */
+.runtime-event {
+  margin-left: calc(var(--aw-size-avatar) + 12px);
+  display: flex; flex-direction: column; gap: var(--aw-block-gap);
+}
+.event-note {
+  display: flex; gap: 8px; align-items: baseline;
+  font-size: var(--aw-text-meta); color: var(--aw-text-2);
+  border-left: 2px solid var(--aw-border); padding-left: 12px;
+}
+.event-note .tag { font-size: var(--aw-text-metric); font-weight: 500; color: var(--aw-brand); }
+
+/* 系统通知 */
+.system-notice {
+  margin-left: calc(var(--aw-size-avatar) + 12px);
+  border: 1px solid var(--aw-border); border-radius: var(--aw-radius-card);
+  background: var(--aw-tool-bg);
+  padding: 12px 14px; display: flex; gap: 10px;
+}
+.system-notice .notice-icon { color: var(--aw-warning); font-size: 16px; }
+.system-notice .notice-title { font-size: var(--aw-text-meta); font-weight: 500; }
+.system-notice .notice-desc { font-size: var(--aw-text-meta); color: var(--aw-text-2); }
+.system-notice .notice-action {
+  margin-top: 6px; font-size: var(--aw-text-meta); color: var(--aw-brand);
+  background: none; border: none; cursor: pointer; font-family: inherit; padding: 0;
+}
+.system-notice .notice-action.disabled { color: var(--aw-text-2); cursor: not-allowed; }
+
+/* ---------- 工具卡 ---------- */
+.tool-card {
+  border: 1px solid var(--aw-border); border-radius: var(--aw-radius-tool);
+  background: var(--aw-tool-bg); overflow: hidden;
+}
+.tool-head {
+  height: 32px; display: flex; align-items: center; gap: 10px;
+  padding: 0 12px; background: var(--aw-tool-head); cursor: pointer;
+  border: none; width: 100%; font-family: inherit; color: var(--aw-text);
+}
+.tool-head .t-status { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; }
+.t-status.done { background: var(--aw-success); }
+.t-status.running { background: var(--aw-brand); }
+.t-status.failed { background: var(--aw-error-text); }
+.t-status.approval { background: var(--aw-warning); }
+.tool-head .t-name { font-size: var(--aw-text-meta); font-weight: 500; }
+.tool-head .t-param { font-family: var(--aw-font-mono); font-size: var(--aw-text-metric); color: var(--aw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-head .t-state { font-size: var(--aw-text-metric); color: var(--aw-text-2); margin-left: auto; }
+.tool-head .t-dur { font-size: var(--aw-text-metric); color: var(--aw-text-2); font-variant-numeric: tabular-nums; }
+.tool-head .chev { color: var(--aw-text-2); font-size: 12px; transition: transform 0.15s; }
+.tool-card.open .chev { transform: rotate(90deg); }
+.tool-body { display: none; padding: 12px; }
+.tool-card.open .tool-body { display: block; }
+.tool-output {
+  font-family: var(--aw-font-mono); font-size: var(--aw-text-code); line-height: var(--aw-leading-code);
+  background: var(--aw-code-bg); border-radius: 8px; padding: 10px 12px;
+  max-height: 320px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+}
+
+/* Diff 视图 */
+.diff-stat { font-family: var(--aw-font-mono); font-size: var(--aw-text-metric); margin-bottom: 8px; }
+.diff-stat .plus { color: var(--aw-success); }
+.diff-stat .minus { color: var(--aw-error-text); }
+.diff-line { display: flex; gap: 10px; padding: 1px 8px; border-radius: 4px; font-family: var(--aw-font-mono); font-size: var(--aw-text-code); line-height: var(--aw-leading-code); }
+.diff-line .ln { width: 28px; text-align: right; color: var(--aw-text-2); flex: 0 0 28px; }
+.diff-line.add { background: color-mix(in srgb, var(--aw-success) 12%, transparent); }
+.diff-line.add .sign { color: var(--aw-success); }
+.diff-line.del { background: color-mix(in srgb, var(--aw-error-text) 12%, transparent); }
+.diff-line.del .sign { color: var(--aw-error-text); }
+.diff-line .sign { flex: 0 0 12px; }
+
+/* ---------- 错误卡片 ---------- */
+.error-card {
+  border: 1px solid var(--aw-error-border); border-radius: var(--aw-radius-card);
+  background: var(--aw-error-bg); padding: 14px 16px;
+}
+.error-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.error-head .e-icon { color: var(--aw-error-text); font-size: 16px; }
+.error-head .e-title { font-size: var(--aw-text-agent); font-weight: 500; color: var(--aw-error-text); }
+.error-code {
+  font-family: var(--aw-font-mono); font-size: var(--aw-text-metric);
+  border: 1px solid var(--aw-error-border); border-radius: 6px; padding: 1px 8px; color: var(--aw-error-text);
+}
+.error-desc { font-size: var(--aw-text-meta); color: var(--aw-text); }
+.error-actions { margin-top: 10px; display: flex; gap: 8px; }
+.btn-primary {
+  height: 36px; padding: 0 14px; border-radius: var(--aw-radius-button);
+  background: var(--aw-brand); color: var(--aw-brand-fg); border: none;
+  font-size: var(--aw-text-meta); font-family: inherit; cursor: pointer;
+}
+.btn-ghost {
+  height: 36px; padding: 0 14px; border-radius: var(--aw-radius-button);
+  background: transparent; border: 1px solid var(--aw-border); color: var(--aw-text);
+  font-size: var(--aw-text-meta); font-family: inherit; cursor: pointer;
+}
+.error-details { margin-top: 10px; }
+.error-details summary {
+  font-size: var(--aw-text-meta); color: var(--aw-text-2); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.error-stack {
+  margin-top: 8px; max-height: 160px; overflow-y: auto;
+  font-family: var(--aw-font-mono); font-size: var(--aw-text-metric); line-height: 18px;
+  background: var(--aw-code-bg); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap;
+}
+
+/* ---------- 富内容块 ---------- */
+.code-block { margin: 10px 0; border: 1px solid var(--aw-border); border-radius: var(--aw-radius-tool); overflow: hidden; }
+.code-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  background: var(--aw-tool-head); font-size: var(--aw-text-metric); color: var(--aw-text-2);
+}
+.code-head .lang { font-family: var(--aw-font-mono); }
+.code-head .copy { margin-left: auto; }
+.code-block pre {
+  padding: 10px 12px; background: var(--aw-code-bg);
+  font-family: var(--aw-font-mono); font-size: var(--aw-text-code); line-height: var(--aw-leading-code);
+  overflow-x: auto;
+}
+.tok-kw { color: var(--aw-brand); }
+.tok-str { color: var(--aw-warning); }
+.tok-num { color: var(--aw-error-text); }
+.tok-com { color: var(--aw-text-2); }
+
+table.aw-table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: var(--aw-text-meta); }
+table.aw-table th, table.aw-table td { border: 1px solid var(--aw-border); padding: 8px 10px; text-align: left; }
+table.aw-table th { background: var(--aw-tool-head); font-weight: 500; }
+
+.terminal { margin: 10px 0; border: 1px solid var(--aw-border); border-radius: var(--aw-radius-tool); overflow: hidden; }
+.terminal .term-head {
+  background: var(--aw-tool-head); padding: 6px 12px; font-size: var(--aw-text-metric); color: var(--aw-text-2);
+  font-family: var(--aw-font-mono);
+}
+.terminal pre {
+  padding: 10px 12px; background: var(--aw-code-bg);
+  font-family: var(--aw-font-mono); font-size: var(--aw-text-code); line-height: var(--aw-leading-code);
+}
+.math-degraded {
+  margin: 10px 0; border: 1px dashed var(--aw-border); border-radius: var(--aw-radius-tool);
+  padding: 10px 12px;
+}
+.math-degraded .md-label { font-size: var(--aw-text-metric); color: var(--aw-warning); margin-bottom: 4px; }
+.math-degraded pre { font-family: var(--aw-font-mono); font-size: var(--aw-text-code); color: var(--aw-text-2); }
+
+/* ---------- 回到底部 ---------- */
+.back-bottom {
+  position: absolute; right: 24px; bottom: 16px; z-index: 20;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--aw-bubble-user); color: var(--aw-text);
+  border: 1px solid var(--aw-border); cursor: pointer;
+  display: none; align-items: center; justify-content: center; font-size: 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+.back-bottom.visible { display: flex; }
+
+/* ---------- Composer ---------- */
+.composer-wrap {
+  max-width: var(--aw-content-max); width: 100%; margin: 0 auto;
+  padding: 8px var(--aw-pad-x) 16px;
+}
+.composer {
+  border: 1px solid var(--aw-border); border-radius: var(--aw-radius-composer);
+  background: var(--aw-chat-bg);
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  min-height: var(--aw-composer-min);
+}
+:root[data-density='compact'] .composer { padding: 10px; }
+:root[data-density='comfortable'] .composer { padding: 16px; }
+.composer-editor {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+.composer textarea {
+  display: block; width: 100%; height: 100%; min-height: 24px; resize: none; border: none; outline: none;
+  background: transparent; color: var(--aw-text);
+  font-family: var(--aw-font-ui); font-size: var(--aw-text-composer); line-height: var(--aw-leading-composer);
+}
+.composer textarea::placeholder { color: var(--aw-text-2); }
+.preedit {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  font-size: var(--aw-text-composer); line-height: var(--aw-leading-composer);
+  color: var(--aw-text); border-bottom: 1px solid var(--aw-brand); display: none;
+}
+.composer.state-composing .preedit { display: inline; }
+
+.composer-toolbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 8px; }
+.composer-toolbar .spacer { flex: 1 1 auto; }
+.tool-btn {
+  height: var(--aw-size-toolbar); border: none; background: transparent;
+  border-radius: 8px; cursor: pointer; color: var(--aw-text-2);
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-family: inherit; font-size: var(--aw-text-meta);
+  white-space: nowrap; flex: 0 0 auto; padding: 0 8px;
+}
+.tool-btn:hover { background: var(--aw-hover); color: var(--aw-text); }
+.tool-btn .tb-label { font-size: var(--aw-text-meta); }
+.tool-btn.disabled { opacity: 0.45; cursor: not-allowed; }
+
+.ime-demo {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--aw-text-metric); color: var(--aw-text-2);
+  border: 1px dashed var(--aw-border); border-radius: 8px; padding: 5px 10px; cursor: pointer;
+  background: transparent; font-family: inherit;
+}
+.ime-demo.active { border-color: var(--aw-brand); color: var(--aw-brand); background: var(--aw-selected); }
+.ime-demo .sim-tag { font-size: 11px; opacity: 0.8; }
+
+.send-btn {
+  width: var(--aw-size-send); height: var(--aw-size-send); border-radius: 12px; border: none;
+  background: var(--aw-brand); color: var(--aw-brand-fg); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: var(--aw-size-icon);
+}
+.send-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+.stop-btn {
+  width: var(--aw-size-send); height: var(--aw-size-send); border-radius: 12px; border: 1px solid var(--aw-error-text);
+  background: transparent; color: var(--aw-error-text); cursor: pointer; display: none; align-items: center; justify-content: center;
+  font-size: var(--aw-text-metric); font-family: inherit;
+}
+.composer.streaming .send-btn { display: none; }
+.composer.streaming .stop-btn { display: flex; }
+
+.composer-hint {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px;
+  font-size: var(--aw-text-metric); color: var(--aw-text-2);
+}
+.composer-hint .sim-note { opacity: 0.8; }
+
+.stream-caret { display: inline-block; width: 2px; height: 18px; background: var(--aw-brand); vertical-align: middle; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* 示意数据角标 */
+.sample-tag {
+  font-size: 11px; color: var(--aw-text-2); border: 1px solid var(--aw-border-soft);
+  border-radius: 999px; padding: 0 6px; margin-left: 6px;
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 左侧会话列表 -->
+  <aside class="sidebar">
+    <div class="side-brand">
+      <div class="logo">A</div>
+      <div class="name">AgentWorkbench</div>
+      <div class="proto-tag">原型</div>
+    </div>
+    <button class="new-session" type="button">＋ 新建会话</button>
+    <nav class="session-list" id="sessionList">
+      <div class="session-item selected" data-sid="s1">
+        <div class="row1"><span class="status-dot dot-ok"></span><span class="title">代码开发会话</span></div>
+        <div class="sub">DeepSeek · API Agent · 执行完成</div>
+      </div>
+      <div class="session-item" data-sid="s2">
+        <div class="row1"><span class="status-dot dot-fail"></span><span class="title">输入框组件重构</span><span class="unread">1</span></div>
+        <div class="sub">本地 · Web Agent · 执行失败</div>
+      </div>
+      <div class="session-item" data-sid="s3">
+        <div class="row1"><span class="status-dot dot-stream"></span><span class="title">回归测试与验收</span></div>
+        <div class="sub">DeepSeek · API Agent · 流式中</div>
+      </div>
+      <div class="session-item" data-sid="s4">
+        <div class="row1"><span class="status-dot dot-idle"></span><span class="title">历史会话 · 上周</span></div>
+        <div class="sub">DeepSeek · API Agent · 空闲</div>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- 主区域 -->
+  <main class="main">
+    <div class="topbar">
+      <div class="proto-notice"><span class="pill">设计原型</span>非真实程序截图 · 所有内容为示意数据</div>
+      <div class="spacer"></div>
+      <div class="ctrl-group" id="themeCtrl">
+        <span class="label">主题</span>
+        <button class="seg" data-theme-mode="light">浅色</button>
+        <button class="seg" data-theme-mode="dark">深色</button>
+        <button class="seg" data-theme-mode="system">跟随系统</button>
+      </div>
+      <div class="ctrl-group" id="densityCtrl">
+        <span class="label">密度</span>
+        <button class="seg" data-density-mode="compact">紧凑</button>
+        <button class="seg" data-density-mode="standard">标准</button>
+        <button class="seg" data-density-mode="comfortable">舒适</button>
+      </div>
+      <div class="ctrl-group" id="imeCtrl">
+        <span class="label">输入法</span>
+        <button class="ime-demo" id="imeDemo" type="button">
+          模拟中文组词（预编辑）<span class="sim-tag">交互模拟 · 非真实输入法</span>
+        </button>
+      </div>
+    </div>
+
+    <header class="session-header" id="sessionHeader">
+      <div class="title" id="headerTitle">代码开发会话</div>
+      <span class="route-badge">DeepSeek · API Agent</span>
+      <span class="status-capsule done" id="headerStatus"><span class="status-dot dot-ok"></span>执行完成</span>
+      <span class="header-metrics" id="headerMetrics">耗时 4.2s · 1,284 tokens · deepseek-chat</span>
+      <div class="header-actions">
+        <button class="icon-btn" title="复制会话链接" data-action="copy">⧉</button>
+        <button class="icon-btn" title="重试" data-action="retry">↻</button>
+        <button class="icon-btn disabled" title="分支（未开放）" data-action="branch">⎇<span class="unopened">未开放</span></button>
+      </div>
+    </header>
+
+    <div class="scroll-wrap">
+    <section class="scroll" id="scroll">
+      <div class="stream-col" id="streamCol">
+
+        <!-- 用户消息 -->
+        <div class="msg user" data-type="model_reply">
+          <div class="body">
+            <div class="bubble-user">检查一下项目结构，把输入框组件按 V3 规范重构，并跑一遍回归测试。</div>
+            <div class="action-bar">
+              <span class="time">08:58</span>
+              <button class="icon-btn" title="复制">⧉</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 助手模型回复 -->
+        <div class="msg assistant" data-type="model_reply">
+          <div class="avatar">D</div>
+          <div class="body">
+            <div class="msg-head">
+              <span class="name">开发助手</span>
+              <span class="route">DeepSeek · API Agent</span>
+              <span class="state" id="assistantState">● 执行完成</span>
+            </div>
+            <div class="msg-text" id="streamTarget">
+              <p>我已经检查了项目结构，完成代码修改并执行了回归测试。<span class="sample-tag">示意数据</span></p>
+            </div>
+
+            <!-- 运行时事件：工具执行过程 -->
+            <div class="runtime-event">
+              <div class="event-note"><span class="tag">运行时事件</span><span>本轮共调用 3 个工具 · 总耗时 5.2s</span></div>
+
+              <div class="tool-card" data-tool="t1">
+                <button class="tool-head" type="button">
+                  <span class="t-status done"></span>
+                  <span class="t-name">读取项目目录</span>
+                  <span class="t-param">list_files(path="src/agent_workbench/ui")</span>
+                  <span class="t-state">完成</span>
+                  <span class="t-dur">0.2s</span>
+                  <span class="chev">›</span>
+                </button>
+                <div class="tool-body">
+                  <div class="tool-output">components.py   12.4 KB
+design.py        6.8 KB
+main_window_v2.py
+focus_window_v2.py</div>
+                </div>
+              </div>
+
+              <div class="tool-card open" data-tool="t2">
+                <button class="tool-head" type="button">
+                  <span class="t-status done"></span>
+                  <span class="t-name">修改输入框组件</span>
+                  <span class="t-param">apply_patch(composer.py)</span>
+                  <span class="t-state">完成</span>
+                  <span class="t-dur">0.8s</span>
+                  <span class="chev">›</span>
+                </button>
+                <div class="tool-body">
+                  <div class="diff-stat">composer.py <span class="plus">+12</span> / <span class="minus">−3</span></div>
+                  <div class="diff-line del"><span class="ln">41</span><span class="sign">−</span><span>self.setPlaceholderText(hint)</span></div>
+                  <div class="diff-line add"><span class="ln">41</span><span class="sign">+</span><span>self._composing = False</span></div>
+                  <div class="diff-line add"><span class="ln">42</span><span class="sign">+</span><span>self.textChanged.connect(self._sync_placeholder)</span></div>
+                  <div class="diff-line add"><span class="ln">43</span><span class="sign">+</span><span>def inputMethodEvent(self, event):</span></div>
+                  <div class="diff-line add"><span class="ln">44</span><span class="sign">+</span><span>    self._composing = bool(event.preeditString())</span></div>
+                  <div class="diff-line del"><span class="ln">45</span><span class="sign">−</span><span>self.setFixedHeight(48)</span></div>
+                  <div class="diff-line add"><span class="ln">46</span><span class="sign">+</span><span>self.setMinimumHeight(112)</span></div>
+                </div>
+              </div>
+
+              <div class="tool-card" data-tool="t3">
+                <button class="tool-head" type="button">
+                  <span class="t-status done"></span>
+                  <span class="t-name">执行回归测试</span>
+                  <span class="t-param">pytest -q</span>
+                  <span class="t-state">完成</span>
+                  <span class="t-dur">4.2s</span>
+                  <span class="chev">›</span>
+                </button>
+                <div class="tool-body">
+                  <div class="terminal">
+                    <div class="term-head">终端输出 · pytest -q</div>
+                    <pre>................................................ [100%]
+42 passed in 4.21s</pre>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tool-card" data-tool="t4">
+                <button class="tool-head" type="button">
+                  <span class="t-status approval"></span>
+                  <span class="t-name">写入文件</span>
+                  <span class="t-param">write_file(design.py)</span>
+                  <span class="t-state">待审批</span>
+                  <span class="t-dur">—</span>
+                  <span class="chev">›</span>
+                </button>
+                <div class="tool-body">
+                  <div class="tool-output">等待用户审批后执行。</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="action-bar">
+              <span class="time">09:08</span>
+              <button class="icon-btn" title="复制">⧉</button>
+              <button class="icon-btn" title="重试">↻</button>
+              <button class="icon-btn disabled" title="分支（未开放）">⎇<span class="unopened">未开放</span></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 系统通知：工作目录未绑定 -->
+        <div class="system-notice" data-type="system_notice">
+          <div class="notice-icon">⚠</div>
+          <div>
+            <div class="notice-title">当前会话未绑定工作目录</div>
+            <div class="notice-desc">绑定目录后可使用文件及 Git 工具。</div>
+            <button class="notice-action" type="button">绑定目录</button>
+          </div>
+        </div>
+
+        <!-- 系统通知：错误卡片 -->
+        <div class="system-notice" data-type="system_notice" style="background: var(--aw-error-bg); border-color: var(--aw-error-border);">
+          <div class="error-card" style="border: none; background: transparent; padding: 0;">
+            <div class="error-head">
+              <span class="e-icon">✕</span>
+              <span class="e-title">API 身份认证失败</span>
+              <span class="error-code">HTTP 401</span>
+            </div>
+            <div class="error-desc">服务商拒绝了当前认证凭据，请检查 API Key 配置。</div>
+            <div class="error-actions">
+              <button class="btn-primary" type="button">检查 API Key 配置</button>
+              <button class="btn-ghost" type="button">重试请求</button>
+            </div>
+            <div class="error-details">
+              <details id="errorDetails">
+                <summary>技术详情</summary>
+                <div class="error-stack">request_id: req_20261130_085812_a3f9c1
+time: 2026-11-30 08:58:12 +08:00
+provider: deepseek / api.deepseek.com
+status: 401 Unauthorized
+
+Traceback (most recent call last):
+  File "providers/deepseek_provider.py", line 88, in send
+    resp = await client.post(url, headers=headers)
+  File "adapters/api_agent.py", line 142, in _request
+    raise ProviderAuthError(status, body)
+ProviderAuthError: invalid api key (code: 401)</div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <!-- 助手模型回复：富内容示例 -->
+        <div class="msg assistant" data-type="model_reply">
+          <div class="avatar">D</div>
+          <div class="body">
+            <div class="msg-head">
+              <span class="name">开发助手</span>
+              <span class="route">DeepSeek · API Agent</span>
+              <span class="state">● 执行完成</span>
+            </div>
+            <div class="msg-text">
+              <p>下面是 V3 Composer 的核心状态判定逻辑，以及本轮规范对照。<span class="sample-tag">示意数据</span></p>
+            </div>
+
+            <div class="code-block">
+              <div class="code-head"><span class="lang">python</span><span>composer.py</span><button class="icon-btn copy" type="button" title="复制代码">⧉</button></div>
+              <pre><code data-lang="python">class ChatInput(QPlainTextEdit):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._composing = False  # IME 预编辑标记
+        self.textChanged.connect(self._sync_placeholder)
+
+    def _sync_placeholder(self):
+        visible = not self._composing and not self.toPlainText()
+        self.setPlaceholderText(HINT if visible else "")</code></pre>
+            </div>
+
+            <table class="aw-table">
+              <thead><tr><th>组件</th><th>当前值</th><th>V3 规范值</th></tr></thead>
+              <tbody>
+                <tr><td>正文/输入框字号</td><td>12.5px</td><td>16px</td></tr>
+                <tr><td>输入框高度</td><td>固定 48px</td><td>112–320px 自适应</td></tr>
+                <tr><td>内容列最大宽度</td><td>860px</td><td>960px 居中</td></tr>
+              </tbody>
+            </table>
+
+            <div class="terminal">
+              <div class="term-head">终端输出 · git diff --stat</div>
+              <pre> composer.py | 15 +++++++++++----
+ 1 file changed, 12 insertions(+), 3 deletions(-)</pre>
+            </div>
+
+            <div class="math-degraded">
+              <div class="md-label">数学公式 · 离线环境降级为等宽源码块（未渲染为排版公式）</div>
+              <pre>$$ \int_0^1 x^2 \,dx = \frac{1}{3} $$</pre>
+            </div>
+
+            <div class="action-bar">
+              <span class="time">09:12</span>
+              <button class="icon-btn" title="复制">⧉</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 运行时事件：预算 / 交接 -->
+        <div class="runtime-event">
+          <div class="event-note"><span class="tag">运行时事件</span><span>预算提示：本轮 Token 已使用 62%，接近上限。</span></div>
+          <div class="event-note"><span class="tag">任务交接</span><span>剩余验收事项已交接给「回归测试与验收」会话。</span></div>
+        </div>
+
+      </div>
+      <button class="back-bottom" id="backBottom" title="回到底部">↓</button>
+    </section>
+    </div>
+
+    <!-- Composer -->
+    <section class="composer-wrap">
+      <div class="composer" id="composer">
+        <div class="composer-editor">
+          <textarea id="composerInput" rows="1" placeholder="输入任务，或向助手提问…" spellcheck="false"></textarea>
+          <span class="preedit" id="preedit">nihao</span>
+        </div>
+        <div class="composer-toolbar">
+          <button class="tool-btn" type="button" title="附件">📎<span class="tb-label">附件</span></button>
+          <button class="tool-btn" type="button" title="工作目录">📁<span class="tb-label">工作目录</span></button>
+          <button class="tool-btn" type="button" title="权限">🔒<span class="tb-label">权限</span></button>
+          <button class="tool-btn" type="button" title="模型选择">🤖<span class="tb-label">DeepSeek</span></button>
+          <button class="tool-btn" type="button" title="会话引用">@<span class="tb-label">会话引用</span></button>
+          <div class="spacer"></div>
+          <button class="stop-btn" id="stopBtn" type="button">停止</button>
+          <button class="send-btn disabled" id="sendBtn" type="button" title="发送">➤</button>
+        </div>
+      </div>
+      <div class="composer-hint">
+        <span>Enter 发送 · Shift+Enter 换行</span>
+        <span class="sim-note">草稿在切会话后保留（示意）</span>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var root = document.documentElement;
+  var params = new URLSearchParams(location.search);
+
+  /* ---------- 主题 ---------- */
+  var themeMode = params.get('theme') || 'standard';
+  function resolveTheme(mode) {
+    if (mode === 'system') {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return mode === 'dark' ? 'dark' : 'light';
+  }
+  function applyTheme(mode) {
+    themeMode = mode;
+    root.setAttribute('data-theme', resolveTheme(mode));
+    document.querySelectorAll('#themeCtrl .seg').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.themeMode === mode);
+    });
+  }
+  document.querySelectorAll('#themeCtrl .seg').forEach(function (b) {
+    b.addEventListener('click', function () { applyTheme(b.dataset.themeMode); });
+  });
+
+  /* ---------- 密度 ---------- */
+  var density = params.get('density') || 'standard';
+  function applyDensity(d) {
+    density = d;
+    root.setAttribute('data-density', d);
+    document.querySelectorAll('#densityCtrl .seg').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.densityMode === d);
+    });
+  }
+  document.querySelectorAll('#densityCtrl .seg').forEach(function (b) {
+    b.addEventListener('click', function () { applyDensity(b.dataset.densityMode); });
+  });
+
+  applyTheme(themeMode);
+  applyDensity(density);
+
+  /* ---------- 会话切换（草稿保留示意） ---------- */
+  var drafts = { s1: '', s2: '', s3: '', s4: '' };
+  var currentSid = 's1';
+  var input = document.getElementById('composerInput');
+  var composer = document.getElementById('composer');
+  var sendBtn = document.getElementById('sendBtn');
+  var stopBtn = document.getElementById('stopBtn');
+
+  document.querySelectorAll('.session-item').forEach(function (item) {
+    item.addEventListener('click', function () {
+      drafts[currentSid] = input.value;
+      currentSid = item.dataset.sid;
+      document.querySelectorAll('.session-item').forEach(function (i) { i.classList.toggle('selected', i === item); });
+      input.value = drafts[currentSid] || '';
+      syncComposerState();
+      autosize();
+    });
+  });
+
+  /* ---------- 工具卡展开 ---------- */
+  document.querySelectorAll('.tool-head').forEach(function (head) {
+    head.addEventListener('click', function () {
+      head.parentElement.classList.toggle('open');
+    });
+  });
+
+  /* ---------- 代码高亮（本地简易实现，离线） ---------- */
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function highlightPython(code) {
+    var esc = escapeHtml(code);
+    var re = /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(def|self|super|return|and|or|not|if|else|for|in|None|True|False)\b|\b(\d+)\b/gm;
+    return esc.replace(re, function (m, com, str, kw, num) {
+      if (com) return '<span class="tok-com">' + com + '</span>';
+      if (str) return '<span class="tok-str">' + str + '</span>';
+      if (kw) return '<span class="tok-kw">' + kw + '</span>';
+      if (num) return '<span class="tok-num">' + num + '</span>';
+      return m;
+    });
+  }
+  document.querySelectorAll('pre code[data-lang="python"]').forEach(function (code) {
+    code.innerHTML = highlightPython(code.textContent);
+  });
+
+  /* ---------- 滚动粘底 ---------- */
+  var scrollEl = document.getElementById('scroll');
+  var backBtn = document.getElementById('backBottom');
+  var userScrolledUp = false;
+  var STICKY_THRESHOLD = 8;
+
+  function nearBottom() {
+    return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= STICKY_THRESHOLD;
+  }
+  function scrollToBottom() {
+    scrollEl.scrollTop = scrollEl.scrollHeight;
+    userScrolledUp = false;
+    backBtn.classList.remove('visible');
+  }
+  scrollEl.addEventListener('scroll', function () {
+    if (nearBottom()) {
+      userScrolledUp = false;
+      backBtn.classList.remove('visible');
+    } else {
+      userScrolledUp = true;
+      backBtn.classList.add('visible');
+    }
+  });
+  backBtn.addEventListener('click', scrollToBottom);
+
+  /* ---------- Composer 自适应高度 ---------- */
+  function composerReserve() {
+    var cs = getComputedStyle(composer);
+    var padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    var gap = parseFloat(cs.rowGap) || parseFloat(cs.gap) || 10;
+    return padY + gap + 32; // 上下内边距 + 间距 + 工具栏 32px
+  }
+  function autosize() {
+    input.style.height = 'auto';
+    var maxEditor = parseFloat(getComputedStyle(root).getPropertyValue('--aw-composer-max')) - composerReserve();
+    var h = Math.max(24, Math.min(maxEditor, input.scrollHeight));
+    input.style.height = h + 'px';
+  }
+
+  /* ---------- IME 模拟 ---------- */
+  var imeDemo = document.getElementById('imeDemo');
+  var preedit = document.getElementById('preedit');
+  var composing = false;
+
+  function syncComposerState() {
+    var hasText = input.value.length > 0;
+    sendBtn.classList.toggle('disabled', !hasText || composing || composer.classList.contains('streaming'));
+    composer.classList.toggle('state-composing', composing);
+    if (composing) {
+      input.placeholder = '';
+    } else if (!hasText) {
+      input.placeholder = '输入任务，或向助手提问…';
+    }
+    imeDemo.classList.toggle('active', composing);
+    imeDemo.title = composing ? '预编辑中（模拟）：Enter 确认候选词不会发送；Esc 取消组词' : '进入模拟中文组词预编辑状态';
+  }
+
+  function startComposing() {
+    composing = true;
+    preedit.textContent = 'nihao';
+    syncComposerState();
+  }
+  function commitComposing() {
+    // 模拟确认候选词：预编辑文本转为正式文本
+    composing = false;
+    input.value = (input.value || '') + '你好';
+    preedit.textContent = '';
+    syncComposerState();
+    autosize();
+  }
+  function cancelComposing() {
+    composing = false;
+    preedit.textContent = '';
+    syncComposerState();
+  }
+  imeDemo.addEventListener('click', function () {
+    if (composing) { cancelComposing(); } else { startComposing(); }
+  });
+
+  /* ---------- 发送 / 流式 ---------- */
+  var streaming = false;
+  var streamTimer = null;
+  var streamTarget = document.getElementById('streamTarget');
+  var headerStatus = document.getElementById('headerStatus');
+  var assistantState = document.getElementById('assistantState');
+  var SAMPLE = '补充说明：V3 规范已在本地通过回归测试，共 42 条用例全部通过；消息间距、字号与圆角均按冻结基线取值。';
+
+  function setStreaming(on) {
+    streaming = on;
+    composer.classList.toggle('streaming', on);
+    sendBtn.classList.toggle('disabled', on || !input.value.length || composing);
+    headerStatus.className = 'status-capsule ' + (on ? 'streaming' : 'done');
+    headerStatus.innerHTML = on ? '<span class="status-dot dot-stream"></span>流式中' : '<span class="status-dot dot-ok"></span>执行完成';
+    assistantState.className = 'state' + (on ? '' : '');
+    assistantState.textContent = on ? '● 流式输出中' : '● 执行完成';
+  }
+
+  function startStream() {
+    if (streaming) return;
+    setStreaming(true);
+    var i = 0;
+    var base = streamTarget.querySelector('p');
+    if (!base) { base = document.createElement('p'); streamTarget.appendChild(base); }
+    streamTimer = setInterval(function () {
+      if (i >= SAMPLE.length) { stopStream(); return; }
+      i += 2;
+      base.textContent = SAMPLE.slice(0, i);
+      if (!userScrolledUp) scrollToBottom();
+    }, 24);
+  }
+  function stopStream() {
+    if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+    setStreaming(false);
+  }
+  stopBtn.addEventListener('click', stopStream);
+
+  function submit() {
+    if (sendBtn.classList.contains('disabled')) return;
+    var text = input.value.trim();
+    if (!text) return;
+    // 追加一条用户消息（示意）
+    var col = document.getElementById('streamCol');
+    var umsg = document.createElement('div');
+    umsg.className = 'msg user';
+    umsg.setAttribute('data-type', 'model_reply');
+    umsg.innerHTML = '<div class="body"><div class="bubble-user"></div><div class="action-bar"><span class="time">刚刚</span></div></div>';
+    umsg.querySelector('.bubble-user').textContent = text;
+    col.appendChild(umsg);
+    input.value = '';
+    drafts[currentSid] = '';
+    syncComposerState();
+    autosize();
+    scrollToBottom();
+    startStream();
+  }
+
+  sendBtn.addEventListener('click', submit);
+
+  input.addEventListener('keydown', function (e) {
+    if (composing) {
+      // 模拟 IME 组词期间：Enter 确认候选词，不发送；Esc 取消组词
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitComposing(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelComposing(); return; }
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  });
+
+  input.addEventListener('input', function () {
+    syncComposerState();
+    autosize();
+    drafts[currentSid] = input.value;
+  });
+  input.addEventListener('blur', function () { syncComposerState(); });
+
+  /* ---------- 复制按钮反馈 ---------- */
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.icon-btn, .copy');
+    if (btn && btn.title && btn.title.indexOf('复制') === 0) {
+      var old = btn.textContent;
+      btn.textContent = '✓';
+      setTimeout(function () { btn.textContent = old; }, 1200);
+    }
+  });
+
+  /* ---------- 暴露给渲染脚本的状态钩子 ---------- */
+  window.__aw = {
+    setTheme: applyTheme,
+    setDensity: applyDensity,
+    startComposing: startComposing,
+    commitComposing: commitComposing,
+    cancelComposing: cancelComposing,
+    openTool: function (name) {
+      var card = document.querySelector('[data-tool="' + name + '"]');
+      if (card) card.classList.add('open');
+    },
+    openError: function () {
+      var d = document.getElementById('errorDetails');
+      if (d) d.open = true;
+    },
+    scrollUp: function (px) {
+      scrollEl.scrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight - (px || 400));
+    },
+    getComposing: function () { return composing; },
+    getInput: function () { return input; },
+    setComposerText: function (text) {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    },
+    measureComposer: function () {
+      var cr = composer.getBoundingClientRect();
+      var er = document.querySelector('.composer-editor').getBoundingClientRect();
+      var tr = input.getBoundingClientRect();
+      return {
+        cardHeight: Math.round(cr.height),
+        editorHeight: Math.round(er.height),
+        textareaHeight: Math.round(tr.height),
+        lineCount: input.value.split('\n').length
+      };
+    }
+  };
+
+  syncComposerState();
+  autosize();
+})();
+</script>
+</body>
+</html>
