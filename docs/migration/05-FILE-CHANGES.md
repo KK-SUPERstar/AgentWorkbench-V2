@@ -164,6 +164,21 @@
 - `frontend/lib/ui/pages/supervision_page.dart`：接入 `SparkBars`。
 - `frontend/lib/ui/shell.dart`：会话菜单新增“记忆文件（MEMORY.md）…”；启动闪屏容器（`api==null` 时覆盖）。
 
+## S7b2（2026-12-01，消息 Markdown 渲染与清单核对）
+
+新增：
+
+- `frontend/lib/ui/workbench/markdown_text.dart`：轻量 Markdown 渲染（标题/代码块/引用/列表/粗斜体/行内代码/链接，保留选区）。
+- `frontend/test/markdown_text_test.dart`：块级与行内渲染的 widget 测试。
+- `frontend/assets/app_icon.ico`：托盘图标资源（已登记资产，托盘接线待原生插件方案落地）。
+
+修改：
+
+- `frontend/lib/ui/pages/workbench_page.dart`：消息气泡与流式气泡改用 `MarkdownText`。
+- `frontend/lib/ui/shell.dart`：修复 S7b 引入的启动闪屏容器括号错误（kernel 编译曾报 `Can't find ')'`）。
+- `frontend/pubspec.yaml`：登记 `assets/app_icon.ico`；`tray_manager`/`window_manager` 依赖已回退（见 ISSUE-019）。
+- `docs/migration/01-FEATURE-INVENTORY.md`：逐项复核并把 67/70 项标为 ✅（B2-02 标 WIP）。
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。

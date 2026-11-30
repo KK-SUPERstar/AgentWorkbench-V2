@@ -136,3 +136,24 @@
   另需先结束残留 UI 进程，否则链接报 `LNK1104`。
 - 验证：`agent_workbench_ui.exe` 链接成功；S7b 三页截图与干净退出全部通过。
 - 遗留：属本机 VS/CMake 工具链问题，源码与工程配置未改；正式构建需修复工具链或在其他机器复验。
+
+## ISSUE-019 托盘/多窗口插件改为 nativeapi 架构，无法按常规插件注册
+
+- 现象：`flutter pub add tray_manager`（0.9.1）与 `window_manager`（0.7.1）成功解析，但包内没有 `windows/` 原生目录，`pubspec.yaml` 只有 `platforms:` 而无 `flutter: plugin:` 段；`windows/flutter/generated_plugins.cmake` 的插件列表仍为空，构建不会产出插件 DLL。
+- 根因：两包新版本改用 `nativeapi`/`nativeapi_flutter` 运行时方案，不再提供传统 CMake 原生插件工程；需要额外原生集成（或等待上游提供 Windows 构建说明）。
+- 处置：回退两个依赖，托盘接线代码移出工作树（保留设计方案），B1-07/B9-07/B8-09 暂列阻塞项；可选路径为 `dart:ffi` 自研托盘（Shell_NotifyIcon）或改用旧版传统插件包并验证 Flutter 3.50 兼容性。
+- 关联：`docs/migration/05-FILE-CHANGES.md#S7b2`。
+
+## ISSUE-020 本机无法重新生成 `app.so`（flutter_assemble/tool_backend 失败）
+
+- 现象：源码改动后 `flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 失败（ISSUE-018）；`cmake --build --target flutter_assemble` 与直接调用 `tool_backend.bat windows-x64 Release`（补 `PROJECT_DIR`）均未产出新的 `build/windows/x64/runner/Release/data/app.so`，且 `tool_backend` 静默退出。
+- 影响：当前 exe 仍加载 03:07 生成的 `app.so`；S7b2 的 Markdown 渲染只能由 `flutter analyze` + `flutter test`（4/4）验证，未能进入真实桌面运行。
+- 处置：恢复原 `app.so` 保证可运行；在 ISSUE-020 修复前，任何 Dart 侧改动都无法打包进桌面产物。
+- 后续：需要修复 VS2026/CMake 工具链（ZERO_CHECK FileTracker + 编译器探测），或换机/容器重新生成产物后复验。
+
+## ISSUE-021 启动闪屏容器引入括号错误导致 kernel 编译失败
+
+- 现象：`Target kernel_snapshot_program failed: lib/ui/shell.dart(257,33): Can't find ')' to match '('`。
+- 根因：S7b 把 `body: Row(...)` 包成 `Stack` 时少补一个 `)`（`flutter analyze` 未能及时暴露，直到 assemble 才报）。
+- 修复：补齐 `Focus` 的闭合括号（`shell.dart` build 结尾）。
+- 验证：`flutter analyze` 无 error；`flutter test` 4/4 通过；但产物打包仍受 ISSUE-020 阻塞。

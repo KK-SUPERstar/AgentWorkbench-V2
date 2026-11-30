@@ -13,7 +13,7 @@
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
 | S6 七类日志 | 完成 | 2026-12-01 | 本次提交 | `backend_logs_result.json` ok=true、`s6_ui_result.json` ok=true |
-| S7 验收与移除旧 GUI | 进行中 | — | 本次提交 | `pytest` 330/331；S7a 外壳验收 ok=true；S7b 补 11 项（启动闪屏 B1-10、Spark 柱状图 B4-04、任务 Owner/进度 B4-02、拓扑记忆摘要 B3-05、记忆条目详情 B6-02/归档硬删 B6-03/审计筛选 B6-05/事件刷新 B6-10、MEMORY.md 对话框 B8-06、工作目录提示 B8-11）并验收 ok（`memory_api.json` 15/15、`ui_result.json` 3 页截图）；剩余托盘与独立窗口 |
+| S7 验收与移除旧 GUI | 进行中 | — | 本次提交 | `pytest` 330/331；S7a/S7b 验收 ok=true；清单 70 项 67 ✅（B2-02 Markdown 代码完成、widget 测试通过，运行时打包待工具链修复复验）；`flutter test` 4/4；剩余 B1-07/B9-07 托盘与 B8-09 独立窗口（插件架构阻塞） |
 
 ## S0 基线与安全（完成）
 
