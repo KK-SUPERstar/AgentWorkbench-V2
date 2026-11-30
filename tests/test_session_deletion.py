@@ -116,8 +116,11 @@ async def test_restart_completes_original_choice_and_cleans_routing(tmp_path, mo
     await service.shutdown()
     mapping.write_text("{}", encoding="utf-8")
     reopened = AppService.create()
-    await reopened.start()
     try:
+        with pytest.raises(ValueError, match="正在删除"):
+            reopened.send_message(sid, "before startup recovery")
+        assert sid not in reopened.runtime.workers
+        await reopened.start()
         assert not reopened.get_session(sid)
         assert reopened.deletions.archives()[0]["name"] == victim.name
         assert not reopened.repo.collaborations.get(collab.id)
@@ -126,6 +129,30 @@ async def test_restart_completes_original_choice_and_cleans_routing(tmp_path, mo
         assert not reopened.repo.db.query("PRAGMA foreign_key_check")
     finally:
         await reopened.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_pending_archive_protects_memory_after_storage_failure(tmp_path, monkeypatch):
+    import sqlite3
+
+    monkeypatch.setenv("AGENT_WORKBENCH_DATA_DIR", str(tmp_path))
+    service = AppService.create()
+    model = service.save_model(ModelConfig("", "Test", "custom", "", "local"))
+    session = service.create_session(name="Pending archive", model_config_id=model.id)
+    scope = service.memory.session_scope(session.id)
+    try:
+        await service.write_memory(scope, "keep this")
+        service.repo.db.execute("CREATE TRIGGER fail_archive BEFORE INSERT ON archived_session_memories "
+                                "BEGIN SELECT RAISE(ABORT,'archive unavailable'); END")
+        with pytest.raises(sqlite3.IntegrityError, match="archive unavailable"):
+            await service.delete_session(session.id, keep_memory=True)
+        with pytest.raises(ValueError, match="正在删除"):
+            await service.delete_memory(scope)
+        service.repo.db.execute("DROP TRIGGER fail_archive")
+        await service.delete_session(session.id, keep_memory=True)
+        assert json.loads(service.deletions.archives()[0]["files_json"]) == {"workbench/MEMORY.md": "keep this"}
+    finally:
+        await service.shutdown()
 
 @pytest.mark.asyncio
 async def test_delete_from_menu_closes_focus_window_and_exposes_archive(tmp_path, monkeypatch):

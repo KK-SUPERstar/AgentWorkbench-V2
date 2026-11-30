@@ -539,6 +539,22 @@ class SessionRepository:
             (new_id("perm"), session_id, permission, granted_by, reason, now),
         )
 
+    def revoke_permission(self, session_id: str, permission: str) -> None:
+        self.db.execute(
+            "UPDATE permission_grants SET revoked_at=? WHERE session_id=? AND permission=? "
+            "AND revoked_at IS NULL",
+            (utc_now(), session_id, permission),
+        )
+
+    def list_permissions(self, session_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT id, session_id, permission, granted_by, reason, granted_at, "
+            "expires_at, revoked_at FROM permission_grants WHERE session_id=? "
+            "ORDER BY granted_at ASC",
+            (session_id,),
+        )
+        return [dict(row) for row in rows]
+
     def set_archived(self, session_id: str, archived: bool) -> None:
         self.db.execute(
             "UPDATE sessions SET archived=?, updated_at=? WHERE id=?",
@@ -1695,6 +1711,471 @@ class ExecutionEventRepository:
         ]
 
 
+def _memory_space(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "owner_id": row["owner_id"],
+        "name": row["name"],
+        "workgroup_id": row["workgroup_id"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "archived_at": row["archived_at"],
+    }
+
+
+def _memory_entry(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "space_id": row["space_id"],
+        "kind": row["kind"],
+        "title": row["title"],
+        "content": row["content"],
+        "source": row["source"],
+        "contributed_session_id": row["contributed_session_id"],
+        "content_hash": row["content_hash"],
+        "lineage_id": row["lineage_id"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "deleted_at": row["deleted_at"],
+    }
+
+
+class MemorySpaceRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def get(self, space_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one("SELECT * FROM memory_spaces WHERE id=?", (space_id,))
+        return _memory_space(row) if row else None
+
+    def find(
+        self,
+        kind: str,
+        *,
+        owner_id: str | None = None,
+        workgroup_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        sql = "SELECT * FROM memory_spaces WHERE kind=?"
+        params: list[Any] = [kind]
+        if owner_id is not None:
+            sql += " AND owner_id=?"
+            params.append(owner_id)
+        if workgroup_id is not None:
+            sql += " AND workgroup_id=?"
+            params.append(workgroup_id)
+        row = self.db.query_one(sql, params)
+        return _memory_space(row) if row else None
+
+    def upsert(
+        self,
+        space_id: str,
+        kind: str,
+        *,
+        owner_id: str | None = None,
+        name: str | None = None,
+        workgroup_id: str | None = None,
+    ) -> dict[str, Any]:
+        existing = self.get(space_id)
+        if existing is not None:
+            return existing
+        now = utc_now()
+        self.db.execute(
+            """
+            INSERT INTO memory_spaces(id, kind, owner_id, name, workgroup_id, status, created_at, archived_at)
+            VALUES (?,?,?,?,?, 'active', ?, NULL)
+            """,
+            (space_id, kind, owner_id, name, workgroup_id, now),
+        )
+        return self.get(space_id)  # type: ignore[return-value]
+
+    def list(self, *, kind: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_spaces"
+        clauses: list[str] = []
+        params: list[Any] = []
+        if kind:
+            clauses.append("kind=?")
+            params.append(kind)
+        if status:
+            clauses.append("status=?")
+            params.append(status)
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY created_at ASC"
+        return [_memory_space(r) for r in self.db.query(sql, params)]
+
+    def archive(self, space_id: str) -> None:
+        self.db.execute(
+            "UPDATE memory_spaces SET status='archived', archived_at=? WHERE id=? AND status='active'",
+            (utc_now(), space_id),
+        )
+
+    def delete(self, space_id: str) -> None:
+        self.db.execute("DELETE FROM memory_spaces WHERE id=?", (space_id,))
+
+
+class MemoryEntryRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def get(self, entry_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one("SELECT * FROM memory_entries WHERE id=?", (entry_id,))
+        return _memory_entry(row) if row else None
+
+    def list(
+        self,
+        space_id: str,
+        *,
+        query: str | None = None,
+        kind: str | None = None,
+        include_deleted: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_entries WHERE space_id=?"
+        params: list[Any] = [space_id]
+        if not include_deleted:
+            sql += " AND deleted_at IS NULL"
+        if kind:
+            sql += " AND kind=?"
+            params.append(kind)
+        if query and query.strip():
+            sql += " AND (title LIKE ? OR content LIKE ?)"
+            term = f"%{query.strip()}%"
+            params.extend([term, term])
+        sql += " ORDER BY created_at ASC LIMIT ? OFFSET ?"
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+        return [_memory_entry(r) for r in self.db.query(sql, params)]
+
+    def list_active(self, space_id: str) -> list[dict[str, Any]]:
+        return self.list(space_id, include_deleted=False)
+
+    def search(self, query: str, *, space_kind: str | None = None) -> list[dict[str, Any]]:
+        term = f"%{query.strip()}%"
+        sql = (
+            "SELECT e.* FROM memory_entries e JOIN memory_spaces s ON s.id=e.space_id "
+            "WHERE e.deleted_at IS NULL AND (e.title LIKE ? OR e.content LIKE ?)"
+        )
+        params: list[Any] = [term, term]
+        if space_kind:
+            sql += " AND s.kind=?"
+            params.append(space_kind)
+        sql += " ORDER BY e.updated_at DESC LIMIT 200"
+        return [_memory_entry(r) for r in self.db.query(sql, params)]
+
+    def content_hash_exists(self, space_id: str, content_hash: str) -> bool:
+        return self.db.scalar(
+            "SELECT 1 FROM memory_entries WHERE space_id=? AND content_hash=? AND deleted_at IS NULL",
+            (space_id, content_hash),
+        ) is not None
+
+    def create(self, entry: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        self.db.execute(
+            """
+            INSERT INTO memory_entries(
+                id, space_id, kind, title, content, source, contributed_session_id,
+                content_hash, lineage_id, created_at, updated_at, deleted_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)
+            """,
+            (
+                entry["id"], entry["space_id"], entry.get("kind", "note"), entry.get("title"),
+                entry["content"], entry.get("source", "auto"), entry.get("contributed_session_id"),
+                entry.get("content_hash"), entry.get("lineage_id"), now, now,
+            ),
+        )
+        return self.get(entry["id"])  # type: ignore[return-value]
+
+    def update(self, entry_id: str, *, title: str | None, content: str, content_hash: str) -> None:
+        self.db.execute(
+            "UPDATE memory_entries SET title=?, content=?, content_hash=?, updated_at=? WHERE id=?",
+            (title, content, content_hash, utc_now(), entry_id),
+        )
+
+    def soft_delete(self, entry_id: str) -> None:
+        self.db.execute(
+            "UPDATE memory_entries SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+            (utc_now(), utc_now(), entry_id),
+        )
+
+    def restore(self, entry_id: str) -> None:
+        self.db.execute(
+            "UPDATE memory_entries SET deleted_at=NULL, updated_at=? WHERE id=?",
+            (utc_now(), entry_id),
+        )
+
+    def hard_delete(self, entry_id: str) -> None:
+        self.db.execute("DELETE FROM memory_entries WHERE id=?", (entry_id,))
+
+    def delete_for_space(self, space_id: str) -> None:
+        self.db.execute("DELETE FROM memory_entries WHERE space_id=?", (space_id,))
+
+
+class MemoryGrantRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    @staticmethod
+    def _row(row: sqlite3.Row) -> dict[str, Any]:
+        return dict(row)
+
+    def get(self, grant_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one("SELECT * FROM memory_grants WHERE id=?", (grant_id,))
+        return self._row(row) if row else None
+
+    def effective(
+        self,
+        session_id: str,
+        space_id: str,
+        permission: str,
+        *,
+        now_iso: str,
+    ) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            """
+            SELECT * FROM memory_grants
+            WHERE session_id=? AND space_id=? AND permission=?
+              AND revoked_at IS NULL
+              AND (expires_at IS NULL OR expires_at > ?)
+            ORDER BY created_at ASC
+            """,
+            (session_id, space_id, permission, now_iso),
+        )
+        return self._row(row) if row else None
+
+    def list(
+        self,
+        *,
+        session_id: str | None = None,
+        space_id: str | None = None,
+        permission: str | None = None,
+        include_revoked: bool = False,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_grants WHERE 1=1"
+        params: list[Any] = []
+        if session_id:
+            sql += " AND session_id=?"
+            params.append(session_id)
+        if space_id:
+            sql += " AND space_id=?"
+            params.append(space_id)
+        if permission:
+            sql += " AND permission=?"
+            params.append(permission)
+        if not include_revoked:
+            sql += " AND revoked_at IS NULL"
+        sql += " ORDER BY created_at ASC"
+        return [self._row(r) for r in self.db.query(sql, params)]
+
+    def upsert(
+        self,
+        *,
+        grant_id: str,
+        session_id: str,
+        space_id: str,
+        permission: str,
+        mode: str,
+        expires_at: str | None,
+        granted_by: str,
+        reason: str | None,
+    ) -> dict[str, Any]:
+        now = utc_now()
+        self.db.execute(
+            """
+            INSERT INTO memory_grants(
+                id, session_id, space_id, permission, mode, expires_at, revoked_at,
+                consumed_at, granted_by, reason, created_at
+            ) VALUES (?,?,?,?,?,?, NULL, NULL, ?, ?, ?)
+            ON CONFLICT(session_id, space_id, permission) DO UPDATE SET
+                mode=excluded.mode, expires_at=excluded.expires_at,
+                revoked_at=NULL, consumed_at=NULL, granted_by=excluded.granted_by,
+                reason=excluded.reason, created_at=excluded.created_at
+            """,
+            (grant_id, session_id, space_id, permission, mode, expires_at, granted_by, reason, now),
+        )
+        return self.get(grant_id)  # type: ignore[return-value]
+
+    def revoke(
+        self,
+        *,
+        grant_id: str | None = None,
+        session_id: str | None = None,
+        space_id: str | None = None,
+        permission: str | None = None,
+    ) -> int:
+        clauses = ["revoked_at IS NULL"]
+        params: list[Any] = [utc_now()]
+        if grant_id:
+            clauses.append("id=?")
+            params.append(grant_id)
+        if session_id:
+            clauses.append("session_id=?")
+            params.append(session_id)
+        if space_id:
+            clauses.append("space_id=?")
+            params.append(space_id)
+        if permission:
+            clauses.append("permission=?")
+            params.append(permission)
+        cur = self.db.execute(
+            f"UPDATE memory_grants SET revoked_at=? WHERE " + " AND ".join(clauses),
+            params,
+        )
+        return int(cur or 0)
+
+    def consume(self, grant_id: str) -> None:
+        now = utc_now()
+        self.db.execute(
+            "UPDATE memory_grants SET revoked_at=?, consumed_at=? WHERE id=? AND revoked_at IS NULL",
+            (now, now, grant_id),
+        )
+
+    def prune_expired(self, *, now_iso: str) -> int:
+        """Mark expired non-revoked grants revoked. Returns affected count."""
+        cur = self.db.execute(
+            "UPDATE memory_grants SET revoked_at=? "
+            "WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND expires_at <= ?",
+            (now_iso, now_iso),
+        )
+        return int(cur or 0)
+
+    def delete_for_session(self, session_id: str) -> None:
+        self.db.execute("DELETE FROM memory_grants WHERE session_id=?", (session_id,))
+
+    def delete_for_space(self, space_id: str) -> None:
+        self.db.execute("DELETE FROM memory_grants WHERE space_id=?", (space_id,))
+
+
+class MemoryAccessLogRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def add(
+        self,
+        *,
+        session_id: str | None,
+        space_id: str | None,
+        action: str,
+        entry_id: str | None = None,
+        reason: str | None = None,
+        source: str | None = "policy",
+    ) -> dict[str, Any]:
+        entry = {
+            "id": new_id("mlog"),
+            "session_id": session_id,
+            "space_id": space_id,
+            "action": action,
+            "entry_id": entry_id,
+            "reason": reason,
+            "source": source,
+            "at": utc_now(),
+        }
+        self.db.execute(
+            """
+            INSERT INTO memory_access_log(id, session_id, space_id, action, entry_id, reason, source, at)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,
+            (
+                entry["id"], entry["session_id"], entry["space_id"], entry["action"],
+                entry["entry_id"], entry["reason"], entry["source"], entry["at"],
+            ),
+        )
+        return entry
+
+    def list(
+        self,
+        *,
+        session_id: str | None = None,
+        space_id: str | None = None,
+        action: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_access_log WHERE 1=1"
+        params: list[Any] = []
+        if session_id:
+            sql += " AND session_id=?"
+            params.append(session_id)
+        if space_id:
+            sql += " AND space_id=?"
+            params.append(space_id)
+        if action:
+            sql += " AND action=?"
+            params.append(action)
+        sql += " ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?"
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+        return [dict(r) for r in self.db.query(sql, params)]
+
+
+class MemoryWorkgroupRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def add_member(self, workgroup_id: str, session_id: str, role: str = "member") -> None:
+        self.db.execute(
+            """
+            INSERT INTO memory_workgroup_members(workgroup_id, session_id, role, joined_at, left_at)
+            VALUES (?,?,?,?,NULL)
+            ON CONFLICT(workgroup_id, session_id) DO UPDATE SET
+                role=excluded.role, joined_at=excluded.joined_at, left_at=NULL
+            """,
+            (workgroup_id, session_id, role, utc_now()),
+        )
+
+    def remove_member(self, workgroup_id: str, session_id: str) -> None:
+        self.db.execute(
+            "UPDATE memory_workgroup_members SET left_at=? WHERE workgroup_id=? AND session_id=? AND left_at IS NULL",
+            (utc_now(), workgroup_id, session_id),
+        )
+
+    def list_members(self, workgroup_id: str, *, active_only: bool = True) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_workgroup_members WHERE workgroup_id=?"
+        if active_only:
+            sql += " AND left_at IS NULL"
+        sql += " ORDER BY joined_at ASC"
+        return [dict(r) for r in self.db.query(sql, (workgroup_id,))]
+
+    def active_workgroups_for_session(self, session_id: str) -> list[str]:
+        rows = self.db.query(
+            "SELECT workgroup_id FROM memory_workgroup_members WHERE session_id=? AND left_at IS NULL",
+            (session_id,),
+        )
+        return [r["workgroup_id"] for r in rows]
+
+
+class MemorySettingRepository:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def all(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for row in self.db.query("SELECT key, value FROM memory_settings"):
+            result[row["key"]] = _loads(row["value"], None)
+        return result
+
+    def set(self, key: str, value: Any) -> None:
+        self.db.execute(
+            """
+            INSERT INTO memory_settings(key, value) VALUES (?,?)
+            ON CONFLICT(key) DO UPDATE SET value=excluded.value
+            """,
+            (key, _dumps(value)),
+        )
+
+
+class MemoryRepository:
+    """Aggregate facade for the long-term memory M0 tables."""
+
+    def __init__(self, db: Database):
+        self.db = db
+        self.spaces = MemorySpaceRepository(db)
+        self.entries = MemoryEntryRepository(db)
+        self.grants = MemoryGrantRepository(db)
+        self.access_log = MemoryAccessLogRepository(db)
+        self.workgroups = MemoryWorkgroupRepository(db)
+        self.settings = MemorySettingRepository(db)
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -1719,3 +2200,4 @@ class Repository:
         self.subscriptions = SubscriptionRepository(db)
         self.inbox = InboxRepository(db)
         self.settings = SettingsRepository(db)
+        self.memory = MemoryRepository(db)

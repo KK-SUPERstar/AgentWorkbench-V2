@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -740,10 +741,17 @@ class ChatView(QScrollArea):
 class Composer(QFrame):
     submitted = Signal(str)
     stop_requested = Signal(str)
+    project_clicked = Signal(str)
+    workspace_chosen = Signal(str, str)
+    permission_action = Signal(str, str, bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("ComposerFrame")
+        self._project_workspace = ""
+        self._project_permissions: dict[str, bool] = {}
+        self._project_grants: list[dict[str, Any]] = []
+        self.project_menu: QMenu | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(480)
@@ -785,6 +793,9 @@ class Composer(QFrame):
         row.setSpacing(6)
         attach = IconButton("paperclip", 26)
         row.addWidget(attach)
+        self.project_btn = IconButton("folder", 26, t("项目", "Project"))
+        self.project_btn.clicked.connect(self._project_clicked)
+        row.addWidget(self.project_btn)
         self.perm_chip = QLabel()
         self.path_chip = QLabel()
         self.agent_chip = QLabel()
@@ -802,9 +813,115 @@ class Composer(QFrame):
         lay.addLayout(row)
 
     def set_context(self, model: str, workspace: str, permissions: dict[str, bool]) -> None:
+        self._project_workspace = workspace or ""
+        self._project_permissions = permissions or {}
         self.perm_chip.setText(t("只读", "Read-only") if not permissions.get("write") else t("读 + 写", "Read + Write"))
-        self.path_chip.setText(workspace or t("未绑定目录", "No workspace"))
+        self.path_chip.setText(workspace or t("未选择项目", "No project"))
         self.agent_chip.setText(model or t("未选择模型", "No model"))
+
+    def set_project_context(
+        self,
+        workspace_path: str,
+        permissions: dict[str, bool],
+        grants: list[dict[str, Any]],
+    ) -> None:
+        self._project_workspace = workspace_path or ""
+        self._project_permissions = permissions or {}
+        self._project_grants = list(grants or [])
+
+    def _project_clicked(self) -> None:
+        self.project_clicked.emit(self._session_id or "")
+
+    def rebuild_project_menu(self) -> QMenu:
+        """(Re)build the lightweight project panel. Composer only emits signals;
+        the window layer owns the AppService calls."""
+        if self.project_menu is not None:
+            self.project_menu.deleteLater()
+        menu = QMenu(self)
+        self.project_menu = menu
+
+        c = colors()
+        menu.setStyleSheet(
+            f"QMenu {{ background:{c['surface_2']}; color:{c['text']}; "
+            f"border:1px solid {c['line']}; border-radius:10px; padding:8px; }}"
+            f"QMenu::item {{ padding:7px 18px 7px 10px; border-radius:6px; }}"
+            f"QMenu::item:selected {{ background:{c['surface_4']}; }}"
+            f"QMenu::item:disabled {{ color:{c['text_3']}; }}"
+            f"QMenu::separator {{ height:1px; background:{c['line']}; margin:6px 10px; }}"
+        )
+
+        ws = self._project_workspace
+        # 当前目录一行 ---------------------------------------------------------
+        header = menu.addAction(ws or t("未选择项目", "No project"))
+        header.setEnabled(False)
+        menu.addSeparator()
+
+        # 动作组 ---------------------------------------------------------------
+        choose_label = (
+            t("切换工作目录…", "Switch folder…") if ws else t("选择项目文件夹…", "Choose project folder…")
+        )
+        act_choose = menu.addAction(choose_label)
+        act_choose.triggered.connect(
+            lambda: self.workspace_chosen.emit(self._session_id or "", "browse")
+        )
+        act_remove = menu.addAction(t("移除当前工作目录", "Remove workspace"))
+        act_remove.setEnabled(bool(ws))
+        act_remove.triggered.connect(
+            lambda: self.workspace_chosen.emit(self._session_id or "", "")
+        )
+        menu.addSeparator()
+
+        # 提示组 ---------------------------------------------------------------
+        hint = menu.addAction(
+            t(
+                "切换工作目录会撤销写/终端授权，需重新确认",
+                "Switching workspace revokes write/terminal grants; re-confirm",
+            )
+        )
+        hint.setEnabled(False)
+        menu.addSeparator()
+
+        # 授权状态组 -----------------------------------------------------------
+        grant_head = menu.addAction(t("授权状态", "Permissions"))
+        grant_head.setEnabled(False)
+        active_grants = {g["permission"]: g for g in self._project_grants if not g.get("revoked_at")}
+        for key, label in (
+            ("read", t("读取", "Read")),
+            ("write", t("写入", "Write")),
+            ("terminal", t("Shell", "Shell")),
+            ("dangerous", t("危险命令", "Dangerous")),
+        ):
+            enabled = bool(self._project_permissions.get(key))
+            granted = key in active_grants
+            state = t("已开启", "On") if enabled else t("关闭", "Off")
+            if granted:
+                state += t(" · 用户授权", " · user-granted")
+            state_act = menu.addAction(f"{label} · {state}")
+            state_act.setEnabled(False)
+            if key in ("write", "terminal"):
+                if enabled:
+                    toggle = menu.addAction(t(f"撤销 {label}", f"Revoke {label}"))
+                    toggle.triggered.connect(
+                        lambda _c=False, k=key: self.permission_action.emit(self._session_id or "", k, False)
+                    )
+                else:
+                    toggle = menu.addAction(t(f"授权 {label}", f"Grant {label}"))
+                    toggle.setEnabled(bool(ws))
+                    if not ws:
+                        toggle.setToolTip(t("请先选择项目工作区", "Pick a workspace first"))
+                    toggle.triggered.connect(
+                        lambda _c=False, k=key: self.permission_action.emit(self._session_id or "", k, True)
+                    )
+        return menu
+
+    def show_project_menu(self, pos: QPoint) -> None:
+        menu = self.rebuild_project_menu()
+        menu.exec(pos)
+
+    def project_actions(self) -> list[QAction]:
+        if self.project_menu is None:
+            self.rebuild_project_menu()
+        return list(self.project_menu.actions())
 
     def bind_stop(self, bridge, stop_session) -> None:
         self._bridge = bridge
@@ -986,6 +1103,12 @@ class RunInspector(QWidget):
         self.perms.body.addLayout(self.perm_row)
         lay.addWidget(self.perms)
 
+        self.grants = Section(t("授权", "Grants"))
+        self.grant_rows = QVBoxLayout()
+        self.grant_rows.setSpacing(3)
+        self.grants.body.addLayout(self.grant_rows)
+        lay.addWidget(self.grants)
+
         self.context = Section(t("上下文", "Context"))
         self.ctx_label = QLabel("—")
         self.ctx_label.setStyleSheet(f"color:{colors()['text_2']};font-size:9.5px;")
@@ -1012,12 +1135,14 @@ class RunInspector(QWidget):
         lay.addLayout(actions)
         self.set_session(None)
 
-    def set_session(self, session) -> None:
+    def set_session(self, session, grants: list[dict[str, Any]] | None = None) -> None:
         if session is None:
             self.agent_name.setText("—")
             self.agent_sub.setText("—")
             self.status_pill.set_tone("idle", status_text("idle"))
             self.avatar.setText("--")
+            self.kv_workspace.set_value("—")
+            self._clear_grant_rows()
             return
         self.agent_name.setText(session.name)
         self.agent_sub.setText(session.model_display_name)
@@ -1026,7 +1151,9 @@ class RunInspector(QWidget):
         tone = {"running": "running", "tool": "running", "failed": "error", "paused": "paused"}.get(status, "idle")
         self.status_pill.set_tone(tone, status_text(status))
         self.kv_model.set_value(session.model_display_name)
-        self.kv_workspace.set_value(session.workspace_path or "—")
+        self.kv_workspace.set_value(
+            session.workspace_path or t("未选择项目（仅聊天）", "No project (chat only)")
+        )
         route, _ = _route_info(session.adapter_type)
         self.kv_thread.set_value(f"{route} · {session.id[:8]}")
         for i in reversed(range(self.perm_row.count())):
@@ -1042,6 +1169,27 @@ class RunInspector(QWidget):
             )
             self.perm_row.addWidget(chip)
         self.perm_row.addStretch(1)
+        self._render_grants(session.permissions or {}, grants or [])
+
+    def _clear_grant_rows(self) -> None:
+        for i in reversed(range(self.grant_rows.count())):
+            item = self.grant_rows.takeAt(i)
+            if item.widget():
+                item.widget().deleteLater()
+
+    def _render_grants(self, permissions: dict[str, bool], grants: list[dict[str, Any]]) -> None:
+        self._clear_grant_rows()
+        active = {g["permission"]: g for g in grants if not g.get("revoked_at")}
+        for key, label in (
+            ("read", t("读取", "Read")),
+            ("write", t("写入", "Write")),
+            ("terminal", t("Shell", "Shell")),
+            ("dangerous", t("危险命令", "Dangerous")),
+        ):
+            enabled = bool(permissions.get(key))
+            note = t("用户授权", "user-granted") if key in active else t("会话配置", "session profile")
+            value = (t("开启", "On") if enabled else t("关闭", "Off")) + f" · {note}"
+            self.grant_rows.addWidget(KeyValue(label, value))
 
     def set_task(self, task, budget=None) -> None:
         if task is None:

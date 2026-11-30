@@ -28,6 +28,7 @@ from agent_workbench.ui.components import Card, Field, SectionLabel, ToggleRow
 from agent_workbench.ui.design import ThemeManager, colors
 from agent_workbench.ui.i18n import language, set_language, t
 from agent_workbench.ui.icons import icon
+from agent_workbench.ui.memory_center import MemorySettingsSection
 
 
 class RouteCard(QFrame):
@@ -99,6 +100,8 @@ class NewAgentDialog(QDialog):
         self.created = None
         self.route = "web_playwright"
         self._applying_agent = False
+        self._api_model_id: str | None = None
+        self._syncing_models = False
         self.setWindowTitle(t("新建会话", "New session"))
         self.resize(1080, 730)
         self.setMinimumSize(920, 620)
@@ -207,6 +210,9 @@ class NewAgentDialog(QDialog):
         self.form.addWidget(Field(t("会话名称", "Session name"), self.name))
 
         self.model = QComboBox()
+        # Remembering the user's real choice is what stops a Codex round-trip
+        # from hijacking the API selection.
+        self.model.currentIndexChanged.connect(self._remember_model)
         self.model_row = Field(t("模型", "Model"), self.model)
         self.form.addWidget(self.model_row)
 
@@ -222,7 +228,15 @@ class NewAgentDialog(QDialog):
         self.web_row = Field(t("Web 账号", "Web account"), web_row)
         self.form.addWidget(self.web_row)
 
+        self.env_combo = QComboBox()
+        self.env_combo.addItem(t("本地电脑 · 工具在本机执行", "Local computer · tools run on this machine"), "local")
+        self.env_combo.setEnabled(False)
+        self.form.addWidget(Field(t("执行环境", "Execution environment"), self.env_combo))
+
         self.workspace = QLineEdit()
+        self.workspace.setPlaceholderText(
+            t("未选择（可先聊天，需要读写项目时再选择）", "Not selected (chat first; pick a folder when files/commands are needed)")
+        )
         browse = QPushButton(t("浏览…", "Browse…"))
         browse.clicked.connect(self._browse)
         ws_row = QWidget()
@@ -233,6 +247,17 @@ class NewAgentDialog(QDialog):
         wsl.addWidget(browse)
         self.workspace_row = Field(t("工作目录", "Workspace"), ws_row)
         self.form.addWidget(self.workspace_row)
+
+        self.capability_warn = QLabel(
+            t(
+                "未选择项目文件夹：该路线可创建会话，但文件/命令任务需要先选择项目文件夹。",
+                "No project folder selected: the session can be created, but file/command tasks need a folder first.",
+            )
+        )
+        self.capability_warn.setWordWrap(True)
+        self.capability_warn.setStyleSheet(f"color:{colors()['amber']};font-size:9.5px;")
+        self.capability_warn.setVisible(False)
+        self.form.addWidget(self.capability_warn)
 
         self.form.addWidget(SectionLabel(t("权限", "Permissions")))
         self.perm_read = ToggleRow("eye", t("读取项目", "Read project"), t("仅限工作目录内的文件", "Files inside the workspace only"), True)
@@ -342,8 +367,7 @@ class NewAgentDialog(QDialog):
             if is_web else
             t("Codex 在绑定仓库内执行；模型由适配器锁定。", "Codex runs inside the bound repository; the model is locked by the adapter.")
         )
-        if is_codex:
-            self._refresh_models()
+        self._refresh_models()
         if is_web:
             self._refresh_web_accounts()
         self._validate(False)
@@ -370,6 +394,8 @@ class NewAgentDialog(QDialog):
             return
         self._applying_agent = True
         try:
+            if agent.adapter_type == "pydantic_ai":
+                self._api_model_id = agent.model_config_id
             idx = self.model.findData(agent.model_config_id)
             if idx >= 0:
                 self.model.setCurrentIndex(idx)
@@ -384,23 +410,41 @@ class NewAgentDialog(QDialog):
         finally:
             self._applying_agent = False
 
+    def _fill_models(self, models) -> None:
+        self._syncing_models = True
+        try:
+            self.model.clear()
+            for model in models:
+                self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
+        finally:
+            self._syncing_models = False
+
+    def _remember_model(self, _index: int) -> None:
+        """Track the API model the user actually picked, not a route bounce."""
+        if self._syncing_models or self.route != "pydantic_ai":
+            return
+        model_id = self.model.currentData()
+        if model_id:
+            self._api_model_id = str(model_id)
+
     def _refresh_models(self) -> None:
-        current = self.model.currentData()
-        self.model.clear()
-        models = self.service.list_models(enabled_only=True)
-        for model in models:
-            self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
-        if current:
-            idx = self.model.findData(current)
+        if self.route == "codex":
+            # The native route's bookkeeping row must never overwrite the last
+            # API selection remembered for pydantic_ai.
+            cfg = self.service.ensure_codex_model()
+            self._fill_models([cfg])
+            self.model.setCurrentIndex(0)
+        else:
+            # {codex, web} placeholders are route bookkeeping, not API models;
+            # listing them here is what made a "API" session claim a Web/Codex
+            # model row while running the pydantic_ai adapter.
+            self._fill_models(self.service.list_api_models())
+            idx = self.model.findData(self._api_model_id) if self._api_model_id else -1
+            if idx < 0 and self.model.count():
+                idx = 0
             if idx >= 0:
                 self.model.setCurrentIndex(idx)
-        if self.route == "codex":
-            cfg = self.service.ensure_codex_model()
-            idx = self.model.findData(cfg.id)
-            if idx < 0:
-                self.model.addItem(f"{cfg.display_name} · {cfg.model_id}", cfg.id)
-                idx = self.model.count() - 1
-            self.model.setCurrentIndex(idx)
+            self._api_model_id = self.model.currentData()
         self.model.setEnabled(self.route == "pydantic_ai")
 
     def _refresh_web_accounts(self) -> None:
@@ -425,9 +469,8 @@ class NewAgentDialog(QDialog):
 
     def _browse(self) -> None:
         path = QFileDialog.getExistingDirectory(self, t("选择工作目录", "Choose workspace"), str(Path.home()))
-        if path:
-            self.workspace.setText(path)
-            self._validate(True)
+        self.workspace.setText(path or "")
+        self._validate(True)
 
     def _permissions(self) -> dict[str, bool]:
         return {
@@ -440,9 +483,11 @@ class NewAgentDialog(QDialog):
     def _validate(self, show_error: bool = False) -> bool:
         name_ok = bool(self.name.text().strip())
         workspace_ok = bool(self.workspace.text().strip())
-        needs_workspace = self.route in ("web_playwright", "codex") or self.perm_write.isChecked() or self.perm_terminal.isChecked()
+        needs_workspace = self.perm_write.isChecked() or self.perm_terminal.isChecked()
         account_ok = self.route != "web_playwright" or self.web_account.currentData() is not None
         model_ok = self.route in ("web_playwright", "codex") or self.model.currentData() is not None
+        degraded = self.route in ("web_playwright", "codex") and not workspace_ok
+        self.capability_warn.setVisible(degraded)
         ok = name_ok and model_ok and account_ok and (workspace_ok or not needs_workspace)
         self.create.setEnabled(ok)
         if ok:
@@ -454,7 +499,7 @@ class NewAgentDialog(QDialog):
             elif not account_ok:
                 self.error.setText(t("请选择一个 Web 账号。", "Select a web account."))
             elif needs_workspace and not workspace_ok:
-                self.error.setText(t("写入 / 终端 / Web / Native 路线必须绑定工作目录。", "Write, terminal, Web and Native routes require a workspace."))
+                self.error.setText(t("开启写入或终端权限前必须选择工作目录。", "Choose a workspace before enabling write or terminal permissions."))
             elif not model_ok:
                 self.error.setText(t("请选择一个模型。", "Select a model."))
         else:
@@ -468,13 +513,20 @@ class NewAgentDialog(QDialog):
         try:
             session = self.service.create_session(
                 name=self.name.text().strip(),
-                model_config_id=str(self.model.currentData() or ""),
+                model_config_id=str(self.model.currentData() or "")
+                if self.route == "pydantic_ai"
+                else "",
                 workspace_path=self.workspace.text().strip() or None,
                 system_prompt=self.system_prompt.toPlainText().strip(),
                 permissions=self._permissions(),
                 memory_enabled=self.memory.isChecked(),
                 adapter_type=None if agent_id else self.route,
-                web_account_id=self.web_account.currentData() if (not agent_id and self.route == "web_playwright") else None,
+                # A Web profile still needs a concrete browser account per
+                # session; the profile only owns the route (there is no
+                # column for it and adding one would break DB compatibility).
+                web_account_id=self.web_account.currentData()
+                if self.route == "web_playwright"
+                else None,
                 agent_id=str(agent_id) if agent_id else None,
                 memory_scope=self.memory_scope.currentData(),
                 allow_permission_elevation=self.allow_elevation.isChecked(),
@@ -548,6 +600,15 @@ class SettingsDialog(QDialog):
             btn.clicked.connect(handler)
             cl.addWidget(btn)
         lay.addWidget(connections)
+
+        memory = Card()
+        ml = QVBoxLayout(memory)
+        ml.setContentsMargins(12, 10, 12, 10)
+        ml.setSpacing(9)
+        ml.addWidget(SectionLabel(t("记忆与权限", "Memory & permissions")))
+        self.memory_section = MemorySettingsSection(self.service, memory)
+        ml.addWidget(self.memory_section)
+        lay.addWidget(memory)
 
         runtime = Card()
         rl = QVBoxLayout(runtime)

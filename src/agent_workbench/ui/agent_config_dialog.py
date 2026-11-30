@@ -126,9 +126,28 @@ class AgentConfigDialog(QDialog):
         self._refresh_models()
 
     def _refresh_models(self) -> None:
-        self.model.clear()
-        for model in self.service.list_models(enabled_only=True):
-            self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
+        current = self.model.currentData()
+        self.model.blockSignals(True)
+        try:
+            self.model.clear()
+            for model in self.service.list_api_models():
+                self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
+            # Route placeholders stay visible (only if they already exist, so
+            # opening the dialog never writes rows) because a Codex/Web profile
+            # is bound to exactly one of them.
+            for model_id in (AppService.CODEX_MODEL_ID, AppService.WEB_MODEL_ID):
+                model = self.service.get_model(model_id)
+                if model is not None:
+                    self.model.addItem(
+                        f"{model.display_name} · {model.model_id}"
+                        + t("（路线占位）", " (route placeholder)"),
+                        model.id,
+                    )
+        finally:
+            self.model.blockSignals(False)
+        idx = self.model.findData(current) if current else -1
+        if idx >= 0:
+            self.model.setCurrentIndex(idx)
 
     def refresh(self) -> None:
         current_id = self.current.id if self.current else None
@@ -154,8 +173,16 @@ class AgentConfigDialog(QDialog):
         self.name.setText(agent.name)
         self.role.setText(agent.role)
         self.description.setText(agent.description)
+        self._refresh_models()
         idx = self.model.findData(agent.model_config_id)
-        self.model.setCurrentIndex(max(0, idx))
+        if idx < 0:
+            # No silent fallback to index 0: that is how a profile lost its
+            # model while showing a different one as selected.
+            model = self.service.get_model(agent.model_config_id)
+            if model is not None:
+                self.model.addItem(f"{model.display_name} · {model.model_id}", model.id)
+                idx = self.model.count() - 1
+        self.model.setCurrentIndex(idx if idx >= 0 else 0)
         idx = self.adapter.findData(agent.adapter_type)
         self.adapter.setCurrentIndex(max(0, idx))
         self.workspace.setText(agent.default_workspace or "")
@@ -173,6 +200,14 @@ class AgentConfigDialog(QDialog):
     def _new(self) -> None:
         self.current = None
         self.list.clearSelection()
+        idx = self.adapter.findData("pydantic_ai")
+        if idx >= 0:
+            self.adapter.setCurrentIndex(idx)
+        idx = self.scope.findData("session")
+        if idx >= 0:
+            self.scope.setCurrentIndex(idx)
+        if self.model.count():
+            self.model.setCurrentIndex(0)
         self.name.setText("")
         self.role.setText("worker")
         self.description.setText("")
@@ -197,8 +232,15 @@ class AgentConfigDialog(QDialog):
 
     def _save(self) -> None:
         name = self.name.text().strip()
+        route = str(self.adapter.currentData())
         model_id = str(self.model.currentData() or "")
-        if not name or not model_id:
+        if not name or (not model_id and route == "pydantic_ai"):
+            if name and route != "pydantic_ai":
+                self.error.setText(t(
+                    "该路线由适配器锁定模型，无需选择模型。",
+                    "This route locks its model inside the adapter.",
+                ))
+                return
             self.error.setText(t("配置名称和模型必填。", "Profile name and model are required."))
             return
         try:
@@ -211,7 +253,7 @@ class AgentConfigDialog(QDialog):
                     system_prompt=self.prompt.toPlainText().strip(),
                     permissions=self._permissions(),
                     default_workspace=self.workspace.text().strip() or None,
-                    adapter_type=str(self.adapter.currentData()),
+                    adapter_type=route,
                     memory_scope=str(self.scope.currentData()),
                 )
                 self.current = agent
@@ -224,7 +266,7 @@ class AgentConfigDialog(QDialog):
                 agent.system_prompt = self.prompt.toPlainText().strip()
                 agent.permissions = self._permissions()
                 agent.default_workspace = self.workspace.text().strip() or None
-                agent.adapter_type = str(self.adapter.currentData())
+                agent.adapter_type = route
                 agent.memory_scope = str(self.scope.currentData())
                 self.current = self.service.update_agent(agent)
             self.error.setText("")

@@ -31,6 +31,7 @@ from agent_workbench.runtime.side_effects import SIDE_EFFECT_TOOLS, SideEffectMa
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.tools.context import ActiveCollaboration, SessionDeps
+from agent_workbench.tools.workspace_tools import is_no_workspace_reason
 from agent_workbench.utils.ids import new_id
 from agent_workbench.utils.redact import redact
 
@@ -71,6 +72,9 @@ class SessionWorker:
         manager: Any,
         inference_semaphore: asyncio.Semaphore,
         memory: Any | None = None,
+        memory_context_provider: Any | None = None,
+        memory_authorized_provider: Any | None = None,
+        memory_record_provider: Any | None = None,
     ):
         self.session_id = session_id
         self.repo = repo
@@ -81,6 +85,9 @@ class SessionWorker:
         self.manager = manager
         self.semaphore = inference_semaphore
         self.memory = memory
+        self.memory_context_provider = memory_context_provider
+        self.memory_authorized_provider = memory_authorized_provider
+        self.memory_record_provider = memory_record_provider
         self._queue: asyncio.Queue[TurnRequest] = asyncio.Queue()
         self._loop_task: asyncio.Task | None = None
         self._turn_task: asyncio.Task | None = None
@@ -93,6 +100,7 @@ class SessionWorker:
         self._adapter: Any | None = None
         self._current_request: TurnRequest | None = None
         self._turn_tool_calls = 0
+        self._turn_tool_names: list[str] = []
         self._budget_stop = False
 
     @property
@@ -333,6 +341,7 @@ class SessionWorker:
         self._tool_effects.clear()
         self._current_request = request
         self._turn_tool_calls = 0
+        self._turn_tool_names = []
         self._budget_stop = False
         self._side_effects = SideEffectManager(
             self.repo,
@@ -398,7 +407,7 @@ class SessionWorker:
             self._clear_effects()
 
     async def _run_agent(self, session: Session, model_config, api_key: str, turn: Turn, request: TurnRequest) -> None:
-        workspace = Path(session.workspace_path).expanduser() if session.workspace_path else Path.cwd()
+        workspace = Path(session.workspace_path).expanduser() if session.workspace_path else None
         collaboration = self._build_collaboration(request.collaboration_id, turn.id)
         peer_signals = None
         if collaboration is not None:
@@ -406,7 +415,19 @@ class SessionWorker:
                 self.session_id, target, collaboration_id=collaboration.collaboration_id
             )
         memory_context = ""
-        if self.memory is not None:
+        memory_authorized = False
+        if self.memory_context_provider is not None:
+            try:
+                memory_context = await self.memory_context_provider(
+                    session_id=session.id, task_id=turn.task_id,
+                )
+                if self.memory_authorized_provider is not None:
+                    memory_authorized = bool(self.memory_authorized_provider(session.id))
+                else:
+                    memory_authorized = bool(memory_context.strip())
+            except Exception as exc:  # noqa: BLE001
+                self.event_bus.emit("error", self.session_id, message=f"记忆注入失败：{redact(str(exc))}")
+        elif self.memory is not None:
             try:
                 memory_context = await self.memory.context(session_id=session.id, task_id=turn.task_id)
             except Exception as exc:  # noqa: BLE001
@@ -422,6 +443,7 @@ class SessionWorker:
             collaboration=collaboration,
             peer_signals=peer_signals,
             memory_context=memory_context,
+            memory_authorized=memory_authorized,
             side_effects=self._side_effects,
         )
         conversation = (
@@ -498,6 +520,18 @@ class SessionWorker:
                 )
             except Exception as exc:  # noqa: BLE001
                 self.event_bus.emit("error", self.session_id, message=f"共享记忆写入失败：{redact(str(exc))}")
+        # F2: deterministic turn summary auto-recorded into the session's own
+        # space. Runtime-owned target, no grant, no model call. Failures are
+        # logged/error-only and must not block turn finalization.
+        if self.memory_record_provider is not None:
+            try:
+                await self.memory_record_provider(
+                    session_id=self.session_id, turn_id=turn.id,
+                    user_text=request.text, assistant_text=output,
+                    tool_names=self._turn_tool_names,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.event_bus.emit("error", self.session_id, message=f"自动记录失败：{redact(str(exc))}")
         self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
         self.event_bus.emit("assistant_done", self.session_id, turn_id=turn.id, text=output)
         self.event_bus.emit(
@@ -565,6 +599,7 @@ class SessionWorker:
         self._tool_started[call_id] = time.perf_counter()
         self._turn_tool_calls += 1
         tool_name = str(data.get("tool_name") or "unknown")
+        self._turn_tool_names.append(tool_name)
         call = self.repo.tool_calls.start(
             tool_call_id=new_id("tc"),
             session_id=self.session_id,
@@ -605,6 +640,13 @@ class SessionWorker:
             status = ToolCallStatus.ERROR.value
         if status not in {s.value for s in ToolCallStatus}:
             status = ToolCallStatus.SUCCESS.value
+        error = payload.get("error")
+        if status == ToolCallStatus.DENIED.value and is_no_workspace_reason(str(error or "")):
+            tool_name = str(payload.get("tool") or data.get("tool_name") or "unknown")
+            self.event_bus.emit(
+                "workspace_required", self.session_id, turn_id=turn.id,
+                tool_name=tool_name, reason=str(error or ""),
+            )
         started = self._tool_started.pop(call_id, None)
         duration = int((time.perf_counter() - started) * 1000) if started else payload.get("duration_ms")
         self.repo.tool_calls.finish(
