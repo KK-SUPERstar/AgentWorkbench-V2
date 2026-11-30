@@ -4,8 +4,8 @@
     "probe_written": true,
     "probe": {
       "probe": "window",
-      "at": "2026-11-30T21:54:57.504272Z",
-      "pid": 22620,
+      "at": "2026-11-30T22:36:10.307646Z",
+      "pid": 13012,
       "palette_open": false,
       "inspector_visible": false,
       "inspector_width": 320.0,
@@ -15,7 +15,7 @@
       "theme_mode": "dark",
       "session_windows": 0,
       "session_count": 1,
-      "selected_id": "sess_045c7af1441b1789",
+      "selected_id": "sess_8694a8f54beeb491",
       "window_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-021), null, null)"
     },
     "probe_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-021), null, null)",

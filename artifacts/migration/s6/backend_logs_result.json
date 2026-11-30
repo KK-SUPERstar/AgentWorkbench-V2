@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s6_logs_1796062925",
+  "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s6_logs_1796077600",
   "checks": {
     "files_present": true,
     "non_empty_categories": [
@@ -58,15 +58,15 @@
   },
   "api": {
     "health": 200,
-    "model_id": "model_95ec88b33ac7d752",
-    "session_id": "sess_b1fd73ed9cc82712",
+    "model_id": "model_9a996272ab927d6c",
+    "session_id": "sess_a505c8aa9deb87d1",
     "permission_status": 200,
     "send_status": 200,
-    "trace_id": "tr_s6_81e929cd",
+    "trace_id": "tr_s6_41757e9f",
     "messages": 2
   },
   "ws": {
-    "hello": "{\"type\": \"hello\", \"backend_pid\": 21956, \"clients\": 1}",
+    "hello": "{\"type\": \"hello\", \"backend_pid\": 3012, \"clients\": 1}",
     "closed_cleanly": true
   },
   "exit_code": 0,
