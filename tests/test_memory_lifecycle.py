@@ -163,3 +163,32 @@ async def test_restart_persists_grants_entries_and_audit(tmp_path, monkeypatch):
         assert any(log["action"] in ("inject", "denied") for log in logs)
     finally:
         await service2.shutdown()
+
+
+# 14. 撤销 / 过期清理返回真实受影响行数 --------------------------------------
+@pytest.mark.asyncio
+async def test_revoke_and_prune_report_affected_rows(tmp_path, monkeypatch):
+    service = _make_service(tmp_path, monkeypatch)
+    try:
+        model = _api_model(service)
+        session = service.create_session(name="S1", model_config_id=model.id)
+        project = service.ensure_memory_space("project")
+        service.grant_memory_access(session.id, project["id"], "read", "persistent")
+        timed = service.grant_memory_access(
+            session.id, project["id"], "write", "timed", ttl_seconds=1
+        )
+
+        revoked = service.revoke_memory_access(grant_id=timed["id"])
+        assert revoked == 1
+        assert service.revoke_memory_access(grant_id=timed["id"]) == 0
+
+        # Force the remaining grant to look expired, then prune it.
+        service.repo.db.execute(
+            "UPDATE memory_grants SET expires_at=? WHERE id=?",
+            ("2000-01-01T00:00:00.000+00:00", service.list_memory_grants(
+                session_id=session.id)[0]["id"]),
+        )
+        assert service.prune_expired_memory_grants() == 1
+        assert service.prune_expired_memory_grants() == 0
+    finally:
+        await service.shutdown()
