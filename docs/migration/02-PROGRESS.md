@@ -13,7 +13,7 @@
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
 | S6 七类日志 | 完成 | 2026-12-01 | 本次提交 | `backend_logs_result.json` ok=true、`s6_ui_result.json` ok=true |
-| S7 验收与移除旧 GUI | 未开始 | — | — | — |
+| S7 验收与移除旧 GUI | 进行中 | — | 未提交 | `pytest` 330/331；清单核对 33M/23P/13MISSING；S7a 交互验收未通过 |
 
 ## S0 基线与安全（完成）
 

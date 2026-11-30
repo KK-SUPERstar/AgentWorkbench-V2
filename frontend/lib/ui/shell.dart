@@ -8,8 +8,11 @@ import '../core/app_store.dart';
 import '../core/backend_supervisor.dart';
 import '../core/models.dart';
 import 'dialogs/accounts_dialog.dart';
+import 'package:flutter/services.dart';
+
 import 'dialogs/agent_dialog.dart';
 import 'dialogs/collaboration_dialog.dart';
+import 'dialogs/command_palette.dart';
 import 'dialogs/model_dialog.dart';
 import 'dialogs/new_session_dialog.dart';
 import 'dialogs/session_dialogs.dart';
@@ -21,6 +24,7 @@ import 'pages/tasks_page.dart';
 import 'pages/topology_page.dart';
 import 'pages/workbench_page.dart';
 import 'theme.dart';
+import 'workbench/inspector.dart';
 import 'widgets.dart';
 
 const _pageTitles = ['工作台', '拓扑', '任务', '监督', '记忆中心', '设置'];
@@ -32,6 +36,7 @@ class Shell extends StatefulWidget {
     required this.onToggleTheme,
     required this.isDark,
     this.initialDialog,
+    this.probe,
   });
 
   final AppStore store;
@@ -41,16 +46,20 @@ class Shell extends StatefulWidget {
   /// Test hook used by `scripts/acceptance_ui_s5.ps1`.
   final String? initialDialog;
 
+  /// Test hook used by `scripts/acceptance_ui_s7a.py` (`--probe=palette|inspector|lang|theme|sidebar`).
+  final String? probe;
+
   @override
   State<Shell> createState() => _ShellState();
 }
 
 class _ShellState extends State<Shell> {
   final _searchController = TextEditingController();
-  bool _markedReady = false;
 
   bool _sessionMarkerWritten = false;
   bool _dialogOpened = false;
+  bool _probeDone = false;
+  bool _paletteOpen = false;
 
   @override
   void initState() {
@@ -58,6 +67,7 @@ class _ShellState extends State<Shell> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _markReady());
     widget.store.addListener(_onStoreChangedForMarker);
     if (widget.initialDialog != null) widget.store.addListener(_openInitialDialog);
+    if (widget.probe != null) widget.store.addListener(_maybeRunProbe);
   }
 
   void _onStoreChangedForMarker() {
@@ -68,7 +78,6 @@ class _ShellState extends State<Shell> {
   }
 
   void _markReady() {
-    _markedReady = true;
     try {
       final file = File('${AppPaths.runtimeDir}/ui_ready.json');
       file.parent.createSync(recursive: true);
@@ -100,8 +109,56 @@ class _ShellState extends State<Shell> {
   void dispose() {
     widget.store.removeListener(_onStoreChangedForMarker);
     widget.store.removeListener(_openInitialDialog);
+    if (widget.probe != null) widget.store.removeListener(_maybeRunProbe);
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// Acceptance hook: run one real interaction (`--probe=...`) once the store
+  /// is ready, then persist the observed UI state for the verifier.
+  Future<void> _maybeRunProbe() async {
+    if (_probeDone || widget.probe == null) return;
+    final store = widget.store;
+    if (store.api == null) return;
+    _probeDone = true;
+    final probe = widget.probe!;
+    switch (probe) {
+      case 'palette':
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showPalette());
+      case 'inspector':
+        store.toggleInspector(true);
+      case 'lang':
+        await store.setLanguage('en');
+      case 'theme':
+        await store.setThemeMode('light');
+      case 'sidebar':
+        store.setSidebarWidth(340);
+        await store.saveLayout();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    _writeProbe(probe);
+  }
+
+  void _writeProbe(String probe) {
+    final store = widget.store;
+    try {
+      final file = File('${AppPaths.runtimeDir}/ui_probe.json');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode({
+        'probe': probe,
+        'at': DateTime.now().toUtc().toIso8601String(),
+        'pid': pid,
+        'palette_open': _paletteOpen,
+        'inspector_visible': store.inspectorVisible,
+        'inspector_width': store.inspectorWidth,
+        'sidebar_width': store.sidebarWidth,
+        'language_mode': store.languageMode,
+        'is_zh': store.isZh,
+        'theme_mode': store.themeMode,
+      }));
+    } catch (_) {
+      // Probe output is diagnostic only.
+    }
   }
 
   void _openInitialDialog() {
@@ -145,6 +202,49 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  Future<void> _showPalette() async {
+    _paletteOpen = true;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => CommandPalette(store: widget.store, onAction: _runPaletteAction),
+    );
+    _paletteOpen = false;
+  }
+
+  Future<void> _runPaletteAction(String action, String? sessionId) async {
+    final store = widget.store;
+    if (action.startsWith('page:')) {
+      store.setPage(int.tryParse(action.substring(5)) ?? 0);
+      return;
+    }
+    if (action.startsWith('session:') && sessionId != null) {
+      store.setPage(0);
+      await store.selectSession(sessionId);
+      return;
+    }
+    switch (action) {
+      case 'new_session':
+        await _openNewSession();
+      case 'models':
+        await showDialog<void>(context: context, builder: (context) => ModelManagerDialog(store: store));
+      case 'agents':
+        await showDialog<void>(context: context, builder: (context) => AgentManagerDialog(store: store));
+      case 'accounts':
+        await showDialog<void>(context: context, builder: (context) => AccountsDialog(store: store));
+      case 'toggle_inspector':
+        store.toggleInspector();
+    }
+  }
+
+  Future<void> _openNewSession() async {
+    final store = widget.store;
+    final id = await showDialog<String>(context: context, builder: (context) => NewSessionDialog(store: store));
+    if (id == null) return;
+    await store.refreshSessions();
+    await store.selectSession(id);
+    store.setPage(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
@@ -152,52 +252,72 @@ class _ShellState extends State<Shell> {
     return AnimatedBuilder(
       animation: store,
       builder: (context, _) {
-        return Scaffold(
-          backgroundColor: colors.canvas,
-          body: Row(
-            children: [
-              _Rail(store: store),
-              _Sidebar(store: store, searchController: _searchController),
-              Expanded(
-                child: Column(
-                  children: [
-                    _TopBar(
-                      store: store,
-                      onToggleTheme: widget.onToggleTheme,
-                      isDark: widget.isDark,
-                    ),
-                    if (store.backendStatus == BackendStatus.degraded ||
-                        store.backendStatus == BackendStatus.failed)
-                      StatusBanner(
-                        title: store.backendStatus == BackendStatus.failed ? '后端未运行' : '后端连接异常',
-                        detail: store.backendDetail,
-                        onRetry: () => store.restartBackend(),
-                      ),
-                    if (store.lastError != null && store.backendStatus == BackendStatus.ready)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Text(
-                          store.lastError!,
-                          style: TextStyle(fontSize: 11, color: colors.danger),
+        return CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.keyK, control: true): _showPalette,
+            const SingleActivator(LogicalKeyboardKey.keyN, control: true, shift: true): _openNewSession,
+            const SingleActivator(LogicalKeyboardKey.keyI, control: true, shift: true): () => store.toggleInspector(),
+            const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => store.setPage(0),
+            const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => store.setPage(1),
+            const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => store.setPage(2),
+            const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => store.setPage(3),
+            const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => store.setPage(4),
+            const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => store.setPage(5),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Scaffold(
+              backgroundColor: colors.canvas,
+              body: Row(
+                children: [
+                  _Rail(store: store),
+                  _Sidebar(store: store, searchController: _searchController),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _TopBar(
+                          store: store,
+                          onToggleTheme: widget.onToggleTheme,
+                          isDark: widget.isDark,
+                          onOpenPalette: _showPalette,
                         ),
-                      ),
-                    Expanded(
-                      child: IndexedStack(
-                        index: store.page,
-                        children: [
-                          WorkbenchPage(store: store),
-                          TopologyPage(store: store),
-                          TasksPage(store: store),
-                          SupervisionPage(store: store),
-                          MemoryPage(store: store),
-                          SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
-                        ],
-                      ),
+                        if (store.backendStatus == BackendStatus.degraded ||
+                            store.backendStatus == BackendStatus.failed)
+                          StatusBanner(
+                            title: store.backendStatus == BackendStatus.failed
+                                ? store.t('后端未运行', 'Backend not running')
+                                : store.t('后端连接异常', 'Backend connection degraded'),
+                            detail: store.backendDetail,
+                            onRetry: () => store.restartBackend(),
+                          ),
+                        if (store.lastError != null && store.backendStatus == BackendStatus.ready)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Text(
+                              store.lastError!,
+                              style: TextStyle(fontSize: 11, color: colors.danger),
+                            ),
+                          ),
+                        Expanded(
+                          child: IndexedStack(
+                            index: store.page,
+                            children: [
+                              WorkbenchPage(store: store),
+                              TopologyPage(store: store),
+                              TasksPage(store: store),
+                              SupervisionPage(store: store),
+                              MemoryPage(store: store),
+                              SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  if (store.inspectorVisible) RunInspector(store: store, width: store.inspectorWidth),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -283,98 +403,122 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     final sessions = store.visibleSessions;
-    return Container(
-      width: 292,
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(right: BorderSide(color: colors.lineSoft)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
-            child: Row(
-              children: [
-                Text('会话', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(color: colors.surface2, borderRadius: BorderRadius.circular(8)),
-                  child: Text('${store.sessions.length}', style: TextStyle(fontSize: 9, color: colors.text3)),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (context) => AgentManagerDialog(store: store),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text('配置库', style: TextStyle(fontSize: 9.5, color: colors.text2)),
-                ),
-              ],
-            ),
+    return Stack(
+      children: [
+        Container(
+          width: store.sidebarWidth,
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(right: BorderSide(color: colors.lineSoft)),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: TextField(
-              controller: searchController,
-              onChanged: store.setSearch,
-              style: TextStyle(fontSize: 12, color: colors.text),
-              decoration: InputDecoration(
-                hintText: '搜索会话',
-                prefixIcon: Icon(Icons.search, size: 15, color: colors.text3),
-                isDense: true,
-                prefixIconConstraints: const BoxConstraints(minWidth: 30),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                _FilterChip(label: '全部', value: 'all', store: store),
-                const SizedBox(width: 4),
-                _FilterChip(label: '运行中', value: 'running', store: store),
-                const SizedBox(width: 4),
-                _FilterChip(label: '需关注', value: 'attention', store: store),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: store.loadingSessions && store.sessions.isEmpty
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                : sessions.isEmpty
-                    ? const EmptyState(icon: Icons.forum_outlined, title: '暂无会话', detail: '后端就绪后，这里会列出全部会话')
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        itemCount: sessions.length,
-                        itemBuilder: (context, index) {
-                          final session = sessions[index];
-                          return _SessionTile(
-                            session: session,
-                            selected: session.id == store.selectedId,
-                            onTap: () => store.selectSession(session.id),
-                            onContextMenu: (position) => _showSessionMenu(context, session, position),
-                          );
-                        },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
+                child: Row(
+                  children: [
+                    Text(store.t('会话', 'Sessions'),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: colors.surface2, borderRadius: BorderRadius.circular(8)),
+                      child: Text('${store.sessions.length}', style: TextStyle(fontSize: 9, color: colors.text3)),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AgentManagerDialog(store: store),
                       ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(store.t('配置库', 'Library'), style: TextStyle(fontSize: 9.5, color: colors.text2)),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: TextField(
+                  controller: searchController,
+                  onChanged: store.setSearch,
+                  style: TextStyle(fontSize: 12, color: colors.text),
+                  decoration: InputDecoration(
+                    hintText: store.t('搜索会话', 'Search sessions'),
+                    prefixIcon: Icon(Icons.search, size: 15, color: colors.text3),
+                    isDense: true,
+                    prefixIconConstraints: const BoxConstraints(minWidth: 30),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    _FilterChip(label: store.t('全部', 'All'), value: 'all', store: store),
+                    const SizedBox(width: 4),
+                    _FilterChip(label: store.t('运行中', 'Running'), value: 'running', store: store),
+                    const SizedBox(width: 4),
+                    _FilterChip(label: store.t('需关注', 'Attention'), value: 'attention', store: store),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: store.loadingSessions && store.sessions.isEmpty
+                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                    : sessions.isEmpty
+                        ? EmptyState(
+                            icon: Icons.forum_outlined,
+                            title: store.t('暂无会话', 'No sessions'),
+                            detail: store.t('后端就绪后，这里会列出全部会话', 'Sessions appear once the backend is ready'),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            itemCount: sessions.length,
+                            itemBuilder: (context, index) {
+                              final session = sessions[index];
+                              return _SessionTile(
+                                session: session,
+                                selected: session.id == store.selectedId,
+                                onTap: () => store.selectSession(session.id),
+                                onContextMenu: (position) => _showSessionMenu(context, session, position),
+                              );
+                            },
+                          ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                child: Text(
+                  store.t('本地 Runtime · Flutter 外壳', 'Local runtime · Flutter shell'),
+                  style: TextStyle(fontSize: 9, color: colors.text3),
+                ),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-            child: Text(
-              '本地 Runtime · Flutter 外壳',
-              style: TextStyle(fontSize: 9, color: colors.text3),
+        ),
+        // Drag handle: width is persisted through `settings.sidebar_width`.
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.resizeLeftRight,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: (details) => store.setSidebarWidth(store.sidebarWidth + details.delta.dx),
+              onHorizontalDragEnd: (_) => store.saveLayout(),
+              child: Container(width: 5, color: Colors.transparent),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -451,12 +595,7 @@ class _Sidebar extends StatelessWidget {
     }
   }
 
-  void _notYet(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$feature 将在后续阶段接入'), duration: const Duration(seconds: 2)),
-    );
   }
-}
 
 class _FilterChip extends StatelessWidget {
   const _FilterChip({required this.label, required this.value, required this.store});
@@ -552,16 +691,30 @@ class _SessionTile extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.store, required this.onToggleTheme, required this.isDark});
+  const _TopBar({
+    required this.store,
+    required this.onToggleTheme,
+    required this.isDark,
+    required this.onOpenPalette,
+  });
 
   final AppStore store;
   final VoidCallback onToggleTheme;
   final bool isDark;
+  final VoidCallback onOpenPalette;
 
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     final session = store.selectedSession;
+    final titles = [
+      store.t('工作台', 'Workbench'),
+      store.t('拓扑', 'Topology'),
+      store.t('任务', 'Tasks'),
+      store.t('监督', 'Supervision'),
+      store.t('记忆中心', 'Memory'),
+      store.t('设置', 'Settings'),
+    ];
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -572,7 +725,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            _pageTitles[store.page],
+            titles[store.page.clamp(0, 5)],
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colors.text),
           ),
           if (session != null && store.page == 0) ...[
@@ -588,16 +741,33 @@ class _TopBar extends StatelessWidget {
             ),
           ],
           const Spacer(),
-          Pill(label: '${store.runningCount} 运行中', tone: store.runningCount > 0 ? Tone.live : Tone.idle),
+          IconButton(
+            tooltip: store.t('命令面板 (Ctrl+K)', 'Command palette (Ctrl+K)'),
+            onPressed: onOpenPalette,
+            icon: Icon(Icons.search, size: 18, color: colors.text2),
+          ),
+          IconButton(
+            tooltip: store.t('Inspector (Ctrl+Shift+I)', 'Inspector (Ctrl+Shift+I)'),
+            onPressed: () => store.toggleInspector(),
+            icon: Icon(
+              Icons.view_sidebar_outlined,
+              size: 18,
+              color: store.inspectorVisible ? colors.text : colors.text3,
+            ),
+          ),
+          Pill(
+            label: store.t('${store.runningCount} 运行中', '${store.runningCount} running'),
+            tone: store.runningCount > 0 ? Tone.live : Tone.idle,
+          ),
           const SizedBox(width: 8),
           Pill(
             label: switch (store.backendStatus) {
-              BackendStatus.ready => '本地 · 已连接',
-              BackendStatus.starting => '后端启动中',
-              BackendStatus.degraded => '后端异常',
-              BackendStatus.failed => '后端未运行',
-              BackendStatus.stopping => '后端关闭中',
-              BackendStatus.stopped => '后端已停止',
+              BackendStatus.ready => store.t('本地 · 已连接', 'Local · connected'),
+              BackendStatus.starting => store.t('后端启动中', 'Backend starting'),
+              BackendStatus.degraded => store.t('后端异常', 'Backend degraded'),
+              BackendStatus.failed => store.t('后端未运行', 'Backend down'),
+              BackendStatus.stopping => store.t('后端关闭中', 'Backend stopping'),
+              BackendStatus.stopped => store.t('后端已停止', 'Backend stopped'),
             },
             tone: store.backendStatus == BackendStatus.ready
                 ? Tone.live
@@ -606,9 +776,9 @@ class _TopBar extends StatelessWidget {
           const SizedBox(width: 8),
           Pill(
             label: switch (store.socketState) {
-              SocketState.connected => 'WS 已连接',
-              SocketState.connecting => 'WS 连接中',
-              SocketState.disconnected => 'WS 断开',
+              SocketState.connected => store.t('WS 已连接', 'WS connected'),
+              SocketState.connecting => store.t('WS 连接中', 'WS connecting'),
+              SocketState.disconnected => store.t('WS 断开', 'WS disconnected'),
             },
             tone: switch (store.socketState) {
               SocketState.connected => Tone.brand,
@@ -618,24 +788,15 @@ class _TopBar extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           IconButton(
-            tooltip: isDark ? '切换浅色' : '切换深色',
+            tooltip: isDark ? store.t('切换浅色', 'Switch to light') : store.t('切换深色', 'Switch to dark'),
             onPressed: onToggleTheme,
             icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, size: 18),
           ),
           const SizedBox(width: 4),
           FilledButton.icon(
-            onPressed: () async {
-              final id = await showDialog<String>(
-                context: context,
-                builder: (context) => NewSessionDialog(store: store),
-              );
-              if (id == null) return;
-              await store.refreshSessions();
-              await store.selectSession(id);
-              store.setPage(0);
-            },
+            onPressed: onOpenPalette,
             icon: const Icon(Icons.add, size: 15),
-            label: const Text('新建会话', style: TextStyle(fontSize: 11.5)),
+            label: Text(store.t('新建会话', 'New session'), style: const TextStyle(fontSize: 11.5)),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
               minimumSize: const Size(0, 34),
