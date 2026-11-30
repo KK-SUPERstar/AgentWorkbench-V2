@@ -2,20 +2,52 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
-from typing import Any
+from typing import Any, Callable
 
 from pydantic_ai import (
     AgentRunResultEvent,
     FunctionToolCallEvent,
     FunctionToolResultEvent,
     PartDeltaEvent,
+    PartStartEvent,
 )
-from pydantic_ai.messages import TextPartDelta
+from pydantic_ai.messages import TextPart, TextPartDelta
 
 from agent_workbench.adapters.base import AgentAdapter
 from agent_workbench.domain.entities import ModelConfig, Session
+from agent_workbench.providers.errors import AgentError, classify
+from agent_workbench.providers.retry import (
+    ProviderLimiters,
+    RetryExhausted,
+    RetryPolicy,
+    SideEffectState,
+    run_with_retry,
+)
 from agent_workbench.runtime.agent_builder import build_agent
 from agent_workbench.tools.context import SessionDeps
+
+
+class _LiveSideEffects:
+    """Mutable proxy read by ``should_retry`` on every retry decision.
+
+    The retry runner holds one object and reads ``has_uncertain`` /
+    ``has_non_idempotent_write`` attributes each time; a proxy lets those
+    reflect the turn's current state (already-streamed output, side-effect
+    manager verdict) rather than a snapshot taken before the first attempt.
+    """
+
+    def __init__(self, read_state: Callable[[], SideEffectState]):
+        self._read_state = read_state
+
+    @property
+    def has_uncertain(self) -> bool:
+        state = self._read_state()
+        return state.has_uncertain
+
+    @property
+    def has_non_idempotent_write(self) -> bool:
+        state = self._read_state()
+        return state.has_non_idempotent_write
 
 
 class PydanticAIAdapter(AgentAdapter):
@@ -30,6 +62,8 @@ class PydanticAIAdapter(AgentAdapter):
         deps: SessionDeps,
         conversation: Any,
         inference_semaphore: asyncio.Semaphore | None = None,
+        turn_id: str | None = None,
+        side_effect_state_provider: Callable[[], SideEffectState] | None = None,
     ):
         super().__init__()
         self.session = session
@@ -38,10 +72,31 @@ class PydanticAIAdapter(AgentAdapter):
         self.deps = deps
         self.conversation = conversation
         self.semaphore = inference_semaphore
+        self.turn_id = turn_id
+        self._side_effect_state_provider = side_effect_state_provider
         self.result: Any | None = None
         self.usage: Any | None = None
         self._task: asyncio.Task | None = None
         self._text: list[str] = []
+        self._output: str = ""
+        self._last_error: AgentError | None = None
+        self._emitted_output = False
+
+    # -- read-only runtime inspection (H1 contract) -------------------------
+
+    @property
+    def partial_text(self) -> str:
+        """Text accumulated across every attempt so far."""
+        return "".join(self._text)
+
+    @property
+    def emitted_output(self) -> bool:
+        """True once any text delta or tool call/result has streamed out."""
+        return self._emitted_output
+
+    @property
+    def last_error(self) -> AgentError | None:
+        return self._last_error
 
     async def send_message(self, message: str) -> None:
         if self._task is not None and not self._task.done():
@@ -50,24 +105,97 @@ class PydanticAIAdapter(AgentAdapter):
         self._output = ""
         self.result = None
         self.usage = None
+        self._last_error = None
+        self._emitted_output = False
         self._status = "running"
         self._task = asyncio.create_task(self._run(message), name=f"adapter-{self.session.id}")
+
+    # -- classification / side-effect bridge ------------------------------
+
+    def _classify(self, exc: BaseException) -> AgentError:
+        return classify(
+            exc,
+            provider=self.model_config.provider,
+            model=self.model_config.model_id,
+            session_id=self.session.id,
+            turn_id=self.turn_id,
+        )
+
+    def _read_side_effects(self) -> SideEffectState:
+        state = SideEffectState()
+        if self._side_effect_state_provider is not None:
+            external = self._side_effect_state_provider()
+            if isinstance(external, SideEffectState):
+                state.has_uncertain = external.has_uncertain
+                state.has_non_idempotent_write = external.has_non_idempotent_write
+        # Hard boundary: any streamed output blocks automatic replay, because a
+        # second attempt would duplicate text or re-run a tool side effect.
+        if self._emitted_output:
+            state.has_uncertain = True
+        return state
+
+    @staticmethod
+    def _human_message(error: AgentError) -> str:
+        if error.title_zh:
+            return f"{error.title_zh}（{error.code}）"
+        return f"{error.category}: {error.message_raw}"
 
     async def _run(self, message: str) -> None:
         try:
             if self.semaphore is not None:
                 async with self.semaphore:
-                    await self._run_inner(message)
+                    await self._run_with_retry(message)
             else:
-                await self._run_inner(message)
+                await self._run_with_retry(message)
         except asyncio.CancelledError:
             self._status = "cancelled"
             self._emit("cancelled", message="用户取消")
             raise
-        except Exception as exc:  # noqa: BLE001
+        except RetryExhausted as exc:
+            self._last_error = exc.last_error
             self._status = "failed"
-            self._emit("failed", error=f"{type(exc).__name__}: {exc}")
+            self._emit(
+                "failed",
+                error=self._human_message(exc.last_error),
+                error_payload=exc.last_error.to_dict(),
+            )
             raise
+        except Exception as exc:  # noqa: BLE001
+            error = self._classify(exc)
+            self._last_error = error
+            self._status = "failed"
+            self._emit(
+                "failed",
+                error=self._human_message(error),
+                error_payload=error.to_dict(),
+            )
+            raise
+
+    async def _run_with_retry(self, message: str) -> None:
+        policy = RetryPolicy.from_params(self.model_config.params)
+        limiter = ProviderLimiters.instance().for_key(
+            self.model_config.provider,
+            self.model_config.base_url,
+            self.model_config.params,
+        )
+
+        def on_retry(error: AgentError, attempt: int, delay: float) -> None:
+            self._emit(
+                "adapter_retry",
+                attempt=attempt,
+                delay_s=delay,
+                category=error.category,
+                message_zh=error.title_zh,
+            )
+
+        await run_with_retry(
+            lambda: self._run_inner(message),
+            policy=policy,
+            limiter=limiter,
+            classifier=self._classify,
+            on_retry=on_retry,
+            side_effects=_LiveSideEffects(self._read_side_effects),
+        )
 
     async def _run_inner(self, message: str) -> None:
         agent = build_agent(self.session, self.model_config, self.api_key, self.deps)
@@ -78,12 +206,20 @@ class PydanticAIAdapter(AgentAdapter):
             conversation=self.conversation,
         ) as events:
             async for event in events:
-                if isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
+                if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
+                    initial = event.part.content or ""
+                    if initial:
+                        self._text.append(initial)
+                        self._emitted_output = True
+                        self._emit("text_delta", text=initial)
+                elif isinstance(event, PartDeltaEvent) and isinstance(event.delta, TextPartDelta):
                     delta = event.delta.content_delta or ""
                     if delta:
                         self._text.append(delta)
+                        self._emitted_output = True
                         self._emit("text_delta", text=delta)
                 elif isinstance(event, FunctionToolCallEvent):
+                    self._emitted_output = True
                     part = event.part
                     try:
                         args = part.args_as_dict()
@@ -96,6 +232,7 @@ class PydanticAIAdapter(AgentAdapter):
                         args=args,
                     )
                 elif isinstance(event, FunctionToolResultEvent):
+                    self._emitted_output = True
                     part = event.part
                     content = event.content if event.content is not None else part.content
                     self._emit(

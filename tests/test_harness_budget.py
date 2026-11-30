@@ -28,16 +28,16 @@ def _usage_dict(
     }
 
 
-def test_migration_is_version_11_and_idempotent(repo):
-    assert current_version(repo.db) == 11
-    assert max(v for v, _ in MIGRATIONS) == 11
+def test_migration_is_version_12_and_idempotent(repo):
+    assert current_version(repo.db) == 12
+    assert max(v for v, _ in MIGRATIONS) == 12
     # Re-applying does not bump the version or duplicate tables.
     result = apply_migrations(repo.db)
     assert result.applied == []
-    assert current_version(repo.db) == 11
+    assert current_version(repo.db) == 12
     for table in (
         "harness_budget_usage", "harness_guard_events",
-        "harness_checkpoints", "harness_settings",
+        "harness_checkpoints", "harness_settings", "turn_errors",
     ):
         row = repo.db.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,),
@@ -171,18 +171,18 @@ def test_upgrade_from_version_10_preserves_data_and_is_idempotent(tmp_path):
 
     result = apply_migrations(db)
     assert result.from_version == 10
-    assert result.to_version == 11
-    assert result.applied == [11]
+    assert result.to_version == 12
+    assert result.applied == [11, 12]
 
     # Legacy data still present.
     row = db.query_one("SELECT id, ciphertext FROM secrets WHERE id=?", ("sec-legacy",))
     assert row is not None and bytes(row["ciphertext"]) == b"blob"
 
-    # New tables exist and the schema version is 11.
-    assert current_version(db) == 11
+    # New tables exist and the schema version is 12.
+    assert current_version(db) == 12
     for table in (
         "harness_budget_usage", "harness_guard_events",
-        "harness_checkpoints", "harness_settings",
+        "harness_checkpoints", "harness_settings", "turn_errors",
     ):
         assert db.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,),
@@ -191,4 +191,4 @@ def test_upgrade_from_version_10_preserves_data_and_is_idempotent(tmp_path):
     # Re-applying migrations is a no-op.
     second = apply_migrations(db)
     assert second.applied == []
-    assert current_version(db) == 11
+    assert current_version(db) == 12

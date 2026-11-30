@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import re
 from datetime import datetime
 from typing import Any
 
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
 from agent_workbench.ui.design import colors, connect_theme, theme_bus
 from agent_workbench.ui.i18n import status_text, t, tool_status_text
 from agent_workbench.ui.icons import icon
+from agent_workbench.utils.redact import redact_error_payload
 
 
 def _c(name: str) -> QColor:
@@ -473,9 +475,20 @@ class AgentListDelegate(QStyledItemDelegate):
 
 
 class MessageWidget(QWidget):
-    def __init__(self, role: str, text: str, created_at: str = "", parent=None):
+    continue_requested = Signal()
+
+    def __init__(
+        self,
+        role: str,
+        text: str,
+        created_at: str = "",
+        metadata: dict[str, Any] | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         self.role = role
+        self.metadata = dict(metadata or {})
+        self.interrupted = role == "assistant" and bool(self.metadata.get("interrupted"))
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
@@ -517,6 +530,23 @@ class MessageWidget(QWidget):
             "font-size:12.5px;line-height:1.65;background:transparent;"
         )
         lay.addWidget(body)
+
+        if self.interrupted:
+            badge_row = QHBoxLayout()
+            badge_row.setSpacing(8)
+            badge = Pill(t("已中断 · 未完成", "Interrupted · incomplete"), "warning")
+            badge_row.addWidget(badge)
+            self.continue_btn = QPushButton(t("继续（新请求）", "Continue (new request)"))
+            self.continue_btn.setObjectName("Ghost")
+            self.continue_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.continue_btn.setToolTip(
+                t("将发送一条新的用户消息，非断点续传", "Sends a fresh user message; not a resume")
+            )
+            self.continue_btn.clicked.connect(lambda: self.continue_requested.emit())
+            badge_row.addWidget(self.continue_btn)
+            badge_row.addStretch(1)
+            lay.addLayout(badge_row)
+
         if role == "user":
             self.card.setStyleSheet(
                 f"QFrame#Card{{background:{colors()['surface_2']};border:1px solid {colors()['line_soft']};"
@@ -625,9 +655,555 @@ class ToolCard(QWidget):
         self.chev.setText("▾" if self.expanded else "▸")
 
 
+class ErrorCard(QFrame):
+    """Structured error card for a failed / interrupted turn.
+
+    The card renders only the payload handed to it; it never calls the service
+    or model layer. Recovery actions leave as ``action_requested`` signals and
+    are wired by the host window. Every optional field degrades gracefully.
+    """
+
+    action_requested = Signal(str, dict)
+
+    def __init__(self, payload: dict[str, Any] | None = None, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Card")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._payload = redact_error_payload(payload or {})
+        self._turn_callback = None
+        self._logs_callback = None
+        self._countdown_timer: QTimer | None = None
+        self._countdown_left = 0
+        self._rendered_actions: list[str] = []
+        self._raw_visible = False
+        self._diag_visible = False
+        self._build()
+        connect_theme(self, lambda _mode: self._apply_theme())
+
+    # ---- public API -----------------------------------------------------
+
+    def rendered_actions(self) -> list[str]:
+        """Action kinds actually rendered on the card (for tests / hosts)."""
+        return list(self._rendered_actions)
+
+    def payload_dict(self) -> dict[str, Any]:
+        return dict(self._payload)
+
+    def set_turn_view_callback(self, callback) -> None:
+        self._turn_callback = callback
+        self._refresh_host_buttons()
+
+    def set_logs_callback(self, callback) -> None:
+        self._logs_callback = callback
+        self._refresh_host_buttons()
+
+    def countdown_seconds(self) -> int:
+        return self._countdown_left
+
+    # ---- helpers ---------------------------------------------------------
+
+    def _g(self, key: str, default: Any = "") -> Any:
+        value = self._payload.get(key)
+        return default if value is None else value
+
+    def _context_payload(self) -> dict[str, Any]:
+        return {
+            "session_id": self._g("session_id") or None,
+            "turn_id": self._g("turn_id") or None,
+            "provider": self._g("provider") or None,
+            "model": self._g("model") or None,
+            "category": self._g("category") or None,
+        }
+
+    def _apply_theme(self) -> None:
+        c = colors()
+        self.setStyleSheet(
+            f"QFrame#Card{{background:{c['surface_2']};border:1px solid {c['line_soft']};"
+            "border-radius:10px;}}"
+        )
+
+    def _action_button(self, label: str) -> QPushButton:
+        btn = QPushButton(label)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setStyleSheet(
+            f"QPushButton{{background:{colors()['surface_3']};color:{colors()['text']};"
+            f"border:1px solid {colors()['line']};border-radius:6px;padding:6px 12px;}}"
+            f"QPushButton:hover{{background:{colors()['surface_4']};}}"
+        )
+        return btn
+
+    # ---- layout ----------------------------------------------------------
+
+    def _build(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 12)
+        root.setSpacing(10)
+
+        root.addLayout(self._build_header())
+        root.addLayout(self._build_chinese_block())
+        root.addWidget(self._build_raw_section())
+        root.addWidget(self._build_diag_section())
+        root.addLayout(self._build_action_row())
+
+    def _build_header(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        interrupted = str(self._g("turn_status", "")) == "interrupted"
+        badge = Pill(
+            t("已中断", "Interrupted") if interrupted else t("失败", "Failed"),
+            "warning" if interrupted else "error",
+        )
+        row.addWidget(badge)
+
+        title = str(self._g("title_zh") or self._g("message_raw") or t("错误", "Error"))
+        title_lbl = QLabel(title)
+        title_lbl.setStyleSheet(
+            f"color:{colors()['text']};font-size:13px;font-weight:700;"
+        )
+        row.addWidget(title_lbl)
+
+        category = str(self._g("category") or "")
+        if category:
+            cat = Pill(category, "info")
+            row.addWidget(cat)
+
+        row.addStretch(1)
+
+        self.raw_toggle = QPushButton(t("原始错误 ▸", "Raw error ▸"))
+        self.raw_toggle.setObjectName("Ghost")
+        self.raw_toggle.setCheckable(True)
+        self.raw_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.raw_toggle.toggled.connect(self._toggle_raw)
+        row.addWidget(self.raw_toggle)
+
+        self.diag_toggle = QPushButton(t("诊断 ▸", "Diagnostics ▸"))
+        self.diag_toggle.setObjectName("Ghost")
+        self.diag_toggle.setCheckable(True)
+        self.diag_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.diag_toggle.toggled.connect(self._toggle_diag)
+        row.addWidget(self.diag_toggle)
+        return row
+
+    def _build_chinese_block(self) -> QVBoxLayout:
+        block = QVBoxLayout()
+        block.setSpacing(6)
+
+        explanation = str(self._g("explanation_zh") or "")
+        if explanation:
+            lbl = QLabel(explanation)
+            lbl.setWordWrap(True)
+            lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            lbl.setStyleSheet(
+                f"color:{colors()['text']};font-size:13px;line-height:1.6;"
+            )
+            block.addWidget(lbl)
+
+        # Impact line.
+        saved = bool(self._g("partial_text_saved"))
+        chars = self._g("partial_chars")
+        if saved:
+            impact = t("本轮未完成，已保存 {n} 字", "Turn unfinished; {n} chars saved").format(
+                n=chars if chars not in (None, "") else "0"
+            )
+        else:
+            impact = t("本轮未产生可保存的输出", "No savable output was produced this turn")
+        impact_lbl = QLabel(impact)
+        impact_lbl.setStyleSheet(f"color:{colors()['text_2']};font-size:12px;")
+        block.addWidget(impact_lbl)
+
+        causes = [str(c) for c in (self._g("causes_zh") or []) if c]
+        if causes:
+            block.addWidget(self._mini_label(t("可能原因", "Possible causes")))
+            for cause in causes:
+                block.addWidget(self._bullet(cause))
+
+        suggestions = [str(s) for s in (self._g("suggestions_zh") or []) if s]
+        if suggestions:
+            block.addWidget(self._mini_label(t("建议", "Suggestions")))
+            for suggestion in suggestions:
+                block.addWidget(self._bullet(suggestion))
+        return block
+
+    def _mini_label(self, text: str) -> QLabel:
+        lbl = QLabel(text)
+        lbl.setStyleSheet(
+            f"color:{colors()['text_3']};font-size:10px;font-weight:700;"
+            "letter-spacing:0.6px;"
+        )
+        return lbl
+
+    def _bullet(self, text: str) -> QLabel:
+        lbl = QLabel(f"· {text}")
+        lbl.setWordWrap(True)
+        lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lbl.setStyleSheet(f"color:{colors()['text_2']};font-size:12px;")
+        return lbl
+
+    def _build_raw_section(self) -> QWidget:
+        self.raw_section = QWidget()
+        layout = QVBoxLayout(self.raw_section)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(5)
+        layout.addWidget(self._mini_label(t("原始错误（英文原文保留）", "Raw error (original English preserved)")))
+
+        message_raw = str(self._g("message_raw") or "")
+        if message_raw:
+            msg = QPlainTextEdit()
+            msg.setReadOnly(True)
+            msg.setFrameShape(QFrame.Shape.NoFrame)
+            msg.setPlainText(message_raw)
+            msg.setMaximumHeight(110)
+            msg.setStyleSheet(self._mono_style())
+            layout.addWidget(msg)
+
+        meta = QHBoxLayout()
+        meta.setSpacing(14)
+        for label, value in (
+            (t("类型", "Type"), self._g("exception_type")),
+            (t("供应商码", "Provider code"), self._g("provider_code")),
+            (t("HTTP 状态", "HTTP status"), self._g("http_status")),
+        ):
+            if value not in (None, ""):
+                meta.addWidget(self._meta_pill(label, str(value)))
+        meta.addStretch(1)
+        layout.addLayout(meta)
+        self.raw_section.setVisible(False)
+        return self.raw_section
+
+    def _build_diag_section(self) -> QWidget:
+        self.diag_section = QWidget()
+        layout = QVBoxLayout(self.diag_section)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.setSpacing(5)
+        layout.addWidget(self._mini_label(t("完整诊断", "Full diagnostics")))
+
+        chain = [str(c) for c in (self._g("chain") or []) if c]
+        if chain:
+            chain_box = QPlainTextEdit()
+            chain_box.setReadOnly(True)
+            chain_box.setFrameShape(QFrame.Shape.NoFrame)
+            chain_box.setPlainText("\n".join(chain))
+            chain_box.setMaximumHeight(90)
+            chain_box.setStyleSheet(self._mono_style())
+            layout.addWidget(chain_box)
+
+        traceback = str(self._g("traceback_text") or "")
+        if traceback:
+            tb = QPlainTextEdit()
+            tb.setReadOnly(True)
+            tb.setFrameShape(QFrame.Shape.NoFrame)
+            tb.setPlainText(traceback)
+            tb.setMaximumHeight(170)
+            tb.setStyleSheet(self._mono_style())
+            layout.addWidget(tb)
+
+        meta = QHBoxLayout()
+        meta.setSpacing(14)
+        request_id = str(self._g("request_id") or "") or t("未提供", "not provided")
+        meta.addWidget(self._meta_pill(t("Request ID", "Request ID"), request_id))
+        for label, key in (
+            ("Provider", "provider"),
+            ("Model", "model"),
+            ("Session", "session_id"),
+            ("Turn", "turn_id"),
+        ):
+            value = self._g(key)
+            if value not in (None, ""):
+                meta.addWidget(self._meta_pill(label, str(value)))
+        meta.addStretch(1)
+        layout.addLayout(meta)
+        self.diag_section.setVisible(False)
+        return self.diag_section
+
+    def _mono_style(self) -> str:
+        return (
+            f"QPlainTextEdit{{background:{colors()['tool_bg']};color:{colors()['text_2']};"
+            "font-family:'Cascadia Code','Consolas',monospace;font-size:12px;border:none;"
+            "padding:6px 8px;}}"
+        )
+
+    def _meta_pill(self, label: str, value: str) -> QLabel:
+        lbl = QLabel(f"{label}: {value}")
+        lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lbl.setStyleSheet(
+            f"color:{colors()['text_3']};font-family:'Cascadia Code','Consolas',monospace;"
+            "font-size:11px;"
+        )
+        return lbl
+
+    def _build_action_row(self) -> QVBoxLayout:
+        rows = QVBoxLayout()
+        rows.setSpacing(8)
+        rows.setContentsMargins(0, 2, 0, 0)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        copy_zh = self._action_button(t("复制中文解释", "Copy explanation"))
+        copy_zh.clicked.connect(lambda: self._copy(self._chinese_text()))
+        row.addWidget(copy_zh)
+
+        copy_raw = self._action_button(t("复制原始错误", "Copy raw error"))
+        copy_raw.clicked.connect(lambda: self._copy(self._raw_text()))
+        row.addWidget(copy_raw)
+
+        copy_full = self._action_button(t("复制完整诊断", "Copy diagnostics"))
+        copy_full.clicked.connect(lambda: self._copy(self._full_text()))
+        row.addWidget(copy_full)
+
+        row.addStretch(1)
+
+        self.turn_btn = self._action_button(t("查看关联 Turn", "Open linked turn"))
+        self.turn_btn.clicked.connect(self._open_turn)
+        row.addWidget(self.turn_btn)
+
+        self.logs_btn = self._action_button(t("查看运行日志", "Open logs"))
+        self.logs_btn.clicked.connect(self._open_logs)
+        row.addWidget(self.logs_btn)
+        rows.addLayout(row)
+
+        recovery = QHBoxLayout()
+        recovery.setSpacing(8)
+        self._add_recovery_actions(recovery)
+        rows.addLayout(recovery)
+
+        self._refresh_host_buttons()
+        return rows
+
+    # ---- recovery action dispatch ----------------------------------------
+
+    def _add_recovery_actions(self, row: QHBoxLayout) -> None:
+        for action in self._payload.get("recovery_actions") or []:
+            if not isinstance(action, dict):
+                continue
+            kind = str(action.get("action") or "")
+            label = str(action.get("label_zh") or action.get("label_en") or kind)
+            detail = str(action.get("detail_zh") or "")
+
+            if kind in ("reauthenticate", "open_settings"):
+                btn = self._action_button(label)
+                btn.clicked.connect(
+                    lambda _=False, k=kind: self.action_requested.emit(
+                        "open_model_settings", {"action": k}
+                    )
+                )
+                row.addWidget(btn)
+                self._rendered_actions.append(kind)
+
+            elif kind == "retry":
+                if not (bool(self._g("retryable")) and not bool(self._g("partial_text_saved"))):
+                    continue
+                btn = self._action_button(label)
+                btn.clicked.connect(
+                    lambda _=False: self.action_requested.emit(
+                        "retry_turn", self._context_payload()
+                    )
+                )
+                row.addWidget(btn)
+                self._rendered_actions.append(kind)
+
+            elif kind == "retry_after":
+                self._build_retry_after(row, label, detail, action)
+
+            elif kind in ("compress_context", "switch_model"):
+                btn = self._action_button(label)
+                btn.clicked.connect(
+                    lambda _=False, k=kind: self.action_requested.emit(
+                        "compress_or_switch", {"action": k, **self._context_payload()}
+                    )
+                )
+                row.addWidget(btn)
+                self._rendered_actions.append(kind)
+
+            elif kind == "continue_stream":
+                btn = self._action_button(label)
+                btn.setToolTip(
+                    t("将发送一条新的用户消息，非断点续传", "Sends a fresh user message; not a resume")
+                )
+                btn.clicked.connect(
+                    lambda _=False: self.action_requested.emit(
+                        "continue_new_request", self._context_payload()
+                    )
+                )
+                row.addWidget(btn)
+                self._rendered_actions.append(kind)
+
+            elif kind in ("manual_recovery", "contact_admin", "inspect_logs"):
+                btn = self._action_button(label)
+                btn.clicked.connect(lambda _=False, k=kind: self._on_manual_action(k))
+                row.addWidget(btn)
+                self._rendered_actions.append(kind)
+
+    def _build_retry_after(
+        self, row: QHBoxLayout, label: str, detail: str, action: dict[str, Any]
+    ) -> None:
+        seconds = self._parse_retry_after(detail, action)
+        btn = self._action_button(label)
+        if seconds and seconds > 0:
+            self._countdown_left = int(seconds)
+            btn.setEnabled(False)
+            btn.setText(f"{label} · {self._countdown_left}s")
+            self._countdown_timer = QTimer(self)
+            self._countdown_timer.setInterval(1000)
+            self._countdown_timer.timeout.connect(
+                lambda: self._tick_retry_after(btn, label)
+            )
+            self._countdown_timer.start()
+        else:
+            btn.setText(t("稍后重试", "Retry later"))
+            btn.clicked.connect(
+                lambda _=False: self.action_requested.emit(
+                    "retry_turn", self._context_payload()
+                )
+            )
+        row.addWidget(btn)
+        self._rendered_actions.append("retry_after")
+
+    def _parse_retry_after(self, detail: str, action: dict[str, Any]) -> int | None:
+        for source in (self._g("retry_after_s"), action.get("retry_after_s"), detail):
+            if source in (None, ""):
+                continue
+            if isinstance(source, (int, float)):
+                return max(0, int(source))
+            match = re.search(r"(\d+)", str(source))
+            if match:
+                return int(match.group(1))
+        return None
+
+    def _tick_retry_after(self, btn: QPushButton, label: str) -> None:
+        self._countdown_left = max(0, self._countdown_left - 1)
+        if self._countdown_left > 0:
+            btn.setText(f"{label} · {self._countdown_left}s")
+        else:
+            if self._countdown_timer is not None:
+                self._countdown_timer.stop()
+            btn.setEnabled(True)
+            btn.setText(label)
+
+    def _on_manual_action(self, kind: str) -> None:
+        # No standalone logs panel exists in this version: copy diagnostics so
+        # the user can paste them into a report / ticket.
+        self._copy(self._full_text())
+        if kind == "inspect_logs" and self._logs_callback is not None:
+            self._logs_callback()
+
+    # ---- host-linked buttons --------------------------------------------
+
+    def _refresh_host_buttons(self) -> None:
+        has_turn = bool(self._g("turn_id")) and self._turn_callback is not None
+        self.turn_btn.setEnabled(has_turn)
+        if not has_turn:
+            self.turn_btn.setToolTip(
+                t("当前未提供可跳转的关联 Turn", "No linked turn available")
+            )
+        else:
+            self.turn_btn.setToolTip("")
+
+        has_logs = self._logs_callback is not None
+        self.logs_btn.setEnabled(has_logs)
+        if not has_logs:
+            self.logs_btn.setToolTip(
+                t("当前版本无独立日志面板，请用「复制完整诊断」",
+                  "No standalone logs panel; use Copy diagnostics")
+            )
+        else:
+            self.logs_btn.setToolTip("")
+
+    def _open_turn(self) -> None:
+        if self._turn_callback is not None and self._g("turn_id"):
+            self._turn_callback(str(self._g("turn_id")))
+
+    def _open_logs(self) -> None:
+        if self._logs_callback is not None:
+            self._logs_callback()
+
+    # ---- toggles ----------------------------------------------------------
+
+    def _toggle_raw(self, checked: bool) -> None:
+        self._raw_visible = checked
+        self.raw_section.setVisible(checked)
+        self.raw_toggle.setText(
+            t("原始错误 ▾", "Raw error ▾") if checked else t("原始错误 ▸", "Raw error ▸")
+        )
+
+    def _toggle_diag(self, checked: bool) -> None:
+        self._diag_visible = checked
+        self.diag_section.setVisible(checked)
+        self.diag_toggle.setText(
+            t("诊断 ▾", "Diagnostics ▾") if checked else t("诊断 ▸", "Diagnostics ▸")
+        )
+
+    # ---- clipboard text ---------------------------------------------------
+
+    def _copy(self, text: str) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.clipboard().setText(text)
+
+    def _chinese_text(self) -> str:
+        parts: list[str] = []
+        if self._g("title_zh"):
+            parts.append(str(self._g("title_zh")))
+        if self._g("explanation_zh"):
+            parts.append(str(self._g("explanation_zh")))
+        saved = bool(self._g("partial_text_saved"))
+        chars = self._g("partial_chars")
+        if saved:
+            parts.append(t("本轮未完成，已保存 {n} 字", "Turn unfinished; {n} chars saved").format(
+                n=chars if chars not in (None, "") else "0"
+            ))
+        else:
+            parts.append(t("本轮未产生可保存的输出", "No savable output was produced this turn"))
+        causes = [str(c) for c in (self._g("causes_zh") or []) if c]
+        if causes:
+            parts.append(t("可能原因：", "Possible causes:") + " " + "；".join(causes))
+        suggestions = [str(s) for s in (self._g("suggestions_zh") or []) if s]
+        if suggestions:
+            parts.append(t("建议：", "Suggestions:") + " " + "；".join(suggestions))
+        return "\n".join(parts)
+
+    def _raw_text(self) -> str:
+        parts: list[str] = []
+        if self._g("message_raw"):
+            parts.append(str(self._g("message_raw")))
+        for label, key in (
+            ("exception_type", "exception_type"),
+            ("provider_code", "provider_code"),
+            ("http_status", "http_status"),
+        ):
+            value = self._g(key)
+            if value not in (None, ""):
+                parts.append(f"{label}: {value}")
+        request_id = self._g("request_id")
+        request_id = request_id if request_id not in (None, "") else t("未提供", "not provided")
+        parts.append(f"request_id: {request_id}")
+        return "\n".join(parts)
+
+    def _full_text(self) -> str:
+        parts = [self._raw_text()]
+        chain = [str(c) for c in (self._g("chain") or []) if c]
+        if chain:
+            parts.append("\n" + t("调用链：", "Chain:") + "\n" + "\n".join(chain))
+        if self._g("traceback_text"):
+            parts.append("\n" + t("堆栈：", "Traceback:") + "\n" + str(self._g("traceback_text")))
+        for label, key in (
+            ("Provider", "provider"),
+            ("Model", "model"),
+            ("Session", "session_id"),
+            ("Turn", "turn_id"),
+        ):
+            value = self._g(key)
+            if value not in (None, ""):
+                parts.append(f"{label}: {value}")
+        return "\n".join(parts)
+
+
 class ChatView(QScrollArea):
+    error_action_requested = Signal(str, dict)
+    continue_requested = Signal(dict)
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._error_cards: dict[str, ErrorCard] = {}
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.container = QWidget()
@@ -665,14 +1241,49 @@ class ChatView(QScrollArea):
     def clear(self) -> None:
         while self.layout.count() > 1:
             item = self.layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
         self._stream_label = None
+
+    # ---- error cards -----------------------------------------------------
+
+    def add_error_card(self, payload: dict[str, Any] | None) -> ErrorCard | None:
+        """Append a structured error card; deduped by ``turn_id``.
+
+        A card without a ``turn_id`` is kept under a unique key so a repeated
+        event still does not stack a second widget for the same payload.
+        """
+        if not isinstance(payload, dict):
+            return None
+        turn_id = str(payload.get("turn_id") or "")
+        key = turn_id or f"payload-{id(payload)}"
+        existing = self._error_cards.get(key)
+        if existing is not None:
+            return existing
+        card = ErrorCard(payload, self.column)
+        card.action_requested.connect(
+            lambda action, ctx: self.error_action_requested.emit(action, ctx)
+        )
+        self._add(card)
+        self._error_cards[key] = card
+        return card
+
+    def clear_error_cards(self) -> None:
+        for card in self._error_cards.values():
+            card.setParent(None)
+            card.deleteLater()
+        self._error_cards.clear()
+
+    def error_cards(self) -> list[ErrorCard]:
+        return list(self._error_cards.values())
 
     def set_data(self, messages: list[Any], tools: list[Any], stream: str = "") -> None:
         self._messages = messages
         self._tools = tools
         self.clear()
+        self.clear_error_cards()
         by_turn: dict[str, list[Any]] = {}
         for call in tools:
             by_turn.setdefault(str(getattr(call, "turn_id", "") or ""), []).append(call)
@@ -683,7 +1294,14 @@ class ChatView(QScrollArea):
             if role == "tool" or kind in ("tool_call", "tool_result"):
                 continue
             text = str(getattr(message, "content", "") or "")
-            self._add(MessageWidget(role, text, str(getattr(message, "created_at", "") or "")))
+            metadata = getattr(message, "metadata", None)
+            widget = MessageWidget(
+                role, text, str(getattr(message, "created_at", "") or ""), metadata=metadata
+            )
+            widget.continue_requested.connect(
+                lambda m=dict(metadata or {}): self.continue_requested.emit(m)
+            )
+            self._add(widget)
             turn = str(getattr(message, "turn_id", "") or "")
             if role == "assistant" and turn and turn not in used:
                 used.add(turn)

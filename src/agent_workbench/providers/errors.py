@@ -565,6 +565,50 @@ class AgentError:
 # ---------------------------------------------------------------------------
 
 
+def build_catalog_error(
+    category: str,
+    *,
+    code: str,
+    message_raw: str,
+    provider: str | None = None,
+    model: str | None = None,
+    session_id: str | None = None,
+    turn_id: str | None = None,
+    retryable: bool | None = None,
+    explanation_zh: str | None = None,
+    suggestions_zh: list[str] | None = None,
+    recovery_actions: list[dict[str, Any]] | None = None,
+) -> AgentError:
+    """Build an AgentError straight from the catalog (H1 guard/runtime paths).
+
+    Chinese labels always come from the catalog entry; callers only supply the
+    machine category, code and raw message. Missing optional fields fall back
+    to the catalog defaults instead of being hand-written in the runtime.
+    """
+    entry = CATALOG.get(category) or CATALOG["Unknown"]
+    return AgentError(
+        category=category,
+        code=code,
+        http_status=None,
+        provider_code=None,
+        request_id=None,
+        message_raw=message_raw,
+        exception_type=type(Exception).__name__,
+        chain=[message_raw],
+        traceback_text="",
+        provider=provider,
+        model=model,
+        session_id=session_id,
+        turn_id=turn_id,
+        retryable=bool(entry.default_retryable if retryable is None else retryable),
+        recovery_actions=list(recovery_actions or entry.default_recovery_actions),
+        title_zh=entry.title_zh,
+        explanation_zh=explanation_zh or entry.explanation_zh,
+        causes_zh=list(entry.causes_zh),
+        suggestions_zh=list(suggestions_zh or entry.suggestions_zh),
+    )
+
+
 def _exception_chain(exc: BaseException) -> list[str]:
     """Walk __cause__ / __context__ and keep every layer verbatim."""
     chain: list[str] = []
@@ -734,6 +778,24 @@ _REMOTE_ATTRS = (
 )
 
 
+def _find_response(exc: BaseException | None) -> Any:
+    """Walk ``__cause__``/``__context__`` to a response-bearing exception.
+
+    SDK wrappers (pydantic-ai / openai-python) often keep the original
+    ``HTTPStatusError`` one level down; status, body, headers and request id
+    must be read from that underlying response rather than the wrapper.
+    """
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        response = getattr(cur, "response", None)
+        if response is not None:
+            return response
+        cur = cur.__cause__ or cur.__context__
+    return None
+
+
 def classify(
     exc: BaseException,
     *,
@@ -751,7 +813,7 @@ def classify(
     # Locate a response attached to the exception (httpx/httpx2 HTTPStatusError
     # and SDK errors often expose `.response` / `.body` without us importing those SDKs).
     if response is None:
-        response = getattr(exc, "response", None)
+        response = _find_response(exc)
     body = _read_body(response)
     status = _status_of(response)
     provider_code = extract_provider_code(body)

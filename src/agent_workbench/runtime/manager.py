@@ -49,6 +49,8 @@ class RuntimeManager:
         memory_context_provider: Any | None = None,
         memory_authorized_provider: Any | None = None,
         memory_record_provider: Any | None = None,
+        usage_record_provider: Any | None = None,
+        guard_settings_provider: Any | None = None,
     ):
         self.repo = repo
         self.credentials = credentials
@@ -58,6 +60,8 @@ class RuntimeManager:
         self.memory_context_provider = memory_context_provider
         self.memory_authorized_provider = memory_authorized_provider
         self.memory_record_provider = memory_record_provider
+        self.usage_record_provider = usage_record_provider
+        self.guard_settings_provider = guard_settings_provider
         self.budget = TaskBudgetService(repo)
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.deleting_sessions = {
@@ -169,6 +173,8 @@ class RuntimeManager:
                 memory_context_provider=self.memory_context_provider,
                 memory_authorized_provider=self.memory_authorized_provider,
                 memory_record_provider=self.memory_record_provider,
+                usage_record_provider=self.usage_record_provider,
+                guard_settings_provider=self.guard_settings_provider,
             )
             self.workers[session_id] = worker
             worker.start()

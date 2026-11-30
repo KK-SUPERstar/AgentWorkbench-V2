@@ -349,6 +349,28 @@ class FloatingExecutionStatusBar(QFrame):
             # 审批结果通知，不是阻塞等待态；不进入等待授权 UI（DESIGN §7.1）。
             return
 
+        if kind == "adapter_retry":
+            attempt = data.get("attempt")
+            delay = data.get("delay_s")
+            message_zh = str(data.get("message_zh") or "")
+            parts: list[str] = []
+            if attempt is not None:
+                parts.append(t(f"第 {attempt} 次重试", f"Retry {attempt}"))
+            if message_zh:
+                parts.append(message_zh)
+            entry["state"] = THINKING
+            entry["title"] = " · ".join(parts) or t("重试中", "Retrying")
+            if delay is not None:
+                try:
+                    seconds = int(round(float(delay)))
+                except (TypeError, ValueError):
+                    seconds = None
+                entry["detail"] = t(f"等待 {seconds} 秒", f"waiting {seconds}s") if seconds is not None else ""
+            else:
+                entry["detail"] = ""
+            entry["error"] = None
+            return
+
         if kind == "error":
             message = str(data.get("message") or "")
             entry["error"] = message
