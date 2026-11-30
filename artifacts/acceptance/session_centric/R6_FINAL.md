@@ -85,6 +85,7 @@ CRASH_RECOVERY_OK turn_6ed01c1f398cd516
 
 ## 6. Git 与快照
 
-- 最终快照：`SNAPSHOT_PENDING`
-- Commit：`COMMIT_PENDING`
-- 工作树提交范围：P6–P9 源码/测试/文档、Session-Centric 源码与测试、验收脚本与证据；排除 `.venv`、`.snapshots`、运行数据与真实数据库。
+- 功能提交：`61b937b feat(session-centric): add agent profiles, durable subscriptions, and collaboration graph`（178 files, +29100/-271）。
+- 最终文档提交：本文件所在提交（`git log -1`）。
+- 最终快照：`.snapshots/session-centric-final-20261130-111331/session-centric-final.zip` 与 `final.patch`，由最终 HEAD 生成。
+- 工作树提交范围：P6–P9 源码/测试/文档、Session-Centric 源码与测试、验收脚本与证据；排除 `.venv`、`.snapshots`、运行数据、真实数据库与含个人邮箱的未脱敏账号截图。
