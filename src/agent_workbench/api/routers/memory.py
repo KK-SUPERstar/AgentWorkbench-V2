@@ -217,6 +217,38 @@ async def update_memory_settings(payload: dict, service: AppService = Depends(ge
     return to_jsonable(service.memory_settings())
 
 
+# ---- archived session memories -----------------------------------------
+@router.get("/archives")
+async def list_archives(service: AppService = Depends(get_service)) -> dict:
+    return items(service.deletions.archives())
+
+
+@router.post("/archives/{session_id}/import")
+async def import_archive(
+    session_id: str,
+    payload: dict,
+    service: AppService = Depends(get_service),
+    log=Depends(get_log),
+) -> dict:
+    target_scope = (payload or {}).get("target_scope")
+    if not target_scope:
+        raise ValueError("请选择导入目标")
+    await service.deletions.import_archive(session_id, target_scope)
+    log.write("audit", "memory_archive_imported", session_id=session_id, target=target_scope)
+    return {"ok": True}
+
+
+@router.delete("/archives/{session_id}")
+async def purge_archive(
+    session_id: str,
+    service: AppService = Depends(get_service),
+    log=Depends(get_log),
+) -> dict:
+    service.deletions.purge_archive(session_id)
+    log.write("audit", "memory_archive_purged", level="warn", session_id=session_id)
+    return {"ok": True}
+
+
 # ---- MEMORY.md files ----------------------------------------------------
 @router.get("/files")
 async def list_files(scope_prefix: str | None = Query(default=None), service: AppService = Depends(get_service)) -> dict:

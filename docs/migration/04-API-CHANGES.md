@@ -146,6 +146,14 @@
 | GET/POST | `/memory/files/{scope}` | `read_memory` / `write_memory`（项目/任务/会话 MEMORY.md） |
 | GET | `/memory/files` | `list_memory_records` |
 
+## 9.1 归档记忆（S5 新增）
+
+| 方法 | 路径 | 映射 |
+|---|---|---|
+| GET | `/memory/archives` | `deletions.archives()` |
+| POST | `/memory/archives/{session_id}/import` | `deletions.import_archive`（body `{target_scope}`） |
+| DELETE | `/memory/archives/{session_id}` | `deletions.purge_archive` |
+
 ## 10. Harness / 设置
 
 | 方法 | 路径 | 映射 |

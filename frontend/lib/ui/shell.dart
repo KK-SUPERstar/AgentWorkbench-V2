@@ -7,6 +7,13 @@ import '../core/app_paths.dart';
 import '../core/app_store.dart';
 import '../core/backend_supervisor.dart';
 import '../core/models.dart';
+import 'dialogs/accounts_dialog.dart';
+import 'dialogs/agent_dialog.dart';
+import 'dialogs/collaboration_dialog.dart';
+import 'dialogs/model_dialog.dart';
+import 'dialogs/new_session_dialog.dart';
+import 'dialogs/session_dialogs.dart';
+import 'dialogs/subscription_dialog.dart';
 import 'pages/memory_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/supervision_page.dart';
@@ -19,11 +26,20 @@ import 'widgets.dart';
 const _pageTitles = ['工作台', '拓扑', '任务', '监督', '记忆中心', '设置'];
 
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.store, required this.onToggleTheme, required this.isDark});
+  const Shell({
+    super.key,
+    required this.store,
+    required this.onToggleTheme,
+    required this.isDark,
+    this.initialDialog,
+  });
 
   final AppStore store;
   final VoidCallback onToggleTheme;
   final bool isDark;
+
+  /// Test hook used by `scripts/acceptance_ui_s5.ps1`.
+  final String? initialDialog;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -34,12 +50,14 @@ class _ShellState extends State<Shell> {
   bool _markedReady = false;
 
   bool _sessionMarkerWritten = false;
+  bool _dialogOpened = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _markReady());
     widget.store.addListener(_onStoreChangedForMarker);
+    if (widget.initialDialog != null) widget.store.addListener(_openInitialDialog);
   }
 
   void _onStoreChangedForMarker() {
@@ -81,8 +99,50 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     widget.store.removeListener(_onStoreChangedForMarker);
+    widget.store.removeListener(_openInitialDialog);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _openInitialDialog() {
+    if (_dialogOpened) return;
+    if (widget.store.api == null || widget.store.sessions.isEmpty) return;
+    _dialogOpened = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _presentInitialDialog(widget.initialDialog!));
+  }
+
+  Future<void> _presentInitialDialog(String name) async {
+    if (!mounted) return;
+    final store = widget.store;
+    final firstId = store.selectedId ?? (store.sessions.isEmpty ? null : store.sessions.first.id);
+    switch (name) {
+      case 'model':
+        await showDialog<void>(context: context, builder: (context) => ModelManagerDialog(store: store));
+      case 'agent':
+        await showDialog<void>(context: context, builder: (context) => AgentManagerDialog(store: store));
+      case 'new_session':
+        await showDialog<void>(context: context, builder: (context) => NewSessionDialog(store: store));
+      case 'collaboration':
+        await showDialog<void>(context: context, builder: (context) => CollaborationBuilderDialog(store: store));
+      case 'subscription':
+        if (firstId == null) return;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => SubscriptionDialog(store: store, sessionId: firstId),
+        );
+      case 'accounts':
+        await showDialog<void>(context: context, builder: (context) => AccountsDialog(store: store));
+      case 'memory_archive':
+        await showDialog<void>(context: context, builder: (context) => MemoryArchiveDialog(store: store));
+      case 'session_delete':
+        {
+          final session = store.selectedSession;
+          await showDialog<String>(
+            context: context,
+            builder: (context) => SessionDeleteDialog(sessionName: session?.name ?? 'S5 session'),
+          );
+        }
+    }
   }
 
   @override
@@ -245,7 +305,10 @@ class _Sidebar extends StatelessWidget {
                 ),
                 const Spacer(),
                 TextButton(
-                  onPressed: () => _notYet(context, 'Agent 配置库'),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AgentManagerDialog(store: store),
+                  ),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     minimumSize: Size.zero,
@@ -298,6 +361,7 @@ class _Sidebar extends StatelessWidget {
                             session: session,
                             selected: session.id == store.selectedId,
                             onTap: () => store.selectSession(session.id),
+                            onContextMenu: (position) => _showSessionMenu(context, session, position),
                           );
                         },
                       ),
@@ -312,6 +376,79 @@ class _Sidebar extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showSessionMenu(BuildContext context, SessionModel session, Offset position) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final rect = RelativeRect.fromRect(
+      Rect.fromLTWH(position.dx, position.dy, 0, 0),
+      Offset.zero & (overlay?.size ?? const Size(1, 1)),
+    );
+    final action = await showMenu<String>(
+      context: context,
+      position: rect,
+      items: const [
+        PopupMenuItem(value: 'open', child: Text('打开工作台', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'subscribe', child: Text('订阅 / 监听…', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'supervise', child: Text('监督此会话', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'review', child: Text('人工核验', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'archive-memory', child: Text('记忆归档…', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'archive', child: Text('归档会话', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'delete', child: Text('删除会话…', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'refresh', child: Text('刷新', style: TextStyle(fontSize: 11.5))),
+      ],
+    );
+    if (!context.mounted || action == null) return;
+    final api = store.api;
+    switch (action) {
+      case 'open':
+        store.setPage(0);
+        await store.selectSession(session.id);
+      case 'subscribe':
+        await showDialog<void>(
+          context: context,
+          builder: (context) => SubscriptionDialog(store: store, sessionId: session.id),
+        );
+      case 'supervise':
+        store.setPage(3);
+        await store.selectSession(session.id);
+      case 'review':
+        store.setPage(2);
+      case 'archive-memory':
+        await showDialog<void>(
+          context: context,
+          builder: (context) => MemoryArchiveDialog(store: store),
+        );
+      case 'archive':
+        if (api == null) return;
+        try {
+          await api.post('/sessions/${session.id}/archive');
+          await store.selectSession(null);
+          await store.refreshSessions();
+        } catch (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('归档失败：$error')));
+          }
+        }
+      case 'delete':
+        if (api == null) return;
+        final mode = await showDialog<String>(
+          context: context,
+          builder: (context) => SessionDeleteDialog(sessionName: session.name),
+        );
+        if (mode == null) return;
+        try {
+          await api.delete('/sessions/${session.id}', query: {'memory_mode': mode});
+          await store.selectSession(null);
+          await store.refreshSessions();
+        } catch (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除未完成：$error')));
+          }
+        }
+      case 'refresh':
+        await store.refreshSessions();
+    }
   }
 
   void _notYet(BuildContext context, String feature) {
@@ -354,17 +491,24 @@ class _FilterChip extends StatelessWidget {
 }
 
 class _SessionTile extends StatelessWidget {
-  const _SessionTile({required this.session, required this.selected, required this.onTap});
+  const _SessionTile({
+    required this.session,
+    required this.selected,
+    required this.onTap,
+    this.onContextMenu,
+  });
 
   final SessionModel session;
   final bool selected;
   final VoidCallback onTap;
+  final void Function(Offset position)? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     return GestureDetector(
       onTap: onTap,
+      onSecondaryTapDown: onContextMenu == null ? null : (details) => onContextMenu!(details.globalPosition),
       child: Container(
         margin: const EdgeInsets.only(bottom: 3),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -480,10 +624,15 @@ class _TopBar extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           FilledButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('新建会话将在 S5 接入'), duration: Duration(seconds: 2)),
+            onPressed: () async {
+              final id = await showDialog<String>(
+                context: context,
+                builder: (context) => NewSessionDialog(store: store),
               );
+              if (id == null) return;
+              await store.refreshSessions();
+              await store.selectSession(id);
+              store.setPage(0);
             },
             icon: const Icon(Icons.add, size: 15),
             label: const Text('新建会话', style: TextStyle(fontSize: 11.5)),

@@ -46,7 +46,7 @@
 - [x] S2 Flutter 外壳：进程管理（自动启动/安全关闭）、主题、导航骨架、WS 客户端（重连）——真实桌面验收通过
 - [x] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）——后端 17/17、桌面 14 增量+工具卡+截图通过
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
-- [ ] S5 全部对话框（模型、Agent 配置、协作、订阅、监督、Web 账号、Codex 账号、会话窗口）
+- [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
 - [ ] S6 日志与可观测性七类落地 + 崩溃报告
 - [ ] S7 测试与真实验收、旧 GUI 移除
 
@@ -55,7 +55,8 @@
 - S2/S3 均通过：真实桌面渲染、后端自动拉起与回收、流式增量、工具卡、错误卡、Composer 控制。
 - 未验证：第三方模型真实流式（复用既有 P0 证据，S7 可复验）；WS 断线重连的前端交互。
 - S4 已完成并验收：拓扑画布/布局持久化、任务预算与恢复核验、监督增改删/digest/告警、记忆条目与授权写路径、守卫策略与主题落库。
-- 下一步：S5 对话框全集（模型管理与探测、Agent 配置库、协作 Builder、订阅、监督/账号对话框、独立会话窗口、新建会话四路线、连接对话框）。
+- S5 已完成并验收：8 个对话框各自真实启动并渲染（`--dialog=` 钩子 + `RepaintBoundary` 读回 64–90KB），模型探测三项通过，Agent/会话/协作/订阅/Web 账号/归档写路径全部落库。
+- 下一步：S6 七类日志与崩溃报告落地（含前端崩溃上报、WS 断线重连日志）。
 
 ## 关键证据及证据分析
 
@@ -69,6 +70,8 @@
 - S3 发现并修复：工具成功态为 `success`，前端 `finished` 未识别导致状态栏卡在“工具执行中”（ISSUE-008）。
 - S4 证据：`artifacts/migration/s4/s4_ui_result.json`（ok=true）——5 页各启动一次真实 UI+后端，`sessions_loaded=true`、4 个会话；`capture/page1..5.png`（59–84KB，`RepaintBoundary.toImage` 读回）；断言 layout 持久化（3 节点）、任务预算 4 项、监督器编辑、记忆条目编辑、协作边、守卫 `max_steps=55`、任务暂停/恢复、主题写入；每页关闭后 `backend.json` 删除、python 子进程退出。
 - S4 修复：页面在 `AppStore.api` 就绪前加载导致空数据（ISSUE-009）；VM 屏幕捕获白屏改用内部渲染捕获（ISSUE-010）；任务默认选中无执行预算任务（ISSUE-011）。
+- S5 证据：`artifacts/migration/s5/s5_ui_result.json`（ok=true）、`capture/<dialog>/page0.png` 8 张（64–90KB）；checks 含 `model_probe_ok=true`（3 项检查）、`collaboration_edges=2`、订阅创建/停用/删除、Web 账号创建/列出/删除、`memory_archives_readable=true`；每次关闭 `backend.json` 删除且 python 退出。
+- S5 修复：订阅来源误传订阅者自身（ISSUE-012）；假服务需支持 `probe_echo` 与非法模型 404（ISSUE-013）；PowerShell 中文比较串解析失败改纯 ASCII（ISSUE-014）；对话框截图按目录隔离（ISSUE-015）。
 
 ## 工具使用与问题反馈
 
@@ -92,4 +95,6 @@
 - `frontend/` Flutter 工程（外壳/工作台/六页）
 - `scripts/acceptance_api_s3.py`、`scripts/fake_openai_stream.py`、`scripts/acceptance_ui_s3.ps1` S3 验收工具
 - `scripts/acceptance_ui_s4.ps1`、`scripts/diag_s4_capture.ps1` S4 验收/诊断工具（`--capture` 渲染读回）
-- `artifacts/migration/s2|s3|s4/` 截图、五页渲染图与结果 JSON
+- `frontend/lib/ui/dialogs/` 8 个对话框文件（模型/Agent/新建会话/协作/订阅/账号/会话确认框）
+- `scripts/acceptance_ui_s5.ps1` S5 验收脚本（对话框渲染 + 写路径）
+- `artifacts/migration/s2|s3|s4|s5/` 截图、渲染图与结果 JSON

@@ -36,6 +36,7 @@ if (args.contains('--selftest')) {
   runApp(AgentWorkbenchApp(
     initialPage: _argInt(args, '--page'),
     captureDir: _argValue(args, '--capture'),
+    initialDialog: _argValue(args, '--dialog'),
   ));
 }
 
@@ -104,7 +105,12 @@ String? _argValue(List<String> args, String flag) {
 }
 
 class AgentWorkbenchApp extends StatefulWidget {
-  const AgentWorkbenchApp({super.key, this.initialPage = 0, this.captureDir});
+  const AgentWorkbenchApp({
+    super.key,
+    this.initialPage = 0,
+    this.captureDir,
+    this.initialDialog,
+  });
 
   /// Test hook: launch directly on a page (`--page=1..5`) for per-page capture.
   final int initialPage;
@@ -113,6 +119,9 @@ class AgentWorkbenchApp extends StatefulWidget {
   /// reads back the real raster output instead of relying on screen capture,
   /// which is unavailable on headless/VM desktops.
   final String? captureDir;
+
+  /// Test hook: open a dialog after the backend is ready (`--dialog=model`).
+  final String? initialDialog;
 
   @override
   State<AgentWorkbenchApp> createState() => _AgentWorkbenchAppState();
@@ -209,6 +218,7 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
             store: _store,
             isDark: _dark,
             onToggleTheme: () => setState(() => _dark = !_dark),
+            initialDialog: widget.initialDialog,
           ),
           builder: (context, child) {
             // Lock text scaling: the Qt shell used a fixed 13px baseline.

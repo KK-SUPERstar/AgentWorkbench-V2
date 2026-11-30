@@ -8,6 +8,10 @@ Behaviour:
 - If the last user message contains ``TOOL`` and no tool result is present yet,
   the first response is a tool call to ``list_files`` (so the runtime executes a
   real local tool), then the follow-up response streams a final answer.
+- If the last user message mentions ``probe_echo``, the first response is a tool
+  call to ``probe_echo`` with value ``P0`` so the model-probe tool check passes.
+- Requests for ``__agent_workbench_invalid_model__`` return 404 so the probe
+  error-return check sees a structured failure.
 """
 
 from __future__ import annotations
@@ -47,6 +51,17 @@ async def models() -> dict:
 async def completions(request: Request):
     body = await request.json()
     model = str(body.get("model") or "fake-stream")
+    if "__agent_workbench_invalid_model__" in model:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": {
+                    "message": "model not found",
+                    "type": "invalid_request_error",
+                    "code": "model_not_found",
+                }
+            },
+        )
     messages = body.get("messages") or []
     stream = bool(body.get("stream"))
     last_user = ""
@@ -58,7 +73,10 @@ async def completions(request: Request):
         if role == "tool":
             has_tool_result = True
 
-    wants_tool = "TOOL" in last_user and not has_tool_result
+    wants_probe = "probe_echo" in last_user and not has_tool_result
+    wants_tool = ("TOOL" in last_user or wants_probe) and not has_tool_result
+    tool_name = "probe_echo" if wants_probe else "list_files"
+    tool_args = {"value": "P0"} if wants_probe else {"path": "."}
 
     if not stream:
         if wants_tool:
@@ -76,7 +94,7 @@ async def completions(request: Request):
                         "tool_calls": [{
                             "id": "call_fake_1",
                             "type": "function",
-                            "function": {"name": "list_files", "arguments": json.dumps({"path": "."})},
+                            "function": {"name": tool_name, "arguments": json.dumps(tool_args)},
                         }],
                     },
                 }],
@@ -109,7 +127,7 @@ async def completions(request: Request):
                         "index": 0,
                         "id": "call_fake_1",
                         "type": "function",
-                        "function": {"name": "list_files", "arguments": json.dumps({"path": "."})},
+                        "function": {"name": tool_name, "arguments": json.dumps(tool_args)},
                     }]
                 },
                 "finish_reason": None,
