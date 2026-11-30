@@ -211,7 +211,7 @@ for row in rows:                       # 单事务
 ### 8.4 背压与优先级
 
 - 入队前检查 `COUNT(session_inbox WHERE subscription_id=? AND status='queued')`；`>= max_inbox_pending` 时：`subscription.status='blocked'`、`error='inbox_overflow'`、写 `subscription_blocked` 事件、**停止该订阅入队**，已有 inbox 不删除。
-- 协作领取：`session_inbox` 在 `(session_id, status, json collaboration_id, event_seq)` 上建表达式索引 `idx_inbox_collab_event`；启动时 `CREATE INDEX IF NOT EXISTS`，不改变 schema 版本。
+- 协作领取：`session_inbox` 在 `(session_id, status, json collaboration_id, event_seq)` 上建表达式索引 `idx_inbox_collab_event`；启动时 `CREATE INDEX IF NOT EXISTS`，不改变 schema 版本。这是临时兼容措施，不是 Migration 8 的 schema 内容；后续 Migration 9 必须将其正式纳入迁移体系，否则按迁移重建库会缺少该索引。
 - 优先级：`session_subscriptions.priority`（大者优先）。同一 Session 的待执行批次按 `(priority DESC, created_at ASC, seq ASC)` 排序。
 - 批处理：同一 `batch_window_ms` 窗口内的事件合并为一次唤醒，最多注入 `max_events_per_wake` 条；其余留在 inbox 下一批。
 - 限流：`max_wakes_per_minute` 以 60s 窗口统计**唤醒批次数**，不是事件数；每次实际唤醒写一条 `session_events(kind='subscription', status='wake')`，并从 `last_wake_at` 恢复冷却；重启后仍生效；超限不唤醒、只入箱。

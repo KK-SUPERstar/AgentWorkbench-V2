@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P6、P7（Web 独立验证）、P8（Native Agent 协议与集成）与 P9（Web Agent 接入 Runtime）通过；P8 模型回合待联网验收**
+- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R5 通过，R6 修复完成待监督复验**
 - 当前分支：`main`
 - 最近更新：2026-11-30
-- 最近提交：`1fceab7 feat(product): add agent windows, supervisor, and P5 installer`（P6 改动未提交）
+- 最近提交：以 `git log -1` 为准（Session-Centric R6 收尾）；提交完成后工作树应为 clean
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/WEB-AGENT.md`）
 - 运行方式：**当前阶段从源码直接启动 GUI**（`start-gui.cmd`），安装包与安装向导开发暂停
 - 约束：四条路线并存（API / Web / Native / A2A）；Web 已作为普通 Agent 接入 Runtime（P9），仅 Open WebUI 预设；Native 用官方 Codex + ChatGPT 账号，不引入第三方模型 Key；A2A 仅保留路线
@@ -31,6 +31,7 @@
 | P7 | Web Agent 独立验证环境：真实网页登录/持久化 Profile/收发/流式/停止/新会话 + 本地 MCP 闭环 | **通过（真实网页 + 真实工具）** | `artifacts/acceptance/web_tool_loop.jsonl`、`web_09_tool_loop_chat.png` |
 | P8 | Native Agent：官方 Codex app-server（stdio JSON-RPC）接入 Runtime/路由/审批/取消/恢复 + GUI 账号入口 | **协议与集成通过；模型回合待联网验收** | `docs/CODEX-NATIVE.md`、`artifacts/acceptance/codex_native_probe.json`、`codex_native_e2e.json`、`codex_gui_*.png` |
 | P9 | Web Agent 接入 Runtime：账号/浏览器池/普通 Agent 路由/会话恢复/多账号隔离 + GUI 入口 | **通过（真实网页 + 真实工具）** | `docs/WEB-AGENT.md`、`artifacts/acceptance/web_agent_e2e.json`、`web_gui_*.png` |
+| Session-Centric | AgentProfile、会话订阅、多 active 协作、三状态轴、通用有向图、会话中心 UI、Migration 8 | **R0–R5 通过；R6 修复完成，待监督复验** | `docs/ADR-SESSION-CENTRIC.md`、`artifacts/acceptance/session_centric/R6_FINAL.md` |
 
 ## P0 结论
 
@@ -260,10 +261,10 @@
 
 ## Session-Centric 增量（2026-11-30）
 
-- 状态：**R0–R5 已完成并通过监督复核，R6 文档与 Git 收尾中。** Migration 8 已落地；AgentProfile、会话订阅、持久事件日志、通用协作图和会话中心 UI 已接通。
+- 状态：**R0–R5 已完成并通过监督复核；R6 修复完成（PROGRESS 过期状态、final.patch 二进制、快照 CRLF），待监督复验，不提前标记通过。** Migration 8 已落地；AgentProfile、会话订阅、持久事件日志、通用协作图和会话中心 UI 已接通。
 - 文档：`docs/ADR-SESSION-CENTRIC.md`、`docs/SESSION-CENTRIC-AUDIT.md`、`docs/DATA-MODEL-SESSION-CENTRIC.md`、`docs/migrations/down_8.sql`；批次证据在 `artifacts/acceptance/session_centric/`。
 - 数据：真实库已备份并迁移到 8（备份 `workbench_pre_m8_20261130_092417.db`）；新增 `agents`、订阅/收件箱/事件日志、`subscription_wake_grants`、`permission_grants`、`turn_verifications`、`session_wake_ledger`、连接状态三列。
 - 运行时：同一 Session 多 active 协作、多订阅来源；通信并行、Turn 按 SessionWorker 串行；Observe 默认、Wake 必须 grant；关键事件先落库再分发；subscription Turn 与 inbox consumed 同事务；跨订阅按 collaboration 分组去重；cooldown/限流按批执行；历史补读；启动时追平进程停机事件；claimed→uncertain 人工核验；归档/删除会停用/清理订阅。
 - UI：侧栏会话中心、配置库、新建会话语义、三状态 Pill、订阅面板、通用有向图协作创建、人工核验入口；拓扑同对会话多协作保留平行边。
 - 验证：全量 `pytest -q` **109 passed（R6 final 49.61s）**；`compileall` 通过。真实 Codex 单轮、同 AgentProfile 多会话、双 active 协作、双订阅、8 秒空闲零模型调用、自动唤醒、多轮协作、跨进程重启续读均通过；R6 补 **600 秒空闲 Observe**（turns/messages/usage/tool_calls/adapter_instances/model_events 全 0）与 **运行中强杀恢复**（Turn→interrupted、`turn_verifications` pending、无自动重放）。DeepSeek 仍为 402，未伪装成功。
-- 未完成（非阻塞边界）：真实鼠标拖动拓扑/托盘/多窗口手工操作仍以 offscreen 冒烟为主；外部 Codex/Web 断线重连依赖 Adapter 上报，未做网络故障注入；`wake_ledger` 24h 清理未做长时运行；拓扑仍是 Session 节点 + 每协作平行边，未升级每协作独立图层；`idx_inbox_collab_event` 由 `InboxRepository.__init__` 创建，未纳入 Migration 8。
+- 未完成（非阻塞边界）：真实鼠标拖动拓扑/托盘/多窗口手工操作仍以 offscreen 冒烟为主；外部 Codex/Web 断线重连依赖 Adapter 上报，未做网络故障注入；`wake_ledger` 24h 清理未做长时运行；拓扑仍是 Session 节点 + 每协作平行边，未升级每协作独立图层；`idx_inbox_collab_event` 由 `InboxRepository.__init__` 启动时创建，是临时兼容措施，未纳入 Migration 8；Migration 9 必须正式纳入迁移体系。

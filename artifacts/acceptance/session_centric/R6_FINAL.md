@@ -2,6 +2,8 @@
 
 日期：2026-11-30。仓库 `G:\AgentWorkbench`，分支 `main`。本批只补验收证据、文档与 Git 收尾，不改运行时语义。
 
+> 监督复核状态：R6 首轮裁决不通过（B1 PROGRESS 过期、B2 patch 缺二进制、C1 快照 CRLF）。本文件已按三项阻塞修复，当前为**修复完成、待监督复验**；在复验通过前不标记 R6 通过。
+
 ## 1. 决策与范围确认
 
 - AgentProfile 是可复用配置层；Session 创建时冻结 `agent_snapshot`，可显式覆盖模型、提示词、工具配置；权限默认只能收紧，提升走独立授权。
@@ -22,7 +24,7 @@
 | R3 | 多协作拓扑平行边、delivery trace/chain、拓扑冒烟 | 通过 |
 | R4 | 会话中心命名、订阅创建/恢复、Wake/历史补读/Recovery 冒烟、回复 delivery 断言 | 通过 |
 | R5 | 真实 Codex 单轮、多会话/多协作/自动唤醒/多轮、跨进程重启续读 | 有条件通过；R6 补长时间空闲与崩溃窗口 |
-| R6 | 10 分钟空闲 soak、真实强杀恢复、文档、快照、Git | 见 §3–§6 |
+| R6 | 10 分钟空闲 soak、真实强杀恢复、文档、快照、Git | 修复完成，待监督复验 |
 
 ## 3. R6 补充验收
 
@@ -80,12 +82,33 @@ CRASH_RECOVERY_OK turn_6ed01c1f398cd516
 - 外部 Codex/Web 断线、重连、授权过期依赖 Adapter 上报；未做网络故障注入。
 - `wake_ledger` 24h 清理未做长时运行；逻辑有单测。
 - 拓扑仍是 Session 节点 + 每协作平行边，不是每协作独立图层。
-- `idx_inbox_collab_event` 由 `InboxRepository.__init__` 在启动时创建，未纳入 Migration 8；不改变 schema 版本。
+- `idx_inbox_collab_event` 由 `InboxRepository.__init__` 在启动时创建，是临时兼容措施，未纳入 Migration 8；不改变 schema 版本，Migration 9 必须正式纳入迁移体系。
 - DeepSeek 账号仍 402；真实成功回合使用本机 Codex ChatGPT 账号。
 
 ## 6. Git 与快照
 
 - 功能提交：`61b937b feat(session-centric): add agent profiles, durable subscriptions, and collaboration graph`（178 files, +29100/-271）。
-- 最终文档提交：本文件所在提交（`git log -1`）。
-- 最终快照：`.snapshots/session-centric-final-20261130-111331/session-centric-final.zip` 与 `final.patch`，由最终 HEAD 生成。
+- 最终修复提交：本文件所在提交（`git log -1`）。
+- 最终快照：`.snapshots/session-centric-final-20261130-111331/session-centric-final.zip`、`final.patch`、`manifest.sha256` 与 `README.md`，由最终 HEAD 生成；恢复方法和校验值见快照 README。
 - 工作树提交范围：P6–P9 源码/测试/文档、Session-Centric 源码与测试、验收脚本与证据；排除 `.venv`、`.snapshots`、运行数据、真实数据库与含个人邮箱的未脱敏账号截图。
+
+
+## 7. 监督阻塞修复（B1/B2/C1）
+
+### B1 PROGRESS 过期状态
+
+- 删除“P6 改动未提交”和硬编码旧提交，改为以 `git log -1` 为准。
+- 当前阶段改为 P0–P9 通过（P5 三项待补测、P8 模型回合已真实通过）；Session-Centric 明确为 R0–R5 通过、R6 修复完成待复验。
+- 阶段门禁新增 Session-Centric 行；R6 状态不提前写“通过”。
+
+### B2 final.patch 缺二进制
+
+- 使用 `git diff --binary --full-index 625c91e..<final-head> --output=final.patch` 重新生成。
+- 在独立临时目录 `git apply --binary --check` 后实际应用，并用 `git write-tree` 与目标 HEAD tree 比对。
+- 42 个二进制文件（PNG 等）全部包含在 patch 中，不再出现 `cannot apply binary patch`。
+
+### C1 快照 CRLF
+
+- 不再使用会触发换行转换的打包方式；按 `git ls-files` 从工作树逐文件读取原始字节写入 ZIP，保留 LF。
+- ZIP 解压后逐文件 SHA256 与 HEAD blob 比对；`PROGRESS.md`、`runtime/subscriptions.py`、`R6_FINAL.md`、ADR 的 CRLF 计数为 0。
+- 快照 README 记录基线、目标提交、恢复命令、SHA256、验证结果与排除目录。
