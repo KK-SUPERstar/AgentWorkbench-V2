@@ -1,0 +1,193 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// Raised for any non-2xx REST response; `traceId` matches the backend log line.
+class ApiException implements Exception {
+  ApiException(this.status, this.code, this.message, this.traceId);
+
+  final int status;
+  final String code;
+  final String message;
+  final String? traceId;
+
+  @override
+  String toString() => 'ApiException($status $code): $message (trace=$traceId)';
+}
+
+/// REST client for the local backend. Every call carries the bearer token and a
+/// fresh trace id so frontend and backend log lines join on one identifier.
+class ApiClient {
+  ApiClient({required this.baseUrl, required this.token});
+
+  final String baseUrl;
+  final String token;
+  final _random = Random.secure();
+
+  String? lastTraceId;
+
+  String newTraceId() {
+    final bytes = List<int>.generate(8, (_) => _random.nextInt(256));
+    return 'tr_${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+  }
+
+  Uri _uri(String path, [Map<String, dynamic>? query]) {
+    final uri = Uri.parse('$baseUrl$path');
+    if (query == null || query.isEmpty) return uri;
+    final cleaned = <String, String>{};
+    query.forEach((key, value) {
+      if (value != null) cleaned[key] = value.toString();
+    });
+    return uri.replace(queryParameters: {...uri.queryParameters, ...cleaned});
+  }
+
+  Future<dynamic> request(
+    String method,
+    String path, {
+    Map<String, dynamic>? query,
+    Object? body,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final traceId = newTraceId();
+    lastTraceId = traceId;
+    final headers = <String, String>{
+      'Authorization': 'Bearer $token',
+      'X-Trace-Id': traceId,
+      'Accept': 'application/json',
+    };
+    String? payload;
+    if (body != null) {
+      headers['Content-Type'] = 'application/json';
+      payload = jsonEncode(body);
+    }
+    final client = http.Client();
+    try {
+      final request = http.Request(method, _uri(path, query))..headers.addAll(headers);
+      if (payload != null) request.body = payload;
+      final streamed = await client.send(request).timeout(timeout);
+      final response = await http.Response.fromStream(streamed);
+      lastTraceId = response.headers['x-trace-id'] ?? traceId;
+      final decoded = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 400) {
+        final error = decoded is Map && decoded['error'] is Map
+            ? (decoded['error'] as Map).cast<String, dynamic>()
+            : const <String, dynamic>{};
+        throw ApiException(
+          response.statusCode,
+          error['code'] as String? ?? 'http_${response.statusCode}',
+          error['message'] as String? ?? response.body,
+          error['trace_id'] as String? ?? lastTraceId,
+        );
+      }
+      return decoded;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<dynamic> get(String path, {Map<String, dynamic>? query, Duration? timeout}) =>
+      request('GET', path, query: query, timeout: timeout ?? const Duration(seconds: 30));
+
+  Future<dynamic> post(String path, {Object? body, Map<String, dynamic>? query, Duration? timeout}) =>
+      request('POST', path, body: body, query: query, timeout: timeout ?? const Duration(seconds: 60));
+
+  Future<dynamic> patch(String path, {Object? body}) => request('PATCH', path, body: body);
+
+  Future<dynamic> put(String path, {Object? body}) => request('PUT', path, body: body);
+
+  Future<dynamic> delete(String path, {Map<String, dynamic>? query}) =>
+      request('DELETE', path, query: query);
+
+  // ---- typed helpers --------------------------------------------------
+  Future<bool> health() async {
+    try {
+      final data = await get('/system/health', timeout: const Duration(seconds: 5));
+      return data is Map && data['status'] == 'ready';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<SessionModel>> sessions({bool includeArchived = false, String search = ''}) async {
+    final data = await get('/sessions', query: {
+      'include_archived': includeArchived,
+      'search': search,
+    });
+    return _items(data).map(SessionModel.fromJson).toList();
+  }
+
+  Future<SessionModel> session(String id) async =>
+      SessionModel.fromJson(_map(await get('/sessions/$id')));
+
+  Future<Map<String, dynamic>> sessionContext(String id) async =>
+      _map(await get('/sessions/$id/context'));
+
+  Future<List<MessageModel>> messages(String id, {int limit = 500}) async {
+    final data = await get('/sessions/$id/messages', query: {'limit': limit});
+    return _items(data).map(MessageModel.fromJson).toList();
+  }
+
+  Future<List<ToolCallModel>> toolCalls(String id) async {
+    final data = await get('/sessions/$id/tool-calls');
+    return _items(data).map(ToolCallModel.fromJson).toList();
+  }
+
+  Future<void> sendMessage(String id, String text) =>
+      post('/sessions/$id/messages', body: {'text': text});
+
+  Future<bool> stopSession(String id) async {
+    final data = _map(await post('/sessions/$id/stop'));
+    return data['accepted'] == true;
+  }
+
+  Future<List<TaskModel>> tasks({String? status}) async {
+    final data = await get('/tasks', query: {'status': status});
+    return _items(data).map(TaskModel.fromJson).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> models({bool enabledOnly = false}) async {
+    final data = await get('/models', query: {'enabled_only': enabledOnly});
+    return _items(data);
+  }
+
+  Future<List<Map<String, dynamic>>> agents({bool includeArchived = false}) async {
+    final data = await get('/agents', query: {'include_archived': includeArchived});
+    return _items(data);
+  }
+
+  Future<Map<String, dynamic>> logs(String category, {int limit = 200}) async =>
+      _map(await get('/system/logs/$category', query: {'limit': limit}));
+
+  Future<Map<String, dynamic>> trace(String traceId) async =>
+      _map(await get('/system/logs/trace/$traceId'));
+
+  Future<void> shutdown() async {
+    try {
+      await post('/system/shutdown', timeout: const Duration(seconds: 3));
+    } catch (_) {
+      // The socket may close before the response arrives; that is expected.
+    }
+  }
+
+  static Map<String, dynamic> _map(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return value.cast<String, dynamic>();
+    return <String, dynamic>{};
+  }
+
+  static List<Map<String, dynamic>> _items(dynamic value) {
+    final map = _map(value);
+    final list = map['items'];
+    if (list is List) {
+      return list.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+    }
+    if (value is List) {
+      return value.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+    }
+    return const [];
+  }
+}

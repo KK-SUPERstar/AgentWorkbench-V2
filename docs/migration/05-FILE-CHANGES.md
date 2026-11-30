@@ -40,6 +40,28 @@
 | 修改 | `src/agent_workbench/runtime/events.py` | 新增 `set_trace_provider`（不改事件语义） |
 | 新增 | `scripts/acceptance_api_s1.py` | S1 真实验收脚本 |
 
+## S2（2026-12-01）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `frontend/` | Flutter 工程（windows 平台），`build/`、`.dart_tool/` 由工程 `.gitignore` 排除 |
+| 新增 | `frontend/lib/core/app_paths.dart` | 路径与解释器发现 |
+| 新增 | `frontend/lib/core/backend_supervisor.dart` | 后端进程生命周期 |
+| 新增 | `frontend/lib/core/api_client.dart` | REST + trace |
+| 新增 | `frontend/lib/core/event_socket.dart` | WS 重连 |
+| 新增 | `frontend/lib/core/app_store.dart` | 全局状态 |
+| 新增 | `frontend/lib/core/frontend_log.dart` | 前端七类日志 |
+| 新增 | `frontend/lib/core/models.dart` | 会话/模型/消息/工具/任务模型 |
+| 新增 | `frontend/lib/ui/theme.dart` `widgets.dart` `shell.dart` | 令牌、组件、外壳 |
+| 新增 | `frontend/lib/ui/pages/*.dart`（6 页） | 工作台/拓扑/任务/监督/记忆/设置 |
+| 新增 | `frontend/lib/main.dart` | 应用入口 + `--selftest` |
+| 新增 | `frontend/lib/smoke_probe.dart` | 最小渲染探针（诊断） |
+| 修改 | `frontend/windows/runner/main.cpp` | 标题与窗口尺寸 |
+| 新增 | `scripts/acceptance_ui_s2.ps1` | S2 生命周期验收 |
+| 新增 | `scripts/acceptance_ui_capture.ps1` | 窗口截图验收 |
+| 新增 | `scripts/diag_ui_tree.ps1` | 子窗口/尺寸诊断 |
+| 新增 | `artifacts/migration/s2/` | 截图与结果 JSON 证据 |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。
