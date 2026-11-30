@@ -133,6 +133,7 @@ class FocusWindowV2(QWidget):
         self.composer = Composer()
         self.composer.setMaximumWidth(820)
         self.composer.submitted.connect(self._send)
+        self.composer.bind_stop(self.bridge, self.service.stop_session)
         crow = QHBoxLayout()
         crow.setContentsMargins(0, 0, 0, 0)
         crow.addStretch(1)
@@ -189,6 +190,7 @@ class FocusWindowV2(QWidget):
         self.inspector.set_session(session)
         self.inspector.set_task(task, budget)
         self.composer.set_context(session.model_display_name, session.workspace_path or "", session.permissions or {})
+        self.composer.set_activity(session.id, session.status in ("running", "tool", "queued"))
         self._load_chat()
 
     def _task_for(self, session_id: str):
@@ -224,7 +226,7 @@ class FocusWindowV2(QWidget):
             QMessageBox.critical(self, t("发送失败", "Send failed"), str(exc))
             return
         self._stream_text = ""
-        self.composer.send.setEnabled(False)
+        self.composer.set_activity(self.session_id, True)
 
     def _pause(self) -> None:
         task = self._task_for(self.session_id)

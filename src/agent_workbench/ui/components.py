@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
@@ -714,6 +714,7 @@ class ChatView(QScrollArea):
 
 class Composer(QFrame):
     submitted = Signal(str)
+    stop_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -734,13 +735,22 @@ class Composer(QFrame):
         )
         self.input.installEventFilter(self)
         self.send = QPushButton()
+        self._session_id = None
+        self._busy = False
+        self._bridge = None
+        self._confirm_timer = QTimer(self)
+        self._confirm_timer.setSingleShot(True)
+        self._confirm_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._confirm_timer.setInterval(3000)
+        self._confirm_timer.timeout.connect(self._render_action)
         self.send.setFixedSize(30, 30)
         self.send.setIcon(icon("arrow-up", colors()["primary_fg"], 16))
         self.send.setStyleSheet(
             f"QPushButton{{background:{colors()['lime']};border:none;border-radius:8px;}}"
             f"QPushButton:hover{{background:{colors()['green']};}}"
         )
-        self.send.clicked.connect(self._submit)
+        self._send_style = self.send.styleSheet()
+        self.send.clicked.connect(self._click_action)
         top = QHBoxLayout()
         top.setContentsMargins(11, 8, 8, 0)
         top.addWidget(self.input, 1)
@@ -771,7 +781,59 @@ class Composer(QFrame):
         self.path_chip.setText(workspace or t("未绑定目录", "No workspace"))
         self.agent_chip.setText(model or t("未选择模型", "No model"))
 
+    def bind_stop(self, bridge, stop_session) -> None:
+        self._bridge = bridge
+        bridge.stop_state_changed.connect(self._stop_changed)
+        self.stop_requested.connect(lambda sid: bridge.request_stop(sid, stop_session))
+
+    def _stop_changed(self, session_id: str) -> None:
+        if self._session_id == session_id:
+            self._confirm_timer.stop()
+            self._render_action()
+
+    def set_activity(self, session_id: str, busy: bool) -> None:
+        if (session_id, busy) == (self._session_id, self._busy):
+            return
+        self._confirm_timer.stop()
+        self._session_id = session_id
+        self._busy = busy
+        self._render_action()
+
+    def _render_action(self) -> None:
+        stopping = self._busy and self._bridge and self._bridge.is_stopping(self._session_id)
+        self.send.setEnabled(not stopping)
+        if self._busy:
+            label = t("停止", "Stop")
+            if stopping:
+                label = t("停止中", "Stopping")
+            elif self._confirm_timer.isActive():
+                label = t("确认停止？", "Confirm stop?")
+            self.send.setText(label)
+            self.send.setIcon(QIcon())
+            self.send.setFixedWidth(self.send.fontMetrics().horizontalAdvance(label) + 24)
+            self.send.setStyleSheet(
+                f"QPushButton{{background:{colors()['surface_2']};color:{colors()['text_2']};"
+                f"border:1px solid {colors()['line']};border-radius:8px;}}"
+            )
+        else:
+            self.send.setText("")
+            self.send.setFixedWidth(30)
+            self.send.setIcon(icon("arrow-up", colors()["primary_fg"], 16))
+            self.send.setStyleSheet(self._send_style)
+
+    def _click_action(self) -> None:
+        if not self._busy:
+            self._submit()
+        elif self._confirm_timer.remainingTime() > 0:
+            self._confirm_timer.stop()
+            self.stop_requested.emit(self._session_id)
+        else:
+            self._confirm_timer.start()
+            self._render_action()
+
     def _submit(self) -> None:
+        if self._busy:
+            return
         text = self.input.toPlainText().strip()
         if not text:
             return

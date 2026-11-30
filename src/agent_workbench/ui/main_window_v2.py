@@ -234,6 +234,7 @@ class MainWindowV2(QMainWindow):
         self.stack = QStackedWidget()
         self.workbench = WorkbenchPage()
         self.workbench.composer.submitted.connect(self._send)
+        self.workbench.composer.bind_stop(self.bridge, self.service.stop_session)
         self.stack.addWidget(self.workbench)
         from agent_workbench.ui.topology_v2 import TopologyPage
 
@@ -764,8 +765,7 @@ class MainWindowV2(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
-        self.workbench.composer.send.setEnabled(not busy)
-        self.workbench.composer.input.setEnabled(not busy)
+        self.workbench.composer.set_activity(self._current_session_id, busy)
 
     def _stop(self) -> None:
         if self._current_session_id and self.service.stop_session(self._current_session_id):
@@ -869,6 +869,8 @@ class MainWindowV2(QMainWindow):
             if session:
                 self._load_context(session)
         elif event.kind == "session_status":
+            if sid == self._current_session_id:
+                self._set_busy(event.data.get("status") in ("running", "tool", "queued"))
             self._refresh_row(sid)
             self._update_running_count()
         elif event.kind == "session_connection" and sid == self._current_session_id:
