@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'frontend_log.dart';
 import 'models.dart';
 
 /// Raised for any non-2xx REST response; `traceId` matches the backend log line.
@@ -64,6 +65,11 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
       payload = jsonEncode(body);
     }
+final stopwatch = Stopwatch()..start();
+    FrontendLog.write('comm', 'http_request', traceId: traceId, data: {
+      'method': method,
+      'path': path,
+    });
     final client = http.Client();
     try {
       final request = http.Request(method, _uri(path, query))..headers.addAll(headers);
@@ -72,10 +78,23 @@ class ApiClient {
       final response = await http.Response.fromStream(streamed);
       lastTraceId = response.headers['x-trace-id'] ?? traceId;
       final decoded = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+      FrontendLog.write('comm', 'http_response', traceId: lastTraceId, data: {
+        'method': method,
+        'path': path,
+        'status': response.statusCode,
+        'duration_ms': stopwatch.elapsedMilliseconds,
+      });
       if (response.statusCode >= 400) {
         final error = decoded is Map && decoded['error'] is Map
             ? (decoded['error'] as Map).cast<String, dynamic>()
             : const <String, dynamic>{};
+        FrontendLog.write('comm', 'http_error', level: 'warn', traceId: lastTraceId, data: {
+          'method': method,
+          'path': path,
+          'status': response.statusCode,
+          'code': error['code'],
+          'message': error['message'],
+        });
         throw ApiException(
           response.statusCode,
           error['code'] as String? ?? 'http_${response.statusCode}',
@@ -84,6 +103,23 @@ class ApiClient {
         );
       }
       return decoded;
+    } on TimeoutException catch (error) {
+      FrontendLog.write('comm', 'http_timeout', level: 'warn', traceId: traceId, data: {
+        'method': method,
+        'path': path,
+        'timeout_ms': timeout.inMilliseconds,
+        'error': '$error',
+      });
+      rethrow;
+    } catch (error) {
+      if (error is! ApiException) {
+        FrontendLog.write('comm', 'http_error', level: 'warn', traceId: traceId, data: {
+          'method': method,
+          'path': path,
+          'error': '$error',
+        });
+      }
+      rethrow;
     } finally {
       client.close();
     }

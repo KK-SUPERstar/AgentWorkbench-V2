@@ -36,6 +36,12 @@ def create_app(state: RuntimeState) -> FastAPI:
         token = trace_var.set(trace_id)
         span_token = span_var.set(span_id)
         state.last_trace_id = trace_id
+        log.write(
+            "comm", "request",
+            method=request.method, path=request.url.path,
+            query=str(request.url.query or ""),
+            client=request.client.host if request.client else None,
+        )
         try:
             response = await call_next(request)
         except Exception as exc:  # noqa: BLE001

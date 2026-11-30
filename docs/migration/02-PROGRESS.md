@@ -12,7 +12,7 @@
 | S3 工作台 | 完成 | 2026-12-01 | `7bd6568` | 17/17 API、14 增量、工具卡、截图 |
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
-| S6 七类日志 | 未开始 | — | — | — |
+| S6 七类日志 | 完成 | 2026-12-01 | 本次提交 | `backend_logs_result.json` ok=true、`s6_ui_result.json` ok=true |
 | S7 验收与移除旧 GUI | 未开始 | — | — | — |
 
 ## S0 基线与安全（完成）
@@ -163,6 +163,29 @@
 - 每次关闭 UI 后 `backend.json` 删除、python 子进程退出；结果 `artifacts/migration/s5/s5_ui_result.json`（ok=true）。
 
 修复：订阅来源误传订阅者自身（ISSUE-012）；模型探测需假服务支持工具调用与非法模型错误（ISSUE-013）；验收脚本中文比较串导致 PowerShell 解析失败（ISSUE-014）；对话框截图互相覆盖（ISSUE-015）。
+
+## S6 七类日志与崩溃报告（完成）
+
+后端（`api/events.py`、`api/app.py`、`api/logging_setup.py`）：
+
+- `EventHub._on_event` 把执行事件镜像进 `agent`/`tool`：`turn_started`、`model_call_done`、`turn_finished`、`turn_error`、`session_status`；`tool_call` 记参数与状态，`tool_result` 记状态、耗时、退出码、错误与结果摘要。文本增量不入日志（避免逐 token 噪声）。
+- 中间件补 `comm.request`（method/path/query/client），与 `response`/`response_error` 成对；WS 侧 `ws_open`/`ws_timeout`/`ws_close`。
+- `process`：start/startup_phase/listening/heartbeat/parent_lost/signal/shutdown_*/exit；`perf`：每 15s 采样 cpu/rss/threads/handles/queue_backlog/ws_clients/dropped；`crash`：request_crash / backend_crash / boot_crash / ws_crash（含 stack 与 last_position）。
+- `LogHub.tail` 合并后端文件与前端 `<cat>.ui.log`（按 ts 排序），`/system/logs/*` 与 trace 聚合仍可用。
+
+前端（`event_socket.dart`、`api_client.dart`、`backend_supervisor.dart`、`frontend_log.dart`、`main.dart`）：
+
+- 通信：`ws_connecting`/`ws_open`/`ws_error`/`ws_closed`/`ws_timeout`/`ws_reconnect`（reason/attempt/delay）/`ws_close_requested`；`http_request`/`http_response`/`http_error`/`http_timeout`（method/path/status/duration/trace）。
+- 进程：`ui_start`、`backend_spawn`（backend_pid/parent_pid/log_dir）、`backend_ready`（port）、`backend_exit`（code/expected/stderr_tail）、`backend_degraded`（missed）、`backend_stop`、`ui_exit`。
+- 性能：每 15s 写 `ui_perf`（rss_mb/max_rss_mb/event_loop_lag_ms/backend_pid/sessions）。
+- 崩溃报告：`FlutterError.onError` 与 `PlatformDispatcher.onError` 写 `crash`，含异常、40 行堆栈与 `last_position`（崩溃前最后动作，新增 `FrontendLog.lastAction` 兜底）；`--crash-test` 钩子用真实 `FlutterError.reportError` 验证链路。
+
+日志文件分离：后端写 `<cat>.log`，前端写 `<cat>.ui.log`（同目录），读取端合并（ISSUE-016、ADR-011）。
+
+验收：
+
+- `scripts/acceptance_logs_s6.py`：真实后端 + 假 provider，驱动一次带工具调用的轮次、WS 连接/断开、心跳与 perf 采样、优雅关闭；断言七类文件齐全、记录字段完整（ts/side/cat/event/level/pid/trace_id/span_id/session_id/task_id/turn_id）、agent 有 turn_started/turn_finished、tool 有 args 与 duration_ms、perf 有 cpu/rss/threads/handles/backlog、process 有 start/listening/heartbeat/exit、audit 有 permission_granted，同一 trace 同时出现在 comm/agent/tool（`backend_logs_result.json` ok=true）。
+- `scripts/acceptance_ui_s6.py`：真实桌面 + `--crash-test`，UI 拉起的后端共享同一日志目录；断言 ui 侧 comm（http_*/ws_*）、process（ui_start/backend_spawn/backend_ready/backend_stop/ui_exit）、perf（ui_perf）、crash（ui_crash 带 stack 与 last_position），36 条后端记录与 UI 请求共享同一 trace，WM_CLOSE 后后端退出且 `backend.json` 删除（`s6_ui_result.json` ok=true）。
 
 ## 阶段记录模版
 

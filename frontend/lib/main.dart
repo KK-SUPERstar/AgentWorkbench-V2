@@ -38,6 +38,18 @@ if (args.contains('--selftest')) {
     captureDir: _argValue(args, '--capture'),
     initialDialog: _argValue(args, '--dialog'),
   ));
+  if (args.contains('--crash-test')) {
+    // Acceptance hook: raises a real framework error so the crash pipeline
+    // (FlutterError.onError → crash.log with stack + last action) is exercised.
+    Timer(const Duration(seconds: 3), () {
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: StateError('S6 crash probe: intentional error for crash-log acceptance'),
+        stack: StackTrace.current,
+        library: 's6_acceptance',
+        context: ErrorDescription('crash capture probe'),
+      ));
+    });
+  }
 }
 
 int _argInt(List<String> args, String flag) {
@@ -134,6 +146,8 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
   bool _dark = true;
   bool _captureStarted = false;
   late final AppLifecycleListener _lifecycle;
+  Timer? _perfTimer;
+  DateTime? _lastPerfTick;
 
 @override
   void initState() {
@@ -148,14 +162,36 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
       onExitRequested: () async {
         // Frontend exit → ask the backend to stop and reap its subprocesses.
         await _store.shutdown();
+        FrontendLog.write('process', 'ui_exit', data: {
+          'backend_pid': _supervisor.backendPid,
+        });
         return ui.AppExitResponse.exit;
       },
     );
+    _startPerfSampling();
+  }
+
+  /// Samples Dart-side memory and event-loop lag into `perf.log` every 15s.
+  void _startPerfSampling() {
+    _lastPerfTick = DateTime.now();
+    _perfTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      final now = DateTime.now();
+      final lagMs = now.difference(_lastPerfTick!).inMilliseconds;
+      _lastPerfTick = now;
+      FrontendLog.write('perf', 'ui_perf', data: {
+        'rss_mb': (ProcessInfo.currentRss / (1024 * 1024)).toStringAsFixed(1),
+        'max_rss_mb': (ProcessInfo.maxRss / (1024 * 1024)).toStringAsFixed(1),
+        'event_loop_lag_ms': lagMs,
+        'backend_pid': _supervisor.backendPid,
+        'sessions': _store.sessions.length,
+      });
+    });
   }
 
   @override
   void dispose() {
     if (widget.captureDir != null) _store.removeListener(_tryCapture);
+    _perfTimer?.cancel();
     _lifecycle.dispose();
     _store.dispose();
     super.dispose();

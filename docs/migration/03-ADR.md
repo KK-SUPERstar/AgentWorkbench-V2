@@ -48,6 +48,12 @@
 - 关联：请求头 `X-Trace-Id`（无则生成）贯穿 REST → EventHub → runtime 事件 → 子进程；`contextvars` 保存当前 trace，工具调用与 Agent 事件自动携带。
 - 理由：r9/r10 直接映射；JSONL 便于 grep/jq 与后续分析。
 
+## ADR-011 前后端日志分文件写（同目录合并读取）
+
+- 决策：后端写 `<category>.log`，前端写 `<category>.ui.log`；读取端（`LogHub.tail`、`/system/logs/*`、trace 聚合、验收脚本）按 `ts` 合并两侧。
+- 理由：S6 实测两进程同时 append 同一 JSONL 出现行交错与整类行丢失（Windows 追加写非行级原子），分文件后每次写入是完整行。
+- 代价：日志目录多 7 个文件，读取需合并；`side` 字段仍区分来源，trace/session/task/turn 关联不变。
+
 ## ADR-009 安全审计与敏感操作
 
 - 决策：权限授予/撤销、记忆读写/授权/删除、模型 Key 变更、删除会话、强制预算等写审计行（`audit.log` + 既有 `memory_access_log` 表不变）。

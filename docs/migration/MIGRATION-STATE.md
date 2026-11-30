@@ -47,7 +47,7 @@
 - [x] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）——后端 17/17、桌面 14 增量+工具卡+截图通过
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
-- [ ] S6 日志与可观测性七类落地 + 崩溃报告
+- [x] S6 七类日志 + 崩溃报告：后端执行事件镜像 agent/tool、前端 comm/process/perf/crash、跨进程同 trace（两侧验收 ok=true）
 - [ ] S7 测试与真实验收、旧 GUI 移除
 
 ### 未解决项与下一步
@@ -56,7 +56,8 @@
 - 未验证：第三方模型真实流式（复用既有 P0 证据，S7 可复验）；WS 断线重连的前端交互。
 - S4 已完成并验收：拓扑画布/布局持久化、任务预算与恢复核验、监督增改删/digest/告警、记忆条目与授权写路径、守卫策略与主题落库。
 - S5 已完成并验收：8 个对话框各自真实启动并渲染（`--dialog=` 钩子 + `RepaintBoundary` 读回 64–90KB），模型探测三项通过，Agent/会话/协作/订阅/Web 账号/归档写路径全部落库。
-- 下一步：S6 七类日志与崩溃报告落地（含前端崩溃上报、WS 断线重连日志）。
+- S6 已完成并验收：七类日志字段完整（含统一 Trace/Session/Task/Turn ID），前端崩溃报告含堆栈与最后执行位置，UI 与后端记录可用同一 trace 关联（36 条）。
+- 下一步：S7 全量验收（pytest、功能清单逐项核对、旧 GUI 移除与依赖清理）。
 
 ## 关键证据及证据分析
 
@@ -70,6 +71,8 @@
 - S3 发现并修复：工具成功态为 `success`，前端 `finished` 未识别导致状态栏卡在“工具执行中”（ISSUE-008）。
 - S4 证据：`artifacts/migration/s4/s4_ui_result.json`（ok=true）——5 页各启动一次真实 UI+后端，`sessions_loaded=true`、4 个会话；`capture/page1..5.png`（59–84KB，`RepaintBoundary.toImage` 读回）；断言 layout 持久化（3 节点）、任务预算 4 项、监督器编辑、记忆条目编辑、协作边、守卫 `max_steps=55`、任务暂停/恢复、主题写入；每页关闭后 `backend.json` 删除、python 子进程退出。
 - S4 修复：页面在 `AppStore.api` 就绪前加载导致空数据（ISSUE-009）；VM 屏幕捕获白屏改用内部渲染捕获（ISSUE-010）；任务默认选中无执行预算任务（ISSUE-011）。
+- S6 证据：`artifacts/migration/s6/backend_logs_result.json`（ok=true，七类字段完整、agent/tool/perf/process/audit 事件齐全、同一 trace 覆盖 comm/agent/tool）；`s6_ui_result.json`（ok=true，ui 侧 comm/process/perf/crash、崩溃栈与 last_position、shared_trace=36）。
+- S6 修复：前后端共写同一 JSONL 导致行交错与丢失，改为分文件（`<cat>.ui.log`）合并读取（ISSUE-016 / ADR-011）。
 - S5 证据：`artifacts/migration/s5/s5_ui_result.json`（ok=true）、`capture/<dialog>/page0.png` 8 张（64–90KB）；checks 含 `model_probe_ok=true`（3 项检查）、`collaboration_edges=2`、订阅创建/停用/删除、Web 账号创建/列出/删除、`memory_archives_readable=true`；每次关闭 `backend.json` 删除且 python 退出。
 - S5 修复：订阅来源误传订阅者自身（ISSUE-012）；假服务需支持 `probe_echo` 与非法模型 404（ISSUE-013）；PowerShell 中文比较串解析失败改纯 ASCII（ISSUE-014）；对话框截图按目录隔离（ISSUE-015）。
 
@@ -97,4 +100,5 @@
 - `scripts/acceptance_ui_s4.ps1`、`scripts/diag_s4_capture.ps1` S4 验收/诊断工具（`--capture` 渲染读回）
 - `frontend/lib/ui/dialogs/` 8 个对话框文件（模型/Agent/新建会话/协作/订阅/账号/会话确认框）
 - `scripts/acceptance_ui_s5.ps1` S5 验收脚本（对话框渲染 + 写路径）
+- `scripts/acceptance_logs_s6.py`、`scripts/acceptance_ui_s6.py` S6 日志/崩溃验收脚本
 - `artifacts/migration/s2|s3|s4|s5/` 截图、渲染图与结果 JSON

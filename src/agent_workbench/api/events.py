@@ -16,6 +16,12 @@ from fastapi import WebSocket, WebSocketDisconnect
 from agent_workbench.api.logging_setup import LogHub
 from agent_workbench.runtime.events import EventBus, RuntimeEvent
 
+# Runtime events mirrored into the `agent` / `tool` JSONL categories so the
+#七类日志 carry execution state, not only transport rows. Deltas are excluded
+# on purpose: they are per-token noise and already visible over WS.
+AGENT_EVENT_KINDS = ("turn_started", "assistant_done", "turn_finished", "turn_error", "session_status")
+TOOL_EVENT_KINDS = ("tool_call", "tool_result")
+
 
 class _Client:
     __slots__ = ("queue", "session_id", "kinds")
@@ -71,6 +77,7 @@ class EventHub:
                 trace_id = self._trace_resolver(event.session_id)
             except Exception:  # noqa: BLE001
                 trace_id = None
+        self._log_runtime_event(event, trace_id)
         payload = {
             "type": "event",
             "kind": event.kind,
@@ -86,6 +93,64 @@ class EventHub:
         except RuntimeError:
             # Loop already closed during shutdown; dropping is correct here.
             pass
+
+    def _log_runtime_event(self, event: RuntimeEvent, trace_id: str | None) -> None:
+        """Mirror turn/tool events into the ``agent`` and ``tool`` categories."""
+        data = event.data or {}
+        ids: dict[str, Any] = {
+            "trace_id": trace_id,
+            "session_id": event.session_id,
+            "task_id": data.get("task_id") or None,
+            "turn_id": data.get("turn_id") or None,
+        }
+        try:
+            if event.kind in AGENT_EVENT_KINDS:
+                self._log_agent_event(event, data, ids)
+            elif event.kind in TOOL_EVENT_KINDS:
+                self._log_tool_event(event, data, ids)
+        except Exception:  # noqa: BLE001 - logging must never break execution
+            pass
+
+    def _log_agent_event(self, event: RuntimeEvent, data: dict[str, Any], ids: dict[str, Any]) -> None:
+        if event.kind == "turn_started":
+            self._log.write(
+                "agent", "turn_started", level="info",
+                model_config_id=data.get("model_config_id"), adapter_type=data.get("adapter_type"), **ids,
+            )
+        elif event.kind == "assistant_done":
+            self._log.write("agent", "model_call_done", chars=len(str(data.get("text") or "")), **ids)
+        elif event.kind == "turn_finished":
+            self._log.write(
+                "agent", "turn_finished", status=data.get("status"),
+                usage=data.get("usage"), collaboration_id=data.get("collaboration_id"), **ids,
+            )
+        elif event.kind == "turn_error":
+            payload = data.get("payload") or {}
+            self._log.write(
+                "agent", "turn_error", level="error",
+                code=payload.get("code"), message=payload.get("message"), category=payload.get("category"), **ids,
+            )
+        elif event.kind == "session_status":
+            self._log.write("agent", "session_status", status=data.get("status"), **ids)
+
+    def _log_tool_event(self, event: RuntimeEvent, data: dict[str, Any], ids: dict[str, Any]) -> None:
+        call = data.get("tool_call") or {}
+        common: dict[str, Any] = {
+            "tool": call.get("tool_name"),
+            "call_id": call.get("call_id"),
+            "status": call.get("status"),
+            "exit_code": call.get("exit_code"),
+            **ids,
+        }
+        if event.kind == "tool_call":
+            self._log.write("tool", "call", args=call.get("args"), **common)
+        else:
+            ok = str(call.get("status") or "") == "success"
+            self._log.write(
+                "tool", "result", level="info" if ok else "warn",
+                duration_ms=call.get("duration_ms"), error=call.get("error"),
+                result_preview=str(call.get("result_text") or "")[:400], **common,
+            )
 
     def _fanout(self, payload: dict[str, Any]) -> None:
         for client in list(self._clients):

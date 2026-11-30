@@ -78,17 +78,28 @@ class LogHub:
             self._files.clear()
 
     def tail(self, category: str, limit: int = 200) -> list[dict[str, Any]]:
-        path = self.log_dir / f"{category}.log"
-        if not path.exists():
-            return []
+        """Merge the backend file and the UI's ``<category>.ui.log`` by time.
+
+        Two processes appending to one JSONL interleave lines on Windows, so
+        each side owns its file; readers merge them here (``side`` keeps them
+        distinguishable while trace/session ids keep them joinable).
+        """
+        limit = max(1, min(limit, 5000))
+        rows: list[dict[str, Any]] = []
         with self._lock:
-            with open(path, "r", encoding="utf-8", errors="replace") as handle:
-                lines = handle.readlines()[-max(1, min(limit, 5000)):]
-        out: list[dict[str, Any]] = []
-        for line in lines:
-            with contextlib.suppress(ValueError):
-                out.append(json.loads(line))
-        return out
+            for name in (f"{category}.log", f"{category}.ui.log"):
+                path = self.log_dir / name
+                if not path.exists():
+                    continue
+                with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        with contextlib.suppress(ValueError):
+                            rows.append(json.loads(line))
+        rows.sort(key=lambda row: str(row.get("ts") or ""))
+        return rows[-limit:]
 
     def by_trace(self, trace_id: str, limit_per_category: int = 200) -> dict[str, list[dict[str, Any]]]:
         result: dict[str, list[dict[str, Any]]] = {}
