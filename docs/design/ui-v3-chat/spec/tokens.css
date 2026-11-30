@@ -1,0 +1,103 @@
+/* AgentWorkbench Chat UI V3 — design tokens (normative, mirrors tokens.json) */
+:root {
+  --aw-font-ui: 'Microsoft YaHei UI', 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --aw-font-mono: 'Cascadia Code', 'Consolas', 'JetBrains Mono', monospace;
+
+  --aw-text-body: 16px;
+  --aw-leading-body: 28px;
+  --aw-text-composer: 16px;
+  --aw-leading-composer: 24px;
+  --aw-text-title: 20px;
+  --aw-text-agent: 15px;
+  --aw-text-meta: 14px;
+  --aw-text-metric: 12.5px;
+  --aw-text-code: 14px;
+  --aw-leading-code: 22px;
+
+  --aw-content-max: 960px;
+  --aw-radius-bubble: 16px;
+  --aw-radius-composer: 16px;
+  --aw-radius-card: 12px;
+  --aw-radius-tool: 10px;
+  --aw-radius-button: 12px;
+  --aw-size-avatar: 32px;
+  --aw-size-send: 40px;
+  --aw-size-toolbar: 32px;
+  --aw-size-icon: 18px;
+}
+
+:root[data-theme='light'] {
+  --aw-chat-bg: #ffffff;
+  --aw-nav-bg: #f7f8fa;
+  --aw-bubble-user: #f0f2f5;
+  --aw-border: #e2e5e9;
+  --aw-border-soft: #edeff2;
+  --aw-text: #202124;
+  --aw-text-2: #646b76;
+  --aw-brand: #557c16;
+  --aw-brand-accent: #c8f26b;
+  --aw-brand-fg: #ffffff;
+  --aw-selected: #eef3e2;
+  --aw-hover: #f2f4f7;
+  --aw-code-bg: #f6f7f9;
+  --aw-tool-bg: #fafbfc;
+  --aw-tool-head: #f2f4f7;
+  --aw-error-bg: #fef4f3;
+  --aw-error-border: #f0c7c4;
+  --aw-error-text: #b42318;
+  --aw-success: #1f7a4c;
+  --aw-warning: #8a5a00;
+}
+
+:root[data-theme='dark'] {
+  --aw-chat-bg: #181a1f;
+  --aw-nav-bg: #131519;
+  --aw-bubble-user: #282b32;
+  --aw-border: #363a42;
+  --aw-border-soft: #2b2f36;
+  --aw-text: #f0f1f3;
+  --aw-text-2: #a1a7b3;
+  --aw-brand: #c8f26b;
+  --aw-brand-accent: #c8f26b;
+  --aw-brand-fg: #0b0d10;
+  --aw-selected: #252e1d;
+  --aw-hover: #21252c;
+  --aw-code-bg: #101216;
+  --aw-tool-bg: #101216;
+  --aw-tool-head: #0c0e12;
+  --aw-error-bg: #2a1b1c;
+  --aw-error-border: #5a2a2c;
+  --aw-error-text: #ff9b93;
+  --aw-success: #78e0a5;
+  --aw-warning: #e0b44a;
+}
+
+/* density: compact / standard / comfortable */
+:root[data-density='compact'] {
+  --aw-msg-gap: 24px;
+  --aw-block-gap: 8px;
+  --aw-pad-x: 20px;
+  --aw-composer-min: 96px;
+  --aw-composer-max: 260px;
+  --aw-bubble-pad-y: 8px;
+  --aw-bubble-pad-x: 10px;
+}
+:root[data-density='standard'],
+:root:not([data-density]) {
+  --aw-msg-gap: 30px;
+  --aw-block-gap: 12px;
+  --aw-pad-x: 24px;
+  --aw-composer-min: 112px;
+  --aw-composer-max: 320px;
+  --aw-bubble-pad-y: 12px;
+  --aw-bubble-pad-x: 14px;
+}
+:root[data-density='comfortable'] {
+  --aw-msg-gap: 36px;
+  --aw-block-gap: 14px;
+  --aw-pad-x: 32px;
+  --aw-composer-min: 128px;
+  --aw-composer-max: 360px;
+  --aw-bubble-pad-y: 14px;
+  --aw-bubble-pad-x: 16px;
+}
