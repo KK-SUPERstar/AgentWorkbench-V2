@@ -28,7 +28,7 @@
 ## 环境理解
 
 - 仓库：`G:\AgentWorkbench`，git 仓库，origin `https://github.com/KK-SUPERstar/AgentWorkbench.git`，迁移前 HEAD `0a2d644`（分支 main，工作树干净）。
-- 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration`（迁移前 `0a2d644`）+ `backup/pre-gui-removal`（移除旧 GUI 前 `ad6c274`），对应 bundle `.snapshots/pre-flutter-migration.bundle` 与 `.snapshots/pre-gui-removal.bundle`（后者 19.5MB，含全部迁移提交）。远端推送待网络恢复（见 08-ROLLBACK §5）。
+- 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration`（迁移前 `0a2d644`）+ `backup/pre-gui-removal`（移除旧 GUI 前 `ad6c274`），对应 bundle `.snapshots/pre-flutter-migration.bundle` 与 `.snapshots/pre-gui-removal.bundle`（后者 19.5MB，含迁移分支截至 `ad6c274` 的全部提交）。远端推送待网络恢复（见 08-ROLLBACK §5）。
 - Python：项目 venv `.venv`（Python 3.12.16，pyproject 要求 >=3.12,<3.13）；系统 python 3.13.13 不用于本项目。
 - 现有 UI：src/agent_workbench/ui/ 27 个 .py 文件、13,312 行 PySide6 代码（主窗口 v2、工作台、拓扑、任务、监督、记忆中心、设置、约 15 个对话框）。【2026-12-01 已移除】
 - 现有后端：`application/service.py` 1,785 行（约 150 个用例方法）、`runtime/` 5,055 行、`storage/` 3,949 行（39 张表 / Migration 11）、`adapters/`、`providers/`、`tools/`。
@@ -58,16 +58,13 @@
 - S4 已完成并验收：拓扑画布/布局持久化、任务预算与恢复核验、监督增改删/digest/告警、记忆条目与授权写路径、守卫策略与主题落库。
 - S5 已完成并验收：8 个对话框各自真实启动并渲染（`--dialog=` 钩子 + `RepaintBoundary` 读回 64–90KB），模型探测三项通过，Agent/会话/协作/订阅/Web 账号/归档写路径全部落库。
 - S6 已完成并验收：七类日志字段完整（含统一 Trace/Session/Task/Turn ID），前端崩溃报告含堆栈与最后执行位置，UI 与后端记录可用同一 trace 关联（36 条）。
-- S7 现状（未完成，不可移除旧 GUI）：
-  - 已通过：`pytest -q` 330 passed / 1 skipped（移除旧 GUI 后为 241 passed / 1 skipped，删掉的 89 条均为 Qt 控件测试）；清单逐项比对完成（`01-FEATURE-INVENTORY` 实际 70 项：69 ✅ / 1 DEFERRED（B8-09））。
-  - 已实现但未验收：i18n 机制（`AppStore.isZh/t/setLanguage`，外壳/顶栏/侧栏已接入）、主题三态 system/dark/light + 启动读取、侧栏宽度拖拽与 `settings.sidebar_width` 持久化、Ctrl+K/Ctrl+Shift+N/Ctrl+Shift+I/Ctrl+1..6、命令面板 `ui/dialogs/command_palette.dart`、Inspector `ui/workbench/inspector.dart`；`flutter build windows --release` 通过。
-  - S7a 已通过：`acceptance_ui_s7a.py` 五个 probe 各起真实 UI，命令面板/Inspector/语言/主题/侧栏宽度均生效并落库（`s7a_result.json` ok=true）。
-  - S7b 已通过（`artifacts/migration/s7b/memory_api.json` 15/15、`ui_result.json` 3 页截图 ok）：启动闪屏（B1-10，`ui/boot_splash.dart`）、Spark 柱状图（B4-04）、任务 Owner/进度百分比（B4-02）、拓扑记忆摘要与入口（B3-05）、记忆条目详情（B6-02）/归档硬删（B6-03）/审计筛选与详情（B6-05）/事件去抖刷新（B6-10）、MEMORY.md 读/写/删对话框（B8-06）、工作目录必需提示（B8-11）；`flutter analyze` 无 error/warning。
-  - S7b2：消息气泡改用轻量 Markdown 渲染（`ui/workbench/markdown_text.dart`，4/4 widget 测试通过）；`shell.dart` 闪屏容器括号错误已修（ISSUE-021）。
-  - 剩余缺失项：托盘（B1-07/B9-07）与独立会话窗口（B8-09）——`tray_manager 0.9.1`/`window_manager 0.7.1` 已改 nativeapi 架构、无 `windows/` 原生插件目录，CMake 不注册（ISSUE-019）；备选为 FFI 自研托盘或旧版插件兼容性验证。B2-02 需在 ISSUE-020（无法重新生成 `app.so`）修复后做真实桌面复验。
-  - 用户决定（2026-12-01）：暂缓托盘/多窗口与打包复验，先做其余收尾；已完成 pyproject 依赖声明（fastapi/uvicorn/websockets）、`.gitignore` 忽略验收 scratch 目录、登记回滚点 `35b9213`，文档 02/07/08 同步为“暂停（阻塞）”。
-  - 恢复进展（2026-12-01 晚）：打包阻塞已解除（根因是 PATH 缺 Git/System32、331 MB 陈旧 kernel 缓存、pub 缓存指向 `%TEMP%`），托盘与 B2-02 已完成，剩余 B8-09 单点被第二引擎 `0xC0000005` 阻塞（ISSUE-022）。
-  - 恢复条件（已更新）：B8-09 待 Flutter Windows 多引擎问题修复，或改「单引擎多 View」方案后打开 `AW_SESSION_WINDOWS=1` 复验；其余功能不再有待恢复项。
+- S7 已完成（2026-12-01）：旧 PySide6 GUI 及其专属依赖已移除，桌面端由 Flutter Release 交付。
+  - 全量回归（移除前，HEAD `c81dc5b`）：`pytest` 330 passed / 1 skipped、`flutter analyze` 0 error / 0 warning（49 info）、`flutter test` 4/4、`flutter build windows --release` 成功（`app.so` 7,685,080 B）；S1 18 项、S3、记忆 15 项、S4 五页、S5 八对话框、S6 七类日志、S7a 五探针、S7b 四页、S7b3 Markdown/PrintWindow、S7c 托盘、S7d 门控全部重跑通过（`artifacts/migration/s7e/`）。
+  - 独立验收复核：`artifacts/migration/s7e/independent-review.md`，判据 1/2/4 与 B8-09 默认禁用 PASS，判据 3/5 要求先补门槛；门槛已补齐（`backup/pre-gui-removal` 标签 + 19.5 MB 完整 bundle；清单/STATE/证据登记 10 处修正）。
+  - 移除后验证：`pytest` 246 passed / 1 skipped（330 − 84，减少的 84 条全部是 Qt 控件测试）；S1（`process_exited exit=0`）、S3（`backend_exit code=0`）、Flutter PrintWindow（`sessions_loaded=true / ui_exit_code=0 / backend_removed=true`）、S5 八对话框、S7c 托盘、S7d 门控全部通过——证明 Python 后端、Runtime、Task Planner、Agent 调度不依赖 Qt。
+  - 托盘 B1-07/B9-07 用 runner 内自研 Win32（ISSUE-019）；B2-02 Markdown 已真实桌面复验；构建链路根因见 ISSUE-018/020（PATH、陈旧 kernel 缓存、pub 缓存，非工具链损坏）。
+  - B8-09 独立会话窗口：DEFERRED（ISSUE-022），实现/通道/`AW_SESSION_WINDOWS` 开关保留、默认禁用，不计入 r11 门槛。
+  - 回滚点：`backup/pre-gui-removal`（`ad6c274`）+ `.snapshots/pre-gui-removal.bundle`（19,510,936 B，完整历史）；`feature/flutter-migration` 尚未推远端（本机到 github.com 不通，见 08-ROLLBACK §5）。
   - S7c（托盘，2026-12-01）：`frontend/windows/runner/tray_icon.{h,cpp}` 用 `Shell_NotifyIconW` 自研，关闭 → 隐藏 + 一次性气泡（`%LOCALAPPDATA%\AgentWorkbench\tray_hint_shown`），双击/菜单 40001 → 恢复，菜单 40002 → 销毁退出；`acceptance_ui_s7c_tray.py` 两阶段全过（隐藏后进程与 HWND 存活、提示不重复、退出 exit=0、`backend.json` 删除）。`AW_TRAY=0` 或带 `--page=`/`--capture=` 时自动关闭托盘，保持既有验收语义。
   - S7d（独立窗口，2026-12-01）：Dart 第二入口 `sessionWindowMain`（`lib/windows/session_window.dart`，`AttachedBackendSupervisor` 复用主窗口后端）、原生 `SessionWindow`（独立 `DartProject` + `FlutterViewController`）、`agent_workbench/windows` 通道（`supportsSessionWindows/openSession/closeSession/listSessions`）全部就绪；但第二个引擎间歇 `0xC0000005`（最小入口同样复现），故默认关闭：`supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏，`AW_SESSION_WINDOWS=1` 才启用（ISSUE-022）。
   - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留；B8-09 交付前不得移除。
