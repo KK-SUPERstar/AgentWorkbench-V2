@@ -55,9 +55,14 @@ class EventBus:
         self._loop = loop
         self._lock = threading.RLock()
         self._journal: EventJournal | None = None
+        self._trace_provider: Callable[[], str | None] | None = None
 
     def set_journal(self, journal: EventJournal | None) -> None:
         self._journal = journal
+
+    def set_trace_provider(self, provider: "Callable[[], str | None] | None") -> None:
+        """Correlate events with the transport trace without importing it here."""
+        self._trace_provider = provider
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -80,6 +85,14 @@ class EventBus:
         **data: Any,
     ) -> None:
         event = RuntimeEvent(kind=kind, session_id=session_id, data=data, event_id=event_id or new_id("evt"))
+        if self._trace_provider is not None and "trace_id" not in event.data:
+            try:
+                trace_id = self._trace_provider()
+            except Exception:  # noqa: BLE001 - correlation must never break a turn
+                trace_id = None
+            if trace_id:
+                event = replace(event, data={**event.data, "trace_id": trace_id})
+                data = event.data
         critical = False
         if self._journal is not None:
             accepts = getattr(self._journal, "accepts", None)
