@@ -5,6 +5,8 @@ import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+/// Task console plus the human-review surface: uncertain deliveries and
+/// interrupted turns are never replayed automatically, a person decides.
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key, required this.store});
 
@@ -14,60 +16,177 @@ class TasksPage extends StatefulWidget {
   State<TasksPage> createState() => _TasksPageState();
 }
 
-class _TasksPageState extends State<TasksPage> {
+class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+
   List<TaskModel> _tasks = const [];
   String? _selectedId;
   Map<String, dynamic>? _budget;
+  List<Map<String, dynamic>> _turns = const [];
+  List<Map<String, dynamic>> _deliveries = const [];
+  List<Map<String, dynamic>> _budgetEvents = const [];
+
+  List<Map<String, dynamic>> _recoveryTasks = const [];
+  List<Map<String, dynamic>> _uncertain = const [];
+  List<Map<String, dynamic>> _verifications = const [];
+  List<Map<String, dynamic>> _actions = const [];
+  String? _selectedDeliveryId;
+  bool _force = false;
+
   String? _error;
   bool _busy = false;
+  bool _bootLoaded = false;
+
+  /// Collaboration tasks carry `{max_deliveries: n}` only; those are not
+  /// execution budgets and should not hide a task with real token/step caps.
+  static bool _hasBudgetLimits(TaskModel task) => const [
+        'max_tokens',
+        'max_model_calls',
+        'max_tool_calls',
+        'max_wall_seconds',
+      ].any(task.budget.containsKey);
+
+  static const _usageKeys = {
+    'max_tokens': 'total_tokens',
+    'max_model_calls': 'model_calls',
+    'max_tool_calls': 'tool_calls',
+    'max_wall_seconds': 'wall_seconds',
+  };
+  static const _budgetLabels = {
+    'max_tokens': 'Token',
+    'max_model_calls': '模型调用',
+    'max_tool_calls': '工具调用',
+    'max_wall_seconds': '持续时间(秒)',
+  };
 
   @override
   void initState() {
     super.initState();
+    widget.store.addListener(_onStoreReady);
     _load();
   }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreReady);
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _onStoreReady() {
+    if (_bootLoaded) return;
+    if (widget.store.api == null) return;
+    _load();
+  }
+
 
   Future<void> _load() async {
     final api = widget.store.api;
     if (api == null) return;
+    _bootLoaded = true;
     try {
       final tasks = await api.tasks();
       if (!mounted) return;
       setState(() {
         _tasks = tasks;
         _error = null;
-        _selectedId ??= tasks.isEmpty ? null : tasks.first.id;
+        if (_selectedId == null || !tasks.any((t) => t.id == _selectedId)) {
+          // Prefer a task with real budget limits so the budget surface is
+          // visible by default instead of an unbudgeted collaboration task.
+          _selectedId = tasks.isEmpty
+              ? null
+              : tasks.firstWhere(_hasBudgetLimits, orElse: () => tasks.first).id;
+        }
       });
-      if (_selectedId != null) await _loadBudget(_selectedId!);
+      if (_selectedId != null) await _loadDetail(_selectedId!);
+      await _loadRecovery();
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
     }
   }
 
-  Future<void> _loadBudget(String id) async {
+  Future<void> _loadDetail(String id) async {
     final api = widget.store.api;
     if (api == null) return;
+    Map<String, dynamic>? budget;
+    var turns = <Map<String, dynamic>>[];
+    var deliveries = <Map<String, dynamic>>[];
+    var events = <Map<String, dynamic>>[];
     try {
-      final budget = await api.get('/tasks/$id/budget');
-      if (!mounted) return;
-      setState(() => _budget = (budget as Map?)?.cast<String, dynamic>());
+      budget = await api.taskBudget(id);
     } catch (_) {
-      // Budget data is optional for tasks without limits.
+      budget = null;
     }
+    try {
+      turns = await api.taskTurns(id);
+    } catch (_) {}
+    try {
+      deliveries = await api.taskDeliveries(id);
+    } catch (_) {}
+    try {
+      events = await api.taskBudgetEvents(id);
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _budget = budget;
+      _turns = turns;
+      _deliveries = deliveries;
+      _budgetEvents = events;
+    });
+  }
+
+  Future<void> _loadRecovery() async {
+    final api = widget.store.api;
+    if (api == null) return;
+    var recoveryTasks = <Map<String, dynamic>>[];
+    var uncertain = <Map<String, dynamic>>[];
+    var verifications = <Map<String, dynamic>>[];
+    try {
+      recoveryTasks = await api.tasksNeedingRecovery();
+    } catch (_) {}
+    try {
+      uncertain = await api.uncertainDeliveries();
+    } catch (_) {}
+    try {
+      verifications = await api.pendingVerifications();
+    } catch (_) {}
+    var actions = <Map<String, dynamic>>[];
+    if (_selectedDeliveryId != null && uncertain.any((d) => d['id'] == _selectedDeliveryId)) {
+      try {
+        actions = await api.recoveryActions(_selectedDeliveryId!);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _recoveryTasks = recoveryTasks;
+      _uncertain = uncertain;
+      _verifications = verifications;
+      _actions = actions;
+      if (_selectedDeliveryId == null && uncertain.isNotEmpty) {
+        _selectedDeliveryId = uncertain.first['id']?.toString();
+      }
+    });
+  }
+
+  Future<void> _selectTask(String id) async {
+    setState(() => _selectedId = id);
+    await _loadDetail(id);
   }
 
   Future<void> _act(String action) async {
     final api = widget.store.api;
     final id = _selectedId;
     if (api == null || id == null || _busy) return;
+    if (action == 'cancel') {
+      final confirmed = await _confirm('取消任务', '取消后该任务关联的协作会停止，确定继续？');
+      if (!confirmed) return;
+    }
     setState(() => _busy = true);
     try {
       switch (action) {
         case 'pause':
           await api.post('/tasks/$id/pause');
-        case 'resume':
-          await api.post('/tasks/$id/resume', body: {});
         case 'cancel':
           await api.post('/tasks/$id/cancel');
       }
@@ -79,13 +198,94 @@ class _TasksPageState extends State<TasksPage> {
     }
   }
 
+  Future<void> _resume(String taskId) async {
+    final api = widget.store.api;
+    if (api == null || _busy) return;
+    var action = '';
+    var percent = 50;
+    final blocked = _budget?['blocked'] == true;
+    if (blocked) {
+      final choice = await showDialog<_BudgetChoice>(
+        context: context,
+        builder: (context) => const _BudgetRecoveryDialog(),
+      );
+      if (choice == null) return;
+      action = choice.action;
+      percent = choice.percent;
+    }
+    setState(() => _busy = true);
+    try {
+      await api.post('/tasks/$taskId/resume', body: {
+        'budget_action': action.isEmpty ? null : action,
+        'budget_percent': percent,
+      });
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resolveDelivery(String action) async {
+    final api = widget.store.api;
+    final id = _selectedDeliveryId;
+    if (api == null || id == null || _busy) return;
+    if (action == 'requeue') {
+      final confirmed = await _confirm('重新排队投递', '这会再次投递消息并可能触发模型调用，外部副作用需已人工确认。');
+      if (!confirmed) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await api.post('/recovery/$id/resolve', body: {
+        'action': action,
+        'force': _force,
+        'note': action == 'discard' ? '用户放弃恢复' : null,
+      });
+      _force = false;
+      await _loadRecovery();
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resolveVerification(String turnId, String status) async {
+    final api = widget.store.api;
+    if (api == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await api.post('/verifications/$turnId/resolve', body: {'status': status});
+      await _loadRecovery();
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _confirm(String title, String detail) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 14)),
+        content: Text(detail, style: const TextStyle(fontSize: 12)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('确认')),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     final running = _tasks.where((t) => t.status == 'running').length;
     final paused = _tasks.where((t) => t.status == 'paused').length;
     final blocked = _tasks.where((t) => t.progress['budget_blocked'] == true).length;
-    final selected = _tasks.where((t) => t.id == _selectedId).cast<TaskModel?>().firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -93,13 +293,18 @@ class _TasksPageState extends State<TasksPage> {
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
           child: Row(
             children: [
-              Expanded(child: SectionHeader(title: '任务', subtitle: '${_tasks.length} 个任务')),
-              IconButton(onPressed: _load, icon: const Icon(Icons.refresh, size: 17)),
+              Expanded(
+                child: SectionHeader(
+                  title: '任务',
+                  subtitle: '${_tasks.length} 个任务 · ${_recoveryTasks.length} 待恢复 · ${_uncertain.length} 未确认投递',
+                ),
+              ),
+              IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh, size: 17)),
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Row(
             children: [
               Expanded(child: StatCard(label: '总数', value: '${_tasks.length}')),
@@ -112,106 +317,473 @@ class _TasksPageState extends State<TasksPage> {
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: TabBar(
+            controller: _tabs,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelStyle: const TextStyle(fontSize: 11.5),
+            tabs: [
+              const Tab(text: '任务列表'),
+              Tab(text: '恢复与核验 (${_recoveryTasks.length + _uncertain.length + _verifications.length})'),
+            ],
+          ),
+        ),
         if (_error != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: Text(_error!, style: TextStyle(fontSize: 11, color: colors.danger)),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+            child: Row(
+              children: [
+                Expanded(child: Text(_error!, style: TextStyle(fontSize: 11, color: colors.danger))),
+                TextButton(onPressed: () => setState(() => _error = null), child: const Text('关闭', style: TextStyle(fontSize: 10))),
+              ],
+            ),
           ),
-        const SizedBox(height: 10),
         Expanded(
-          child: _tasks.isEmpty
-              ? const EmptyState(icon: Icons.checklist_rtl, title: '暂无任务', detail: '任务由协作与预算驱动，可在会话中创建')
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 10, 20),
-                        itemCount: _tasks.length,
-                        itemBuilder: (context, index) {
-                          final task = _tasks[index];
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() => _selectedId = task.id);
-                              _loadBudget(task.id);
-                            },
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.all(11),
-                              decoration: BoxDecoration(
-                                color: task.id == _selectedId ? colors.surface2 : colors.surface,
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(color: colors.lineSoft),
-                              ),
-                              child: Row(
-                                children: [
-                                  Dot(tone: _tone(task.status), size: 7),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(task.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
-                                        if (task.goal.isNotEmpty)
-                                          Text(task.goal, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(fontSize: 10, color: colors.text3)),
-                                      ],
-                                    ),
-                                  ),
-                                  Pill(label: task.status, tone: _tone(task.status)),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 0, 20, 20),
-                        child: SurfaceCard(
-                          child: selected == null
-                              ? Text('选择任务查看详情', style: TextStyle(fontSize: 11, color: colors.text3))
-                              : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(selected.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colors.text)),
-                                    const SizedBox(height: 4),
-                                    Text('状态：${selected.status}', style: TextStyle(fontSize: 10.5, color: colors.text3)),
-                                    Text('ID：${selected.id}', style: TextStyle(fontSize: 9.5, color: colors.text3)),
-                                    if (selected.goal.isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      Text('目标', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
-                                      Text(selected.goal, style: TextStyle(fontSize: 11, color: colors.text)),
-                                    ],
-                                    const SizedBox(height: 10),
-                                    Text('预算', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
-                                    if (_budget == null || _budget!.isEmpty)
-                                      Text('未设置预算', style: TextStyle(fontSize: 10.5, color: colors.text3))
-                                    else
-                                      for (final entry in _budget!.entries.take(6))
-                                        Text('${entry.key}: ${entry.value}', style: TextStyle(fontSize: 10.5, color: colors.text2)),
-                                    const Spacer(),
-                                    Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        OutlinedButton(onPressed: _busy ? null : () => _act('pause'), child: const Text('暂停', style: TextStyle(fontSize: 11))),
-                                        OutlinedButton(onPressed: _busy ? null : () => _act('resume'), child: const Text('恢复', style: TextStyle(fontSize: 11))),
-                                        OutlinedButton(onPressed: _busy ? null : () => _act('cancel'), child: const Text('取消', style: TextStyle(fontSize: 11))),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _tasksTab(colors),
+              _recoveryTab(colors),
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _tasksTab(AppColors colors) {
+    if (_tasks.isEmpty) {
+      return const EmptyState(icon: Icons.checklist_rtl, title: '暂无任务', detail: '任务由协作与预算驱动，可在会话中创建');
+    }
+    final selected = _tasks.where((t) => t.id == _selectedId).cast<TaskModel?>().firstOrNull;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 3,
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 10, 10, 20),
+            itemCount: _tasks.length,
+            itemBuilder: (context, index) {
+              final task = _tasks[index];
+              return GestureDetector(
+                onTap: () => _selectTask(task.id),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: task.id == _selectedId ? colors.surface2 : colors.surface,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: colors.lineSoft),
+                  ),
+                  child: Row(
+                    children: [
+                      Dot(tone: _tone(task.status), size: 7),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(task.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
+                            if (task.goal.isNotEmpty)
+                              Text(task.goal, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 10, color: colors.text3)),
+                          ],
+                        ),
+                      ),
+                      if (task.progress['budget_blocked'] == true) ...[
+                        const Pill(label: '预算', tone: Tone.error),
+                        const SizedBox(width: 6),
+                      ],
+                      Pill(label: task.status, tone: _tone(task.status)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Expanded(
+          flex: 4,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 10, 20, 20),
+            child: SurfaceCard(
+              padding: EdgeInsets.zero,
+              child: selected == null
+                  ? Padding(padding: const EdgeInsets.all(14), child: Text('选择任务查看详情', style: TextStyle(fontSize: 11, color: colors.text3)))
+                  : ListView(
+                      padding: const EdgeInsets.all(14),
+                      children: [
+                        Text(selected.title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colors.text)),
+                        const SizedBox(height: 4),
+                        Wrap(spacing: 6, children: [
+                          Pill(label: selected.status, tone: _tone(selected.status)),
+                          if (_budget?['blocked'] == true) const Pill(label: '预算已阻塞', tone: Tone.error),
+                        ]),
+                        const SizedBox(height: 6),
+                        Text('ID：${selected.id}', style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                        if (selected.goal.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text('目标', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
+                          Text(selected.goal, style: TextStyle(fontSize: 11, color: colors.text)),
+                        ],
+                        if (selected.progress['recovery_reason'] != null) ...[
+                          const SizedBox(height: 6),
+                          Text('恢复原因：${selected.progress['recovery_reason']}',
+                              style: TextStyle(fontSize: 10.5, color: colors.warning)),
+                        ],
+                        if (selected.progress['budget_block_reason'] != null) ...[
+                          const SizedBox(height: 6),
+                          Text('${selected.progress['budget_block_reason']}',
+                              style: TextStyle(fontSize: 10.5, color: colors.danger)),
+                        ],
+                        const SizedBox(height: 12),
+                        Text('预算', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
+                        const SizedBox(height: 6),
+                        ..._budgetRows(colors),
+                        const SizedBox(height: 12),
+                        _section(colors, 'Turn (${_turns.length})',
+                            _turns.take(6).map((t) => '${t['id']} · ${t['status']}').toList()),
+                        const SizedBox(height: 8),
+                        _section(colors, '投递 (${_deliveries.length})',
+                            _deliveries.take(6).map((d) => '${d['id']} · ${d['status']}').toList()),
+                        const SizedBox(height: 8),
+                        _section(colors, '预算事件 (${_budgetEvents.length})',
+                            _budgetEvents.take(6).map((e) => '${e['kind'] ?? e['action']} · ${e['created_at'] ?? ''}').toList()),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: _busy || selected.status == 'paused' ? null : () => _act('pause'),
+                              child: const Text('暂停', style: TextStyle(fontSize: 11)),
+                            ),
+                            FilledButton(
+                              onPressed: _busy || selected.status == 'completed' || selected.status == 'cancelled'
+                                  ? null
+                                  : () => _resume(selected.id),
+                              child: const Text('恢复', style: TextStyle(fontSize: 11)),
+                            ),
+                            OutlinedButton(
+                              onPressed: _busy || selected.status == 'cancelled' ? null : () => _act('cancel'),
+                              child: const Text('取消', style: TextStyle(fontSize: 11)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _budgetRows(AppColors colors) {
+    final budget = _budget;
+    final limits = (budget?['limits'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final usage = (budget?['usage'] as Map?)?.cast<String, dynamic>() ?? const {};
+    if (budget == null) {
+      return [Text('预算信息不可用', style: TextStyle(fontSize: 10.5, color: colors.text3))];
+    }
+    if (limits.isEmpty) {
+      return [Text('未设置预算', style: TextStyle(fontSize: 10.5, color: colors.text3))];
+    }
+    final exceeded = ((budget['exceeded'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e['label']?.toString() ?? e['kind']?.toString() ?? '')
+        .toList();
+    return [
+      for (final entry in limits.entries)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(_budgetLabels[entry.key] ?? entry.key,
+                        style: TextStyle(fontSize: 10, color: colors.text2)),
+                  ),
+                  Text('${_num(usage[_usageKeys[entry.key] ?? entry.key])} / ${_num(entry.value)}',
+                      style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                ],
+              ),
+              const SizedBox(height: 3),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: _ratio(usage[_usageKeys[entry.key] ?? entry.key], entry.value),
+                  minHeight: 5,
+                  backgroundColor: colors.surface3,
+                  color: _ratio(usage[_usageKeys[entry.key] ?? entry.key], entry.value) >= 1
+                      ? colors.danger
+                      : colors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (exceeded.isNotEmpty)
+        Text('已超限：${exceeded.join('、')}', style: TextStyle(fontSize: 10, color: colors.danger)),
+    ];
+  }
+
+  double _ratio(dynamic observed, dynamic limit) {
+    final o = (observed as num?)?.toDouble() ?? 0;
+    final l = (limit as num?)?.toDouble() ?? 0;
+    if (l <= 0) return 0;
+    return (o / l).clamp(0.0, 1.0);
+  }
+
+  String _num(dynamic value) {
+    if (value is num) {
+      if (value == value.roundToDouble()) return value.round().toString();
+      return value.toStringAsFixed(2);
+    }
+    return '0';
+  }
+
+  Widget _section(AppColors colors, String title, List<String> rows) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
+        if (rows.isEmpty)
+          Text('—', style: TextStyle(fontSize: 10, color: colors.text3))
+        else
+          for (final row in rows)
+            Text(row, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: colors.text3)),
+      ],
+    );
+  }
+
+  Widget _recoveryTab(AppColors colors) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _recoveryTasksColumn(colors)),
+        const SizedBox(width: 8),
+        Expanded(child: _uncertainColumn(colors)),
+        const SizedBox(width: 8),
+        Expanded(child: _verificationColumn(colors)),
+      ],
+    );
+  }
+
+  Widget _recoveryTasksColumn(AppColors colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 0, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('待恢复任务', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.text2)),
+          const SizedBox(height: 6),
+          if (_recoveryTasks.isEmpty)
+            Text('没有需要恢复的任务', style: TextStyle(fontSize: 10.5, color: colors.text3))
+          else
+            Expanded(
+              child: ListView.builder(
+                itemCount: _recoveryTasks.length,
+                itemBuilder: (context, index) {
+                  final task = _recoveryTasks[index];
+                  final id = task['id']?.toString() ?? '';
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: SurfaceCard(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(task['title']?.toString() ?? id,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.text)),
+                          Text(task['status']?.toString() ?? '',
+                              style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              FilledButton(
+                                onPressed: _busy ? null : () => _resume(id),
+                                child: const Text('恢复', style: TextStyle(fontSize: 10)),
+                              ),
+                              const SizedBox(width: 6),
+                              TextButton(
+                                onPressed: () => _selectTask(id),
+                                child: const Text('详情', style: TextStyle(fontSize: 10)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _uncertainColumn(AppColors colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('未确认投递', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.text2)),
+          const SizedBox(height: 6),
+          if (_uncertain.isEmpty)
+            Text('没有 uncertain 投递', style: TextStyle(fontSize: 10.5, color: colors.text3))
+          else ...[
+            Expanded(
+              child: ListView.builder(
+                itemCount: _uncertain.length,
+                itemBuilder: (context, index) {
+                  final delivery = _uncertain[index];
+                  final id = delivery['id']?.toString() ?? '';
+                  final selected = id == _selectedDeliveryId;
+                  return GestureDetector(
+                    onTap: () async {
+                      setState(() => _selectedDeliveryId = id);
+                      await _loadRecovery();
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 5),
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: selected ? colors.surface2 : colors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: selected ? colors.primary : colors.lineSoft),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(id, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10.5, color: colors.text)),
+                          Text('→ ${delivery['recipient_session_id'] ?? ''}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                          if (delivery['error'] != null)
+                            Text('${delivery['error']}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 9, color: colors.danger)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            CheckboxListTile(
+              value: _force,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('已人工核验外部副作用，允许强制重投', style: TextStyle(fontSize: 9.5)),
+              onChanged: (value) => setState(() => _force = value == true),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy || _selectedDeliveryId == null ? null : () => _resolveDelivery('requeue'),
+                    child: const Text('重新排队', style: TextStyle(fontSize: 10)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy || _selectedDeliveryId == null ? null : () => _resolveDelivery('accept'),
+                    child: const Text('确认完成', style: TextStyle(fontSize: 10)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busy || _selectedDeliveryId == null ? null : () => _resolveDelivery('discard'),
+                    child: const Text('放弃', style: TextStyle(fontSize: 10)),
+                  ),
+                ),
+              ],
+            ),
+            if (_actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _actions.map((a) => '${a['created_at'] ?? ''} · ${a['action']} · ${a['before_status'] ?? ''}→${a['after_status'] ?? ''}').join('\n'),
+                  style: TextStyle(fontSize: 9, color: colors.text3),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _verificationColumn(AppColors colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Turn 人工核验', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: colors.text2)),
+          const SizedBox(height: 6),
+          if (_verifications.isEmpty)
+            Text('没有待核验的中断 Turn', style: TextStyle(fontSize: 10.5, color: colors.text3))
+          else
+            Expanded(
+              child: ListView.builder(
+                itemCount: _verifications.length,
+                itemBuilder: (context, index) {
+                  final row = _verifications[index];
+                  final turnId = row['turn_id']?.toString() ?? '';
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: SurfaceCard(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(turnId, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 10.5, color: colors.text)),
+                          Text('${row['reason'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 4,
+                            children: [
+                              OutlinedButton(
+                                onPressed: _busy ? null : () => _resolveVerification(turnId, 'confirmed_done'),
+                                child: const Text('已完成', style: TextStyle(fontSize: 9.5)),
+                              ),
+                              OutlinedButton(
+                                onPressed: _busy ? null : () => _resolveVerification(turnId, 'confirmed_not_done'),
+                                child: const Text('未执行', style: TextStyle(fontSize: 9.5)),
+                              ),
+                              OutlinedButton(
+                                onPressed: _busy ? null : () => _resolveVerification(turnId, 'abandoned'),
+                                child: const Text('终止链', style: TextStyle(fontSize: 9.5)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -221,4 +793,78 @@ class _TasksPageState extends State<TasksPage> {
         'cancelled' || 'failed' => Tone.error,
         _ => Tone.idle,
       };
+}
+
+class _BudgetChoice {
+  _BudgetChoice(this.action, this.percent);
+
+  final String action;
+  final int percent;
+}
+
+class _BudgetRecoveryDialog extends StatefulWidget {
+  const _BudgetRecoveryDialog();
+
+  @override
+  State<_BudgetRecoveryDialog> createState() => _BudgetRecoveryDialogState();
+}
+
+class _BudgetRecoveryDialogState extends State<_BudgetRecoveryDialog> {
+  String _action = 'extend';
+  int _percent = 50;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('任务预算已超限', style: TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('请选择明确的处理方式；追加只影响本任务并记录预算事件。',
+                style: TextStyle(fontSize: 11)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _action,
+              decoration: const InputDecoration(labelText: '处理方式', isDense: true),
+              items: const [
+                DropdownMenuItem(value: 'extend', child: Text('追加预算（提高已超限上限）', style: TextStyle(fontSize: 11))),
+                DropdownMenuItem(value: 'remove', child: Text('解除该任务的预算限制', style: TextStyle(fontSize: 11))),
+                DropdownMenuItem(value: 'cancel', child: Text('结束该任务', style: TextStyle(fontSize: 11))),
+              ],
+              onChanged: (value) => setState(() => _action = value ?? 'extend'),
+            ),
+            if (_action == 'extend') ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('追加比例', style: TextStyle(fontSize: 11)),
+                  const SizedBox(width: 10),
+                  DropdownButton<int>(
+                    value: _percent,
+                    items: const [
+                      DropdownMenuItem(value: 25, child: Text('25%', style: TextStyle(fontSize: 11))),
+                      DropdownMenuItem(value: 50, child: Text('50%', style: TextStyle(fontSize: 11))),
+                      DropdownMenuItem(value: 100, child: Text('100%', style: TextStyle(fontSize: 11))),
+                      DropdownMenuItem(value: 200, child: Text('200%', style: TextStyle(fontSize: 11))),
+                    ],
+                    onChanged: (value) => setState(() => _percent = value ?? 50),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_BudgetChoice(_action, _percent)),
+          child: const Text('确认'),
+        ),
+      ],
+    );
+  }
 }

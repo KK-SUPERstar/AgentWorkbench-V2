@@ -1,0 +1,43 @@
+﻿{
+    "label":  "release_capture_p2",
+    "exe":  "G:\\AgentWorkbench\\frontend\\build\\windows\\x64\\runner\\Release\\agent_workbench_ui.exe",
+    "ui_pid":  24512,
+    "hwnd":  "9701258",
+    "ready_when_returned":  {
+                                "ready":  true,
+                                "at":  "2026-11-30T17:29:24.606733Z",
+                                "pid":  24512,
+                                "sessions":  4,
+                                "sessions_loaded":  true,
+                                "selected":  "sess_8d7e9a9920bfb136",
+                                "page":  2,
+                                "view_physical":  "1424.0x861.0",
+                                "dpr":  1.0,
+                                "render_size":  "1424.0x861.0",
+                                "tree_chars":  0,
+                                "tree_has_scaffold":  false,
+                                "tree_has_shell":  false,
+                                "tree_head":  ""
+                            },
+    "ready_after_3s":  {
+                           "ready":  true,
+                           "at":  "2026-11-30T17:29:24.606733Z",
+                           "pid":  24512,
+                           "sessions":  4,
+                           "sessions_loaded":  true,
+                           "selected":  "sess_8d7e9a9920bfb136",
+                           "page":  2,
+                           "view_physical":  "1424.0x861.0",
+                           "dpr":  1.0,
+                           "render_size":  "1424.0x861.0",
+                           "tree_chars":  0,
+                           "tree_has_scaffold":  false,
+                           "tree_has_shell":  false,
+                           "tree_head":  ""
+                       },
+    "screenshot":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\release_capture_p2-screen.png",
+    "screenshot_bytes":  15584,
+    "printwindow":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\release_capture_p2-printwindow.png",
+    "printwindow_bytes":  11688,
+    "ui_exited":  true
+}

@@ -1,0 +1,175 @@
+﻿{
+    "ok":  true,
+    "state_root":  "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s4_ui_d3cb59fd",
+    "seed":  {
+                 "model_id":  "model_960e340d0f6fabb9",
+                 "session_ids":  [
+                                     "sess_93e58738822164ab",
+                                     "sess_743c3fae3b44c229",
+                                     "sess_13588cd20d2e2151"
+                                 ],
+                 "task_id":  "task_60cedbe544444877",
+                 "space_id":  "s4-project",
+                 "entry_id":  "ment_2f9b819b5aa80f7c",
+                 "grant_id":  "mgrant_d57dd3f66265aec6",
+                 "supervisor_id":  "sup_94598c0a3a3cddfb",
+                 "collaboration_id":  "collab_eb73ca57dc709a9c",
+                 "layout_sessions":  3
+             },
+    "seed_close":  {
+                       "ui_exited":  true,
+                       "backend_json_removed":  true
+                   },
+    "pages":  [
+                  {
+                      "page":  1,
+                      "name":  "topology",
+                      "ui_ready_page":  1,
+                      "sessions":  4,
+                      "sessions_loaded":  true,
+                      "tree_chars":  0,
+                      "tree_has_shell":  false,
+                      "view_physical":  "1424.0x861.0",
+                      "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\capture\\page1.png",
+                      "capture_bytes":  59426,
+                      "capture_meta":  {
+                                           "page":  1,
+                                           "bytes":  59426,
+                                           "width":  1424,
+                                           "height":  861,
+                                           "sessions":  4,
+                                           "at":  "2026-11-30T17:45:16.907279Z"
+                                       },
+                      "backend_port":  25624,
+                      "closed":  true,
+                      "backend_json_removed":  true
+                  },
+                  {
+                      "page":  2,
+                      "name":  "tasks",
+                      "ui_ready_page":  2,
+                      "sessions":  4,
+                      "sessions_loaded":  true,
+                      "tree_chars":  0,
+                      "tree_has_shell":  false,
+                      "view_physical":  "1424.0x861.0",
+                      "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\capture\\page2.png",
+                      "capture_bytes":  77965,
+                      "capture_meta":  {
+                                           "page":  2,
+                                           "bytes":  77965,
+                                           "width":  1424,
+                                           "height":  861,
+                                           "sessions":  4,
+                                           "at":  "2026-11-30T17:45:22.706696Z"
+                                       },
+                      "backend_port":  25663,
+                      "closed":  true,
+                      "backend_json_removed":  true
+                  },
+                  {
+                      "page":  3,
+                      "name":  "supervision",
+                      "ui_ready_page":  3,
+                      "sessions":  4,
+                      "sessions_loaded":  true,
+                      "tree_chars":  0,
+                      "tree_has_shell":  false,
+                      "view_physical":  "1424.0x861.0",
+                      "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\capture\\page3.png",
+                      "capture_bytes":  84053,
+                      "capture_meta":  {
+                                           "page":  3,
+                                           "bytes":  84053,
+                                           "width":  1424,
+                                           "height":  861,
+                                           "sessions":  4,
+                                           "at":  "2026-11-30T17:45:28.522215Z"
+                                       },
+                      "backend_port":  25703,
+                      "closed":  true,
+                      "backend_json_removed":  true
+                  },
+                  {
+                      "page":  4,
+                      "name":  "memory",
+                      "ui_ready_page":  4,
+                      "sessions":  4,
+                      "sessions_loaded":  true,
+                      "tree_chars":  0,
+                      "tree_has_shell":  false,
+                      "view_physical":  "1424.0x861.0",
+                      "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\capture\\page4.png",
+                      "capture_bytes":  68475,
+                      "capture_meta":  {
+                                           "page":  4,
+                                           "bytes":  68475,
+                                           "width":  1424,
+                                           "height":  861,
+                                           "sessions":  4,
+                                           "at":  "2026-11-30T17:45:34.323925Z"
+                                       },
+                      "backend_port":  25742,
+                      "closed":  true,
+                      "backend_json_removed":  true
+                  },
+                  {
+                      "page":  5,
+                      "name":  "settings",
+                      "ui_ready_page":  5,
+                      "sessions":  4,
+                      "sessions_loaded":  true,
+                      "tree_chars":  0,
+                      "tree_has_shell":  false,
+                      "view_physical":  "1424.0x861.0",
+                      "capture":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\capture\\page5.png",
+                      "capture_bytes":  72425,
+                      "capture_meta":  {
+                                           "page":  5,
+                                           "bytes":  72425,
+                                           "width":  1424,
+                                           "height":  861,
+                                           "sessions":  4,
+                                           "at":  "2026-11-30T17:45:40.097349Z"
+                                       },
+                      "backend_port":  25780,
+                      "closed":  true,
+                      "backend_json_removed":  true
+                  }
+              ],
+    "checks":  {
+                   "layout_value_present":  true,
+                   "layout_sessions":  [
+                                           1,
+                                           1,
+                                           1
+                                       ],
+                   "tasks":  2,
+                   "budget_limits":  [
+                                         1,
+                                         1,
+                                         1,
+                                         1
+                                     ],
+                   "budget_blocked":  null,
+                   "supervisors":  1,
+                   "supervisor_edited_name":  "S4 supervisor edited",
+                   "supervisor_edited_mode":  "auto",
+                   "memory_entries":  1,
+                   "memory_grants":  1,
+                   "entry_title_after_edit":  "S4 entry edited",
+                   "collaboration_edges":  1,
+                   "guard_max_steps_before":  40,
+                   "guard_max_steps_after":  55,
+                   "sessions":  4,
+                   "task_paused_status":  "paused",
+                   "task_resumed_status":  "running",
+                   "theme_setting":  "light",
+                   "final_ui_page":  5,
+                   "final_capture_bytes":  72425,
+                   "final_close":  {
+                                       "ui_exited":  true,
+                                       "backend_json_removed":  true
+                                   }
+               }
+}

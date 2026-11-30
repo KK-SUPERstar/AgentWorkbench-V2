@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -27,11 +29,19 @@ Future<void> main(List<String> args) async {
     FrontendLog.crash(error, stack, lastPosition: 'PlatformDispatcher');
     return false;
   };
-  if (args.contains('--selftest')) {
+if (args.contains('--selftest')) {
     final code = await _selfTest(args);
     exit(code);
   }
-  runApp(const AgentWorkbenchApp());
+  runApp(AgentWorkbenchApp(
+    initialPage: _argInt(args, '--page'),
+    captureDir: _argValue(args, '--capture'),
+  ));
+}
+
+int _argInt(List<String> args, String flag) {
+  final value = _argValue(args, flag);
+  return int.tryParse(value ?? '') ?? 0;
 }
 
 /// Headless lifecycle check used by `scripts/acceptance_ui_s2.ps1`.
@@ -94,7 +104,15 @@ String? _argValue(List<String> args, String flag) {
 }
 
 class AgentWorkbenchApp extends StatefulWidget {
-  const AgentWorkbenchApp({super.key});
+  const AgentWorkbenchApp({super.key, this.initialPage = 0, this.captureDir});
+
+  /// Test hook: launch directly on a page (`--page=1..5`) for per-page capture.
+  final int initialPage;
+
+  /// Test hook: render the live widget tree to PNG (`--capture=<dir>`). This
+  /// reads back the real raster output instead of relying on screen capture,
+  /// which is unavailable on headless/VM desktops.
+  final String? captureDir;
 
   @override
   State<AgentWorkbenchApp> createState() => _AgentWorkbenchAppState();
@@ -103,13 +121,20 @@ class AgentWorkbenchApp extends StatefulWidget {
 class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
   late final BackendSupervisor _supervisor = BackendSupervisor();
   late final AppStore _store = AppStore(supervisor: _supervisor);
+  final _captureKey = GlobalKey();
   bool _dark = true;
+  bool _captureStarted = false;
   late final AppLifecycleListener _lifecycle;
 
-  @override
+@override
   void initState() {
     super.initState();
     _store.boot();
+    if (widget.initialPage > 0) _store.setPage(widget.initialPage);
+    if (widget.captureDir != null) {
+      _store.addListener(_tryCapture);
+      Timer(const Duration(seconds: 30), _tryCapture);
+    }
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         // Frontend exit → ask the backend to stop and reap its subprocesses.
@@ -121,9 +146,51 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
 
   @override
   void dispose() {
+    if (widget.captureDir != null) _store.removeListener(_tryCapture);
     _lifecycle.dispose();
     _store.dispose();
     super.dispose();
+  }
+
+  Future<void> _tryCapture() async {
+    if (_captureStarted || widget.captureDir == null) return;
+    if (_store.backendStatus != BackendStatus.ready || _store.sessions.isEmpty) return;
+    _captureStarted = true;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    String? error;
+    try {
+      final boundary = _captureKey.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary) {
+        error = 'no RepaintBoundary render object';
+      } else {
+        final image = await boundary.toImage(pixelRatio: 1.0);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (data == null) {
+          error = 'toByteData returned null';
+        } else {
+          final dir = Directory(widget.captureDir!);
+          dir.createSync(recursive: true);
+          final file = File('${dir.path}/page${widget.initialPage}.png');
+          file.writeAsBytesSync(data.buffer.asUint8List());
+          File('${dir.path}/page${widget.initialPage}.json').writeAsStringSync(jsonEncode({
+            'page': widget.initialPage,
+            'bytes': file.lengthSync(),
+            'width': image.width,
+            'height': image.height,
+            'sessions': _store.sessions.length,
+            'at': DateTime.now().toUtc().toIso8601String(),
+          }));
+        }
+        image.dispose();
+      }
+    } catch (exception) {
+      error = '$exception';
+    }
+    FrontendLog.write('process', 'ui_capture', data: {
+      'page': widget.initialPage,
+      'ok': error == null,
+      if (error != null) 'error': error,
+    });
   }
 
   @override
@@ -132,22 +199,25 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
     return Palette(
       colors: colors,
       isDark: _dark,
-      child: MaterialApp(
-        title: 'AgentWorkbench',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.build(colors, dark: _dark),
-        home: Shell(
-          store: _store,
-          isDark: _dark,
-          onToggleTheme: () => setState(() => _dark = !_dark),
+      child: RepaintBoundary(
+        key: _captureKey,
+        child: MaterialApp(
+          title: 'AgentWorkbench',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(colors, dark: _dark),
+          home: Shell(
+            store: _store,
+            isDark: _dark,
+            onToggleTheme: () => setState(() => _dark = !_dark),
+          ),
+          builder: (context, child) {
+            // Lock text scaling: the Qt shell used a fixed 13px baseline.
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
         ),
-        builder: (context, child) {
-          // Lock text scaling: the Qt shell used a fixed 13px baseline.
-          return MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-            child: child ?? const SizedBox.shrink(),
-          );
-        },
       ),
     );
   }

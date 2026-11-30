@@ -1,0 +1,41 @@
+﻿{
+    "label":  "debug_p2",
+    "exe":  "G:\\AgentWorkbench\\frontend\\build\\windows\\x64\\runner\\Debug\\agent_workbench_ui.exe",
+    "ui_pid":  23336,
+    "hwnd":  "11078044",
+    "ready_when_returned":  {
+                                "ready":  true,
+                                "at":  "2026-11-30T17:19:55.528565Z",
+                                "pid":  23336,
+                                "sessions":  4,
+                                "sessions_loaded":  true,
+                                "selected":  "sess_8d7e9a9920bfb136",
+                                "view_physical":  "1424.0x861.0",
+                                "dpr":  1.0,
+                                "render_size":  "1424.0x861.0",
+                                "tree_chars":  534927,
+                                "tree_has_scaffold":  true,
+                                "tree_has_shell":  true,
+                                "tree_head":  "[root]\n鈹擵iew(state: _ViewState#3dbd5)\n 鈹擱awView\n  鈹擾RawViewInternal-[_DeprecatedRawViewKey FlutterView#c9a0d](renderObject: _ReusableRenderView#af09a)\n   鈹擾ViewScope\n    鈹擾PipelineOwnerScope\n     鈹擾MediaQueryFromView(state: _MediaQueryFromViewState#46449)\n      鈹擬ediaQuery(MediaQueryData(size: Size(1424.0, 861.0), devicePixelRatio: 1.0, textScaler: SystemTextScaler (no scaling), platformBrightness"
+                            },
+    "ready_after_3s":  {
+                           "ready":  true,
+                           "at":  "2026-11-30T17:19:55.528565Z",
+                           "pid":  23336,
+                           "sessions":  4,
+                           "sessions_loaded":  true,
+                           "selected":  "sess_8d7e9a9920bfb136",
+                           "view_physical":  "1424.0x861.0",
+                           "dpr":  1.0,
+                           "render_size":  "1424.0x861.0",
+                           "tree_chars":  534927,
+                           "tree_has_scaffold":  true,
+                           "tree_has_shell":  true,
+                           "tree_head":  "[root]\n鈹擵iew(state: _ViewState#3dbd5)\n 鈹擱awView\n  鈹擾RawViewInternal-[_DeprecatedRawViewKey FlutterView#c9a0d](renderObject: _ReusableRenderView#af09a)\n   鈹擾ViewScope\n    鈹擾PipelineOwnerScope\n     鈹擾MediaQueryFromView(state: _MediaQueryFromViewState#46449)\n      鈹擬ediaQuery(MediaQueryData(size: Size(1424.0, 861.0), devicePixelRatio: 1.0, textScaler: SystemTextScaler (no scaling), platformBrightness"
+                       },
+    "screenshot":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\debug_p2-screen.png",
+    "screenshot_bytes":  16999,
+    "printwindow":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\debug_p2-printwindow.png",
+    "printwindow_bytes":  11688,
+    "ui_exited":  true
+}

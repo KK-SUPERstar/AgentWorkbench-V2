@@ -158,6 +158,12 @@
 | GET | `/settings` | 全量键值 |
 | PUT | `/settings/{key}` | `set_setting` |
 
+## 10.1 协作边（S4 新增）
+
+| 方法 | 路径 | 映射 |
+|---|---|---|
+| GET | `/collaborations/{id}/edges` | `repo.collab_edges.list` → `{source,target,mode}` 列表 |
+
 ## 11. WebSocket `/events`
 
 - 连接：`ws://127.0.0.1:<port>/events?token=<token>&session_id=<可选>&kinds=<可选,逗号分隔>`
@@ -172,3 +178,4 @@
 | 日期 | 变更 | 说明 |
 |---|---|---|
 | 2026-12-01 | 建立契约草案 | S0 设计，S1 实现时以本表为准，实现后补真实样例 |
+| 2026-12-01 | S4 新增协作边端点 | 拓扑画布需要真实有向边（含多成员/双向），旧 UI 直接读 repo，REST 补 `GET /collaborations/{id}/edges` |

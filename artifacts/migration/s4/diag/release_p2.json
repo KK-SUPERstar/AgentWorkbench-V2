@@ -1,0 +1,43 @@
+﻿{
+    "label":  "release_p2",
+    "exe":  "G:\\AgentWorkbench\\frontend\\build\\windows\\x64\\runner\\Release\\agent_workbench_ui.exe",
+    "ui_pid":  38320,
+    "hwnd":  "7538372",
+    "ready_when_returned":  {
+                                "ready":  true,
+                                "at":  "2026-11-30T17:19:36.155858Z",
+                                "pid":  38320,
+                                "sessions":  4,
+                                "sessions_loaded":  true,
+                                "selected":  "sess_8d7e9a9920bfb136",
+                                "page":  2,
+                                "view_physical":  "1424.0x861.0",
+                                "dpr":  1.0,
+                                "render_size":  "1424.0x861.0",
+                                "tree_chars":  0,
+                                "tree_has_scaffold":  false,
+                                "tree_has_shell":  false,
+                                "tree_head":  ""
+                            },
+    "ready_after_3s":  {
+                           "ready":  true,
+                           "at":  "2026-11-30T17:19:36.155858Z",
+                           "pid":  38320,
+                           "sessions":  4,
+                           "sessions_loaded":  true,
+                           "selected":  "sess_8d7e9a9920bfb136",
+                           "page":  2,
+                           "view_physical":  "1424.0x861.0",
+                           "dpr":  1.0,
+                           "render_size":  "1424.0x861.0",
+                           "tree_chars":  0,
+                           "tree_has_scaffold":  false,
+                           "tree_has_shell":  false,
+                           "tree_head":  ""
+                       },
+    "screenshot":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\release_p2-screen.png",
+    "screenshot_bytes":  16987,
+    "printwindow":  "G:\\AgentWorkbench\\artifacts\\migration\\s4\\diag\\release_p2-printwindow.png",
+    "printwindow_bytes":  11688,
+    "ui_exited":  true
+}

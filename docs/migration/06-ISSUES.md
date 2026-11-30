@@ -58,6 +58,27 @@
 - 修复：`finished` 改为"状态不在 running/pending/queued 即结束"，`failed` 覆盖 failed/denied/timeout/error。
 - 验证：重跑 `acceptance_ui_s3.ps1`，截图状态栏恢复为"空闲"，工具计数 1/1。
 
+## ISSUE-009 页面在 api 就绪前加载导致空数据
+
+- 现象：S4 首次逐页截图时侧栏 4 个会话正常，但任务页显示 0 个任务、拓扑页为空、监督/记忆/设置为空态。
+- 根因：页面随 Shell 首帧在 `IndexedStack` 中构建，`initState` 调用 `_load()` 时 `AppStore.api` 仍为 null（`boot()` 未完成），`_load()` 直接 return 且不再重试。
+- 修复：五个页面监听 store，在 `api != null` 后重新加载一次（`_bootLoaded` 幂等标记）；拓扑页在 `_layoutReady == false` 且 api 就绪时补加载。
+- 验证：重跑 `acceptance_ui_s4.ps1`，任务 2 个、预算条 4 项、拓扑 4 节点/1 边、记忆 4 空间/1 条目、设置守卫与运行时均真实渲染。
+
+## ISSUE-010 屏幕捕获在虚拟桌面白屏
+
+- 现象：`CopyFromScreen` 与 `PrintWindow` 均得到纯色图（11–17KB），但 `ui_ready.json` 显示 sessions=4、Debug 构建 widget 树 712KB。
+- 分析：窗口与 Flutter 内容存在，屏幕/DWM 捕获拿不到合成结果；Release 构建下 `rootElement` 诊断字段恒为 0（AOT 下该调试属性不可用），曾误判为白屏。
+- 修复：新增 `--capture=<dir>` 测试钩子，用 `RepaintBoundary.toImage(pixelRatio:1)` 读回真实渲染像素并写 `pageN.png/json`；验收改用它（59–84KB，内容正确）。
+- 验证：`artifacts/migration/s4/capture/page1..5.png`。
+
+## ISSUE-011 任务页默认选中无预算任务
+
+- 现象：任务页默认选中协作自动创建的 `S4 topology check`（budget 仅 `max_deliveries`），详情显示“未设置预算”，预算条无法在截图验收。
+- 根因：默认选中逻辑只判断 `budget` 非空，协作任务带 `max_deliveries` 也满足。
+- 修复：默认优先选择包含 `max_tokens/max_model_calls/max_tool_calls/max_wall_seconds` 的任务。
+- 验证：截图显示 `S4 task with budget` 与 4 条预算进度（0/200000、0/100、0/3600、0/100）。
+
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。

@@ -8,9 +8,9 @@
 |---|---|---|---|---|
 | S0 基线与安全 | 完成 | 2026-12-01 | 见 `git log` | 分支、tag、bundle、docs、flutter doctor |
 | S1 FastAPI 层 | 完成 | 2026-12-01 | 见 `git log` | `scripts/acceptance_api_s1.py` 18/18 通过 |
-| S2 Flutter 外壳 | 未开始 | — | — | — |
-| S3 工作台 | 未开始 | — | — | — |
-| S4 五大页面 | 未开始 | — | — | — |
+| S2 Flutter 外壳 | 完成 | 2026-12-01 | `b072edb` | 桌面启动/渲染/WS/优雅关闭 |
+| S3 工作台 | 完成 | 2026-12-01 | `7bd6568` | 17/17 API、14 增量、工具卡、截图 |
+| S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 未开始 | — | — | — |
 | S6 七类日志 | 未开始 | — | — | — |
 | S7 验收与移除旧 GUI | 未开始 | — | — | — |
@@ -125,6 +125,23 @@
 修复：状态栏在 `list_files success` 后仍显示"工具执行中"，因 `finished` 未识别 `success`；改为"非 running/pending/queued 即结束"（见 `06-ISSUES.md` ISSUE-008）。
 
 残留：真实的第三方模型流式（DeepSeek/Ark/OpenAI）本轮未重复调用（已有 P0 证据），S7 若需要可用既有 Key 复验。
+
+## S4 五大页面（完成）
+
+实现：
+
+- 拓扑：`ui/topology/topology_canvas.dart`（InteractiveViewer 平移/缩放、节点拖拽、有向边 CustomPainter、双向箭头、连线模式、自动布局）+ `ui/pages/topology_page.dart`（真实 `/collaborations` 与 `/collaborations/{id}/edges`、节点/协作详情面板、协作暂停/恢复/结束、连线建立协作、布局持久化 `settings.topology.layout`）。
+- 任务：预算条（limits/usage/exceeded/blocked）、Turn/投递/预算事件列表、暂停/恢复（预算阻塞时三选一：追加/解除/结束）、取消；“恢复与核验”页签：待恢复任务、uncertain 投递（requeue/accept/discard + force + 处理记录）、Turn 人工核验（confirmed_done/confirmed_not_done/abandoned）。
+- 监督：新建/编辑/删除监督器（模型、目标会话、模式、自动暂停）、监督摘要 digest、告警流按级别过滤、向监督器提问。
+- 记忆中心：空间创建/归档、条目搜索/新建/编辑/删除/恢复、授权创建/撤销/清理过期、继承（inherit/transfer/merge）、工作组成员增删、审计、设置编辑。
+- 设置：主题写入 `settings.theme`、语言、Harness 守卫策略读写、守卫事件、运行时设置编辑、模型/账号清单、后端进程控制。
+
+验收（真实进程 + 真实数据 + 真实渲染）：
+
+- `scripts/acceptance_ui_s4.ps1`：同一数据目录启动 5 次（page=1..5），每次真实拉起后端、加载 4 个会话，用 `--capture` 从渲染树读回 PNG（59–84KB），并断言 `settings.topology.layout`、任务预算 4 项、监督器编辑、记忆条目编辑、协作边、守卫 `max_steps=55`、任务暂停/恢复、主题写入；每页退出后 `backend.json` 删除、python 子进程消失。
+- 结果：`artifacts/migration/s4/s4_ui_result.json`（ok=true）、`artifacts/migration/s4/capture/page1..5.png`。
+
+修复：页面在 `AppStore.boot()` 完成前初始化导致数据为空（ISSUE-009）；屏幕捕获在 VM 上白屏，改为 `RepaintBoundary.toImage` 内部渲染捕获（ISSUE-010）；任务页默认选中带执行预算的任务，避免协作任务的 `max_deliveries` 遮蔽预算条（ISSUE-011）。
 
 ## 阶段记录模版
 
