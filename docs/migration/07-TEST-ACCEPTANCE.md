@@ -33,6 +33,8 @@
 
 | 2026-12-01 | S3 | `acceptance_api_s3.py`：8 条增量、文本累积、消息落库、工具调用/结果、无错误、stop、退出 0 | 17/17 通过 |
 | 2026-12-01 | S3 | `acceptance_ui_s3.ps1`：前端 14 条增量、1 个工具卡、`list_files` 落库、截图、优雅关闭 | 通过 |
+| 2026-12-01 | S4 | `acceptance_ui_s4.ps1`：5 页真实启动/数据加载/`--capture` 渲染图（59–84KB）+ 布局/预算/监督/记忆/守卫/任务/主题断言 | 全部通过（`artifacts/migration/s4/s4_ui_result.json` ok=true） |
+| 2026-12-01 | S4 | `flutter analyze`（27 info/warning，无 error）、`flutter build windows --release` 成功 | 通过 |
 
 ## 3. 证据登记
 

@@ -43,18 +43,19 @@
 
 - [x] S0 基线与安全：独立分支、完整备份、文档骨架、工具链就绪、依赖安装
 - [x] S1 API 层：FastAPI REST + WebSocket 事件流 + 生命周期/健康检查 + 统一日志与 ID 关联（18/18 真实验收通过）
-- [ ] S2 Flutter 外壳：进程管理（自动启动/安全关闭）、主题、导航骨架、WS 客户端（重连）
-- [ ] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）
-- [ ] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面
+- [x] S2 Flutter 外壳：进程管理（自动启动/安全关闭）、主题、导航骨架、WS 客户端（重连）——真实桌面验收通过
+- [x] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）——后端 17/17、桌面 14 增量+工具卡+截图通过
+- [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [ ] S5 全部对话框（模型、Agent 配置、协作、订阅、监督、Web 账号、Codex 账号、会话窗口）
 - [ ] S6 日志与可观测性七类落地 + 崩溃报告
 - [ ] S7 测试与真实验收、旧 GUI 移除
 
 ### 未解决项与下一步
 
-- S1 已完成：95 个 REST 端点 + WS `/events`，鉴权、Trace 中间件、优雅关闭、七类日志全部真实验证。
-- 未验证：真实模型流式调用（无 Key，留 S3 用 Codex 或现有 Key 验），WS 断线重连的前端行为（S2 实现后验）。
-- 下一步：S2 Flutter 外壳——进程管理（自动拉起/安全关闭）、主题、导航、WS 客户端重连。
+- S2/S3 均通过：真实桌面渲染、后端自动拉起与回收、流式增量、工具卡、错误卡、Composer 控制。
+- 未验证：第三方模型真实流式（复用既有 P0 证据，S7 可复验）；WS 断线重连的前端交互。
+- S4 已完成并验收：拓扑画布/布局持久化、任务预算与恢复核验、监督增改删/digest/告警、记忆条目与授权写路径、守卫策略与主题落库。
+- 下一步：S5 对话框全集（模型管理与探测、Agent 配置库、协作 Builder、订阅、监督/账号对话框、独立会话窗口、新建会话四路线、连接对话框）。
 
 ## 关键证据及证据分析
 
@@ -63,6 +64,11 @@
 - 服务面：`AppService` 是 UI 唯一依赖（`MainWindowV2(service, bridge)`），REST 映射以 service 方法为准即可保证功能不遗漏。
 - S1 证据：`scripts/acceptance_api_s1.py` 18/18 通过（握手 port=22606、401、ready、CRUD、404/400 映射、WS hello+session_created、trace 查询 3 条、shutdown exit=0、七类日志齐全）。
 - S1 设计：`EventHub` 订阅既有 `EventBus`；`runtime/events.py` 仅新增 `set_trace_provider`（注入式，不 import api）；事件 trace 优先取请求上下文，其次按 session 最近 trace 回退。
+- S2 证据：`artifacts/migration/s2/capture_diag/printwindow.png`（导航/20 会话/顶栏灯/消息流/Composer）；`s2_result.json`（握手、UI ready、优雅关闭、无残留）。
+- S3 证据：`acceptance_api_s3.py` 17/17；`acceptance_ui_s3.ps1` → 前端 14 条 `ui_stream_delta`、1 条 `ui_tool_card_opened`、`list_files` 落库、`artifacts/migration/s3/s3_workbench.png`。
+- S3 发现并修复：工具成功态为 `success`，前端 `finished` 未识别导致状态栏卡在“工具执行中”（ISSUE-008）。
+- S4 证据：`artifacts/migration/s4/s4_ui_result.json`（ok=true）——5 页各启动一次真实 UI+后端，`sessions_loaded=true`、4 个会话；`capture/page1..5.png`（59–84KB，`RepaintBoundary.toImage` 读回）；断言 layout 持久化（3 节点）、任务预算 4 项、监督器编辑、记忆条目编辑、协作边、守卫 `max_steps=55`、任务暂停/恢复、主题写入；每页关闭后 `backend.json` 删除、python 子进程退出。
+- S4 修复：页面在 `AppStore.api` 就绪前加载导致空数据（ISSUE-009）；VM 屏幕捕获白屏改用内部渲染捕获（ISSUE-010）；任务默认选中无执行预算任务（ISSUE-011）。
 
 ## 工具使用与问题反馈
 
@@ -83,3 +89,7 @@
 - `docs/migration/08-ROLLBACK.md` 回滚记录
 - `src/agent_workbench/api/` REST/WS 传输层（11 路由 + 进程入口 + 日志 + 性能采样）
 - `scripts/acceptance_api_s1.py` S1 真实验收脚本
+- `frontend/` Flutter 工程（外壳/工作台/六页）
+- `scripts/acceptance_api_s3.py`、`scripts/fake_openai_stream.py`、`scripts/acceptance_ui_s3.ps1` S3 验收工具
+- `scripts/acceptance_ui_s4.ps1`、`scripts/diag_s4_capture.ps1` S4 验收/诊断工具（`--capture` 渲染读回）
+- `artifacts/migration/s2|s3|s4/` 截图、五页渲染图与结果 JSON

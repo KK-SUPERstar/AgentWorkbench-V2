@@ -78,6 +78,24 @@
 | 新增 | `scripts/acceptance_ui_s3.ps1` | 桌面端流式显示与生命周期验收 |
 | 新增 | `artifacts/migration/s3/` | 截图与结果 JSON |
 
+## S4（2026-12-01）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `frontend/lib/ui/topology/topology_canvas.dart` | 交互式拓扑画布（平移/缩放/拖拽/有向边/连线/自动布局/布局编解码） |
+| 修改 | `frontend/lib/ui/pages/topology_page.dart` | 真实协作/边数据、节点与协作详情、协作操作、连线建协作、布局持久化 |
+| 修改 | `frontend/lib/core/api_client.dart` | 拓扑/任务/监督/记忆/守卫/设置 typed helpers |
+| 修改 | `frontend/lib/ui/pages/tasks_page.dart` | 预算条、Turn/投递/事件、预算恢复三选一、恢复与核验页签 |
+| 修改 | `frontend/lib/ui/pages/supervision_page.dart` | 监督器增改删、digest、告警过滤、提问 |
+| 修改 | `frontend/lib/ui/pages/memory_page.dart` | 空间/条目/授权/继承/成员/审计/设置写路径 |
+| 修改 | `frontend/lib/ui/pages/settings_page.dart` | 主题/语言落库、守卫策略、守卫事件、运行时设置编辑 |
+| 修改 | `frontend/lib/main.dart` | `--page=N` 与 `--capture=<dir>` 验收钩子（RepaintBoundary 读回） |
+| 修改 | `frontend/lib/ui/shell.dart` | `ui_ready.json` 增加 `page` |
+| 新增 | `scripts/acceptance_ui_s4.ps1` | 五页真实桌面验收（数据准备 + 渲染捕获 + 断言） |
+| 新增 | `scripts/diag_s4_capture.ps1` | 截图/捕获诊断 |
+| 新增 | `artifacts/migration/s4/` | 五页 PNG、结果 JSON、诊断证据 |
+| 修改 | `src/agent_workbench/api/routers/collab.py` | 新增 `GET /collaborations/{id}/edges` |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。

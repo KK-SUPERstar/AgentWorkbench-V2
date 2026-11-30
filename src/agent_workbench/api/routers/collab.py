@@ -97,6 +97,18 @@ async def signals(
     return items(service.peer_signals(session_id, target_session_id=target_session_id))
 
 
+@router.get("/collaborations/{collaboration_id}/edges")
+async def collaboration_edges(collaboration_id: str, service: AppService = Depends(get_service)) -> dict:
+    collab = service.repo.collaborations.get(collaboration_id)
+    if collab is None:
+        raise KeyError("协作不存在")
+    edges = service.repo.collab_edges.list(collaboration_id)
+    return items([
+        {"source": edge.source_session_id, "target": edge.target_session_id, "mode": getattr(edge, "mode", None)}
+        for edge in edges
+    ])
+
+
 @router.post("/collaborations")
 async def start_collaboration(payload: CollaborationPayload, service: AppService = Depends(get_service), log=Depends(get_log)) -> dict:
     members = list(dict.fromkeys(payload.member_session_ids))

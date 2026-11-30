@@ -149,6 +149,65 @@ class ApiClient {
     return _items(data).map(TaskModel.fromJson).toList();
   }
 
+  // ---- S4: topology, tasks, supervision, memory, settings --------------
+  Future<List<Map<String, dynamic>>> collaborations({String? sessionId}) async =>
+      _items(await get('/collaborations', query: {'session_id': sessionId}));
+
+  Future<List<Map<String, dynamic>>> collaborationEdges(String collaborationId) async =>
+      _items(await get('/collaborations/$collaborationId/edges'));
+
+  Future<Map<String, dynamic>> setting(String key) async => _map(await get('/settings/$key'));
+
+  Future<void> setSetting(String key, String value) =>
+      put('/settings/$key', body: {'value': value});
+
+  Future<Map<String, dynamic>> taskBudget(String id) async => _map(await get('/tasks/$id/budget'));
+
+  Future<List<Map<String, dynamic>>> taskTurns(String id) async => _items(await get('/tasks/$id/turns'));
+
+  Future<List<Map<String, dynamic>>> taskDeliveries(String id) async =>
+      _items(await get('/tasks/$id/deliveries'));
+
+  Future<List<Map<String, dynamic>>> taskBudgetEvents(String id) async =>
+      _items(await get('/tasks/$id/budget-events'));
+
+  Future<List<Map<String, dynamic>>> tasksNeedingRecovery() async => _items(await get('/tasks-recovery'));
+
+  Future<List<Map<String, dynamic>>> uncertainDeliveries() async => _items(await get('/recovery/uncertain'));
+
+  Future<List<Map<String, dynamic>>> recoveryActions(String deliveryId) async =>
+      _items(await get('/recovery/$deliveryId/actions'));
+
+  Future<List<Map<String, dynamic>>> pendingVerifications() async =>
+      _items(await get('/verifications/pending'));
+
+  Future<Map<String, dynamic>> guardSettings() async => _map(await get('/harness/guard/settings'));
+
+  Future<Map<String, dynamic>> updateGuardSettings(Map<String, dynamic> changes) async =>
+      _map(await patch('/harness/guard/settings', body: changes));
+
+  Future<List<Map<String, dynamic>>> guardEvents({int limit = 50}) async =>
+      _items(await get('/harness/guard/events', query: {'limit': limit}));
+
+  Future<List<Map<String, dynamic>>> memorySpaces({String? kind}) async =>
+      _items(await get('/memory/spaces', query: {'kind': kind}));
+
+  Future<List<Map<String, dynamic>>> memoryEntries(
+    String spaceId, {
+    bool includeDeleted = true,
+    String? query,
+    int limit = 200,
+  }) async =>
+      _items(await get('/memory/entries', query: {
+        'space_id': spaceId,
+        'include_deleted': includeDeleted,
+        'query': query,
+        'limit': limit,
+      }));
+
+  Future<List<Map<String, dynamic>>> memoryGrants({bool includeRevoked = true}) async =>
+      _items(await get('/memory/grants', query: {'include_revoked': includeRevoked}));
+
   Future<List<Map<String, dynamic>>> models({bool enabledOnly = false}) async {
     final data = await get('/models', query: {'enabled_only': enabledOnly});
     return _items(data);
