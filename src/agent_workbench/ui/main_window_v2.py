@@ -815,6 +815,7 @@ class MainWindowV2(QMainWindow):
         recover_action = menu.addAction(t("人工核验…", "Human review…"))
         menu.addSeparator()
         refresh_action = menu.addAction(t("刷新", "Refresh"))
+        delete_action = menu.addAction(t("删除会话…", "Delete session…"))
         chosen = menu.exec(self.session_list.viewport().mapToGlobal(pos))
         if chosen == open_action:
             self._open_session_window(session.id)
@@ -831,6 +832,27 @@ class MainWindowV2(QMainWindow):
             RecoveryDialog(self.service, self).exec()
         elif chosen == refresh_action:
             self.refresh_sessions()
+        elif chosen == delete_action:
+            box = QMessageBox(self)
+            box.setWindowTitle(t("删除会话", "Delete session"))
+            box.setText(t(f"确认删除「{session.name}」及其聊天记录？", f"Delete {session.name} and its chat history?"))
+            box.setInformativeText(t(
+                "当前轮次将停止，排队消息及关联投递将清除。双人协作将结束。请选择会话专属记忆的处理方式。共享记忆、外部平台历史及登录账号将保留。",
+                "The current turn will stop. Queued messages and related deliveries will be removed. Two-session collaborations will end. Choose how to handle session memory. Shared memory, external history and accounts are retained.",
+            ))
+            keep = box.addButton(t("删除并保留记忆", "Delete and archive memory"), QMessageBox.ButtonRole.AcceptRole)
+            erase = box.addButton(t("删除并抹除记忆", "Delete and erase memory"), QMessageBox.ButtonRole.DestructiveRole)
+            cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(cancel)
+            box.exec()
+            if box.clickedButton() in (keep, erase):
+                asyncio.create_task(self._delete_session(session.id, box.clickedButton() == keep))
+
+    async def _delete_session(self, sid, keep_memory):
+        try:
+            await self.service.delete_session(sid, keep_memory=keep_memory)
+        except Exception as exc:
+            QMessageBox.warning(self, t("删除未完成，可重试", "Deletion incomplete; retry available"), str(exc))
 
     # ---- events ---------------------------------------------------------
     def _on_event(self, event: RuntimeEvent) -> None:
@@ -841,6 +863,22 @@ class MainWindowV2(QMainWindow):
 
     def _dispatch(self, event: RuntimeEvent) -> None:
         sid = event.session_id
+        if event.kind == "session_deleted":
+            window = self._session_windows.get(sid)
+            if window:
+                window.close()
+            if self._current_session_id == sid:
+                self._current_session_id = None
+                self._stream_text = ""
+                self.workbench.chat.set_data([], [])
+                self.workbench.composer.input.clear()
+                self._set_busy(False)
+                self.workbench.thread_title.clear()
+                self.workbench.thread_meta.clear()
+                self.workbench.composer.set_context("", "", {})
+                self.inspector.hide()
+            self.refresh_sessions()
+            return
         try:
             self.topology.update_event(event)
         except Exception:

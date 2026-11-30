@@ -111,15 +111,20 @@ class CodexThreadStore:
         self._data: dict[str, dict[str, Any]] = {}
         self._load()
 
-    def _load(self) -> None:
+    def _load(self, *, strict: bool = False) -> None:
         if not self.path.exists():
+            self._data = {}
             return
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except Exception:
+            if strict:
+                raise
             return
         if isinstance(raw, dict):
             self._data = {str(k): v for k, v in raw.items() if isinstance(v, dict)}
+        elif strict:
+            raise ValueError("Invalid Codex thread map")
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,10 +140,12 @@ class CodexThreadStore:
         return str(value) if value else None
 
     def set(self, session_id: str, home_key: str, thread_id: str) -> None:
+        self._load(strict=True)
         self._data[session_id] = {"home": home_key, "thread_id": thread_id}
         self._save()
 
     def clear(self, session_id: str) -> None:
+        self._load(strict=True)
         if self._data.pop(session_id, None) is not None:
             self._save()
 

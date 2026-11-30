@@ -53,6 +53,9 @@ class ExecutionEventRecorder:
             pass
 
     def _record(self, event: RuntimeEvent) -> None:
+        if event.kind == "session_deleted":
+            self._tool_args = {key: args for key, args in self._tool_args.items() if key[0] != event.session_id}
+            return  # The deletion journal already records the completed operation.
         data = event.data or {}
         turn_id = data.get("turn_id")
         collaboration_id = data.get("collaboration_id") or data.get("collaboration", {}).get("id")

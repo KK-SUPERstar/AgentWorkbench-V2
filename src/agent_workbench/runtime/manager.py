@@ -54,6 +54,7 @@ class RuntimeManager:
         self.memory = memory or MemoryService(memory_dir() / "memory.db", project_id="default")
         self.budget = TaskBudgetService(repo)
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
+        self.deleting_sessions: set[str] = set()
         self.workers: dict[str, SessionWorker] = {}
         self.bus = DurableMessageBus(repo, event_bus)
         self.bus.set_wake(self._wake)
@@ -103,7 +104,7 @@ class RuntimeManager:
         """
         woken: list[str] = []
         for session in self.repo.sessions.list(include_archived=True):
-            if session.archived:
+            if session.archived or session.id in self.deleting_sessions:
                 continue
             pending = self.repo.deliveries.pending_count(session.id)
             inbox_pending = self.repo.inbox.pending_count(session.id)
@@ -141,6 +142,8 @@ class RuntimeManager:
         # when a session actually needs to execute.
         from agent_workbench.runtime.session_worker import SessionWorker
 
+        if session_id in self.deleting_sessions or self.repo.sessions.get(session_id) is None:
+            raise ValueError("会话正在删除或已删除")
         worker = self.workers.get(session_id)
         if worker is None:
             worker = SessionWorker(
@@ -159,9 +162,13 @@ class RuntimeManager:
         return worker
 
     async def _wake(self, session_id: str) -> None:
+        if session_id in self.deleting_sessions or self.repo.sessions.get(session_id) is None:
+            return
         self.ensure_worker(session_id).wake_delivery()
 
     def _wake_subscription(self, session_id: str, inbox_ids: list[str]) -> None:
+        if session_id in self.deleting_sessions or self.repo.sessions.get(session_id) is None:
+            return
         self.ensure_worker(session_id).enqueue_subscription(inbox_ids)
 
     def subscriptions_for_session(self, session_id: str) -> list[dict[str, Any]]:
@@ -229,7 +236,7 @@ class RuntimeManager:
         if not output.strip():
             return
         for target in targets:
-            if target == turn.session_id:
+            if target == turn.session_id or target in self.deleting_sessions or turn.session_id in self.deleting_sessions:
                 continue
             delivery, reason = await self.bus.enqueue(
                 collaboration_id=collab.id,
@@ -398,6 +405,8 @@ class RuntimeManager:
         budget: dict[str, Any] | None = None,
     ) -> Collaboration:
         members = list(dict.fromkeys(member_session_ids or [initiator_session_id, partner_session_id]))
+        if self.deleting_sessions.intersection(members):
+            raise ValueError("协作成员正在删除")
         if initiator_session_id not in members:
             raise ValueError("发起会话必须在协作成员中")
         if partner_session_id not in members or partner_session_id == initiator_session_id:
@@ -543,6 +552,8 @@ class RuntimeManager:
         content: str,
         source_turn_id: str | None,
     ) -> dict[str, Any]:
+        if self.deleting_sessions.intersection((sender_session_id, target_session_id)):
+            return {"status": "denied", "error": "会话正在删除"}
         collab = self.repo.collaborations.get(collaboration_id)
         if collab is None:
             return {"status": "denied", "error": "协作不存在"}
