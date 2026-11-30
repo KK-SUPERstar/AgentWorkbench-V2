@@ -13,7 +13,7 @@
 | S4 五大页面 | 完成 | 2026-12-01 | 本次提交 | `s4_ui_result.json` ok=true、5 页渲染图 |
 | S5 对话框全集 | 完成 | 2026-12-01 | 本次提交 | `s5_ui_result.json` ok=true、8 个对话框渲染图、写路径断言 |
 | S6 七类日志 | 完成 | 2026-12-01 | 本次提交 | `backend_logs_result.json` ok=true、`s6_ui_result.json` ok=true |
-| S7 验收与移除旧 GUI | 暂停（阻塞） | — | `b2c6075` | `pytest` 330/331；S7a/S7b/S7b2 验收 ok=true；清单 70 项 67 ✅（B2-02 待打包复验）；`flutter test` 4/4；阻塞：托盘/独立窗口（ISSUE-019）与 `app.so` 无法重新生成（ISSUE-020），按用户决定暂缓 |
+| S7 验收与移除旧 GUI | 进行中（1 项被引擎阻塞） | — | `710e63b` + 本轮提交 | 构建链路已修复并重出 `app.so`（ISSUE-018/020 结论改写）；托盘（`s7c`）、Markdown（`s7b3`）、页面回归（`s7b`）ok=true；`pytest` 330/1 skipped、`flutter test` 4/4、`flutter analyze` 无 error；清单 70 项 **68 ✅ / 1 WIP（B8-09 第二引擎 0xC0000005，ISSUE-022）/ 1 N/A**；旧 GUI 按 r11 保留 |
 
 ## S0 基线与安全（完成）
 

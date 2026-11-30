@@ -52,9 +52,13 @@
 | 2026-12-01 | S1 | `scripts/acceptance_api_s1.py`：握手/鉴权/健康/模型/会话/上下文/错误映射/WS/日志/trace/shutdown/进程退出 | 18/18 通过 |
 | 2026-12-01 | S5 | `scripts/acceptance_ui_s5.ps1`：8 个对话框各自真实启动（渲染图 64–90KB、`sessions_loaded=true`、关闭后 `backend.json` 删除且 python 退出），模型探测三项（文本流/工具调用/错误返回）通过，Agent 创建/改名/归档/删除、会话创建/删除（purge_all）、协作双向边 2 条、订阅创建/停用/删除、Web 账号创建/列出/删除、Codex 状态可读、记忆归档可读 | 通过（`artifacts/migration/s5/s5_ui_result.json` ok=true） |
 
+| 2026-12-01 | S7c | `scripts/acceptance_ui_s7c_tray.py`：默认构建（无测试钩子）真实启动；`WM_CLOSE` 后窗口隐藏、进程与 HWND 存活、`tray_hint_shown` 落盘；再次 `WM_CLOSE` 仍不退出；`ShowWindow(SW_SHOW)` 恢复可见；phase2 重启后提示不重复（mtime 未变）、菜单退出（`WM_COMMAND 40002`）exit=0 且 `backend.json` 删除 | `artifacts/migration/s7c/tray_result.json` ok=true |
+| 2026-12-01 | S7d | `scripts/acceptance_ui_s7d_window.py`：默认构建下 probe 收到 `PlatformException(unsupported…)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；开关打开时可稳定拉出第二窗口（标题 `<会话名> - AgentWorkbench`）并记录 `0xC0000005` 复现 | `artifacts/migration/s7d/window_result.json` `gated.ok=true`（B8-09 仍 WIP） |
+| 2026-12-01 | S7d | 构建链路复验：`flutter build windows --release` 33.3 s 成功；`app.so` 7,635,928 B（05:11:53）；`flutter analyze` 无 error；`pytest -q` 330 passed / 1 skipped | 通过（ISSUE-018/020 结论已改写） |
+| 2026-12-01 | S7d | `scripts/acceptance_ui_s7b.py` 回归 4 页 + `s7b3_markdown.py`（73,307 B）+ `s7b3_printwindow.py`（5,184,054 B BMP / 61,489 B PNG） | 全部 ok=true |
 ## 4. 已知不验收项（如存在）
 
-- B1-07/B9-07 托盘、B8-09 独立会话窗口：`tray_manager 0.9.1` / `window_manager 0.7.1` 改为 nativeapi 架构，包内无 `windows/` 原生工程，CMake 不注册插件（ISSUE-019）；本轮暂缓。
-- B2-02 Markdown 渲染的桌面运行验证：代码完成并有 widget 测试（`flutter test` 4/4），但本机无法重新生成 `app.so`（ISSUE-020），当前 exe 仍加载 03:07 产物。
+- B8-09 独立会话窗口：Dart 第二入口、原生 `SessionWindow`、`agent_workbench/windows` 通道均已完成，但第二个 Flutter 引擎间歇 `0xC0000005`（ISSUE-022，含最小入口复现）；默认构建关闭该能力（`supportsSessionWindows=false`），待引擎侧修复或改「单引擎多 View」后打开 `AW_SESSION_WINDOWS=1` 复验。
+- B1-07/B9-07 托盘、B2-02 Markdown：**本轮已转正**，不再是已知不验收项（证据见下表）。
 - 真实第三方模型流式（DeepSeek/Ark/OpenAI）：沿用 P0 证据，本轮未重复调用。
 - WS 断线重连的前端交互：S2 已实现重连逻辑，未做真实断线实测。

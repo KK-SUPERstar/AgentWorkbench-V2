@@ -181,9 +181,20 @@
 - 断线：前端指数退避重连（0.5s→8s，∞），重连后 `GET /sessions` 全量对齐状态（避免丢事件导致状态漂移）。
 - 心跳：服务端每 15s 发 ping；30s 无 pong 关闭连接。
 
+## 11.1 前端原生方法通道 `agent_workbench/windows`（S7d 新增，非 HTTP）
+
+| 方法 | 参数 | 返回 | 说明 |
+|---|---|---|---|
+| `supportsSessionWindows` | — | `bool` | 本构建是否启用独立会话窗口（默认 `false`，`AW_SESSION_WINDOWS=1` 才为 `true`） |
+| `openSession` | `{session_id, title, port, token}` | `int` 当前窗口数 | 打开/聚焦独立会话窗口；未启用时返回 `PlatformException(unsupported)` |
+| `closeSession` | `{session_id}` | `bool` | 关闭该会话的独立窗口 |
+| `listSessions` | — | `List<String>` | 当前已打开窗口的会话 id |
+
+- 后端无新增端点；第二引擎通过 `AttachedBackendSupervisor` 复用主窗口的 `port/token`，**不会**再拉起 Python 进程，退出时也不发 `/system/shutdown`。
 ## 12. 变更记录
 
 | 日期 | 变更 | 说明 |
 |---|---|---|
 | 2026-12-01 | 建立契约草案 | S0 设计，S1 实现时以本表为准，实现后补真实样例 |
 | 2026-12-01 | S4 新增协作边端点 | 拓扑画布需要真实有向边（含多成员/双向），旧 UI 直接读 repo，REST 补 `GET /collaborations/{id}/edges` |
+| 2026-12-01 | S7d 新增原生窗口通道 | `agent_workbench/windows`（supports/open/close/list），默认关闭，见 ISSUE-022 |

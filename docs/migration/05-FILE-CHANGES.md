@@ -179,6 +179,24 @@
 - `frontend/pubspec.yaml`：登记 `assets/app_icon.ico`；`tray_manager`/`window_manager` 依赖已回退（见 ISSUE-019）。
 - `docs/migration/01-FEATURE-INVENTORY.md`：逐项复核并把 67/70 项标为 ✅（B2-02 标 WIP）。
 
+## S7c/S7d（2026-12-01，托盘、独立窗口与构建链路解锁）
+
+新增：
+
+- `frontend/windows/runner/tray_icon.h` / `tray_icon.cpp`：Win32 自研托盘（`Shell_NotifyIconW`，回调 `WM_APP+101`，菜单 40001/40002，`%LOCALAPPDATA%\AgentWorkbench\tray_hint_shown` 控制提示一次）。纯 ASCII 源码 + `\uXXXX` 文案，规避 MSVC 936 代码页的 `C4819`/`C2001`。
+- `frontend/windows/runner/session_window.h` / `session_window.cpp`：第二顶层窗口 + 独立 `FlutterViewController`（入口 `sessionWindowMain`），带 `AW_SESSION_TRACE`/`AW_SESSION_ENTRYPOINT`/`AW_SESSION_IMPELLER`/`AW_SESSION_THREAD` 诊断开关。
+- `frontend/lib/windows/session_window.dart`：第二引擎入口 `runSessionWindow`、`SessionWindowApp`、`openIndependentSession/closeIndependentSession/listIndependentWindows/sessionWindowsSupported`。
+- `scripts/acceptance_ui_s7c_tray.py`、`scripts/acceptance_ui_s7d_window.py`：托盘行为与窗口能力开关验收。
+
+修改：
+
+- `frontend/windows/runner/flutter_window.{h,cpp}`：托盘生命周期（OnCreate 建、OnDestroy 移除）、`WM_CLOSE` 隐藏、`WM_COMMAND` 菜单命令、`kSessionWindowClosed` 回收；新增 `agent_workbench/windows` 方法通道（`supportsSessionWindows/openSession/closeSession/listSessions`）与 `SessionWindowsEnabled()` 开关。
+- `frontend/windows/runner/CMakeLists.txt`：加入 `tray_icon.cpp`、`session_window.cpp` 与 `shell32.lib`。
+- `frontend/lib/core/backend_supervisor.dart`：新增 `AttachedBackendSupervisor`（复用主窗口后端，`shutdown()` 仅断开、不发 `/system/shutdown`）。
+- `frontend/lib/main.dart`：新增 `@pragma('vm:entry-point')` 的 `sessionWindowMain` 与诊断入口 `minimalSessionMain`。
+- `frontend/lib/ui/pages/workbench_page.dart`：头部新增「在独立窗口中打开」，仅在 `supportsSessionWindows=true` 时显示。
+- `frontend/lib/ui/shell.dart`：`--probe=window` 先等会话加载再开窗，probe 输出补 `session_count/selected_id/window_error/session_windows`。
+- `docs/migration/{01,02,03,04,05,06,07,08,MIGRATION-STATE}.md`：ISSUE-018/019/020 改写、新增 ISSUE-022、清单与证据同步。
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。
