@@ -29,7 +29,7 @@
 | P5 | Windows 打包、A01–A10 验收 | **安装包与安装/启动通过；A05/A06/A09 待补；后续暂停** | `dist/installer/AgentWorkbench-Setup-0.1.0.exe`、`p5_product_acceptance.json` |
 | P6 | 三项必要修正（只读不缓存、幂等不误阻塞、预算三动作）+ GUI 商业化 + 启动性能 | **通过（真实桌面）** | `artifacts/acceptance/p6_*.png`、本节记录 |
 | P7 | Web Agent 独立验证环境：真实网页登录/持久化 Profile/收发/流式/停止/新会话 + 本地 MCP 闭环 | **通过（真实网页 + 真实工具）** | `artifacts/acceptance/web_tool_loop.jsonl`、`web_09_tool_loop_chat.png` |
-| P8 | Native Agent：官方 Codex app-server（stdio JSON-RPC）接入 Runtime/路由/审批/取消/恢复 + GUI 账号入口 | **协议与集成通过；模型回合待联网验收** | `docs/CODEX-NATIVE.md`、`artifacts/acceptance/codex_native_probe.json`、`codex_native_e2e.json`、`codex_gui_*.png` |
+| P8 | Native Agent：官方 Codex app-server（stdio JSON-RPC）接入 Runtime/路由/审批/取消/恢复 + GUI 账号入口 | **协议与集成通过；模型回合已用本机 Codex 真实通过（R5）** | `docs/CODEX-NATIVE.md`、`artifacts/acceptance/session_centric/R5_E2E.md`、`codex_native_probe.json`、`codex_native_e2e.json`、`codex_gui_*.png` |
 | P9 | Web Agent 接入 Runtime：账号/浏览器池/普通 Agent 路由/会话恢复/多账号隔离 + GUI 入口 | **通过（真实网页 + 真实工具）** | `docs/WEB-AGENT.md`、`artifacts/acceptance/web_agent_e2e.json`、`web_gui_*.png` |
 | Session-Centric | AgentProfile、会话订阅、多 active 协作、三状态轴、通用有向图、会话中心 UI、Migration 8 | **R0–R5 通过；R6 修复完成，待监督复验** | `docs/ADR-SESSION-CENTRIC.md`、`artifacts/acceptance/session_centric/R6_FINAL.md` |
 
@@ -242,7 +242,7 @@
 - 独立后台 Runtime 进程未做；V1.0 采用单进程 + Runtime 无 Qt 依赖，关闭窗口由托盘保活。
 - `SummarizingCompaction` 可能有损；原始审计仍在 DB，但 UI 尚未标注“已压缩”。
 - 监督会话把本地记录摘要作为用户消息注入，内容正确但呈现方式可进一步收敛。
-- Native Agent（Codex）协议与 Runtime 集成已过：真实握手/账号读取/建线程/停止可用；但本机 `chatgpt.com` 不可达，模型回合与登录回调未验收；审批目前按会话权限自动裁决并留痕，不是逐次弹窗；Codex 若不发 `thread/tokenUsage/updated`，预算只统计回合与工具调用。
+- Native Agent（Codex）协议与 Runtime 集成已过：真实握手/账号读取/建线程/停止可用；模型回合已由本机 Codex 真实回合验收（`R5_E2E.md`），`chatgpt.com` 网页登录回调仍未验证；审批目前按会话权限自动裁决并留痕，不是逐次弹窗；Codex 若不发 `thread/tokenUsage/updated`，预算只统计回合与工具调用。
 
 ## 下一步
 
