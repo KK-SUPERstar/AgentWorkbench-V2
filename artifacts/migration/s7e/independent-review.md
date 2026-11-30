@@ -190,3 +190,99 @@ Get-ChildItem 'G:\AgentWorkbench\src' -Recurse -File -Filter *.py |
 | 附：B8-09 默认禁用 | PASS | 否 | `s7e_recheck_b8_09_window.json` |
 
 **最终判定：暂不放行。** 代码层面已具备移除条件（第 1、2、4 项与 B8-09 默认禁用均通过），但第 5 项回滚点覆盖不足属安全类必做项，第 3 项文档夸大属验收口径必做项。两项补齐后即可执行旧 GUI 移除，无需重跑全量回归，只需书面确认修正内容。
+
+---
+
+# §8 收口复核（移除后）
+
+## 8.0 复核对象与时点
+
+- 起始 HEAD：`10674dd`（`test(s7e): record the post-removal re-runs and rebuild the runner`，07:13:23）。
+- 复核期间 HEAD 被并发推进至 `77727f8`（`docs(s7e): correct bundle coverage, S7 state block and crash repro wording`，07:21:00）。已核验 `10674dd..77727f8` 仅改动 `MIGRATION-STATE.md`、`07-TEST-ACCEPTANCE.md` 与两张验收产物（`printwindow.png` 61,899→61,942 B、`printwindow_result.json`），`src/`、`frontend/lib/`、`frontend/windows/`、`tests/`、`scripts/` **零差异**，故本节结论对 `10674dd` 与 `77727f8` 同样成立。
+- 纪律：只读复核，未修改源码/文档，未执行任何 git 写操作，未删除仓库文件。唯一磁盘变化是验收脚本自身回写的 `artifacts/migration/s7d/window_result.json`。
+
+## 8.1 亲自重跑（判据 1）—— PASS（4/4）
+
+| 项目 | 退出码 | 第一手关键数字 | 判定 |
+|---|---|---|---|
+| `python -m pytest -q` | 0 | **246 passed / 1 skipped / 0 failed / 0 error**，144.95s；日志无 `ModuleNotFoundError`、无 PySide6/qasync/shiboken6/`agent_workbench.ui` 导入失败 | PASS |
+| `flutter analyze`（frontend） | 1（info 导致的既定非零） | **0 error / 0 warning / 49 info**，`49 issues found (ran in 2.5s)` | PASS |
+| `acceptance_ui_s7b3_printwindow.py` | 0 | `sessions_loaded=true`、`ui_exit_code=0`、`backend_removed=true`、`window_found=true`；BMP 5,184,054 B / **PNG 61,942 B** | PASS |
+| `acceptance_ui_s7d_window.py`（未设 `AW_SESSION_WINDOWS`） | 0 | `unsupported`、`session_windows=0`、`window_count=1`、`ui_exit_code=0`、`backend_removed=true`、`ok=true`；门控路径无 `0xC0000005`；错误文案实测为 **ISSUE-022**，无 ISSUE-021 | PASS |
+
+交叉核对：246 = 330 − 84，与删除的 10 个 Qt 测试 + `test_session_deletion.py` 精简量吻合；`flutter analyze` 的 0/0/49 与 `artifacts\migration\s7e\analyze.log`（07:02:05 重新生成，尾部 `49 issues found`）一致；`agent_workbench_ui.exe` 内字符串为 ISSUE-022、不含 021，与 s7d 运行时文案一致。
+
+## 8.2 门槛 B 抽查（我抽了 7 处）
+
+| # | 抽查点 | 结论 |
+|---|---|---|
+| 1 | `01-FEATURE-INVENTORY.md` 汇总与前端口径 | **已改对**：我重新解析表格，70 条 = 69 ✅ + 1 DEFERRED，无 N/A、无 WIP；「前端功能 68 项」已改为 70 |
+| 2 | `MIGRATION-STATE.md` 旧统计（原 52/62 行） | **已改对**：现为 69 ✅ / 1 DEFERRED，ui 文件数 27，r11 条款与用户决定一致 |
+| 3 | `07-TEST-ACCEPTANCE.md` app.so 体积 | **已改对**：7,685,080 B，与磁盘实物一致 |
+| 4 | `07-TEST-ACCEPTANCE.md` ISSUE 编号 | **已改对**：本文档 ISSUE-021 已清零；运行时实测文案为 ISSUE-022 |
+| 5 | `07-TEST-ACCEPTANCE.md:56` crash_repro 表述 | **已改对**（`77727f8` 后）：现记录两次运行「一次 seen=true/crashed=false、一次 seen=false/crashed=true（0xc0000005），reproduced 均为 false」，与产物字段一致 |
+| 6 | `artifacts/migration/s7e/regression.json` 入库与绑定 | **已改对**：已被 git 跟踪，`head_at_run=c81dc5b` |
+| 7 | `docs/migration/08-ROLLBACK.md` §5 远端失败待办 | **已如实记录**（github.com:443 代理不通） |
+
+排除的误报：审计方另报「`STATE:62` 记 241 passed/删 89」与「crash_repro 两字段与产物颠倒」两处，经我亲读原文与 `s7d/window_result.json`（`second_window_seen=true / crashed=false / reproduced=false`）均不成立——文档实为 246/84，且字段方向正确，已排除。
+
+仍存在的文档瑕疵（**非阻塞**）：
+
+- `MIGRATION-STATE.md:70` 仍留旧结论「旧 GUI…必须保留；B8-09 交付前不得移除」，与同文件第 61 行「S7 已完成、已移除」直接矛盾；
+- `MIGRATION-STATE.md:74`「`git log -1` = 0a2d644；备份 tag 与 bundle 已生成，可完整回滚」为迁移前口径未更新；
+- `README.md:67` 目录说明仍列 `ui/  Qt 界面…`；
+- `MIGRATION-STATE.md:63/67` 用「完整 bundle / 完整历史」描述覆盖范围，而第 31 行写的是「截至 `ad6c274`」——后者准确，前者易误读。
+
+## 8.3 残留运行时引用（判据 2）—— PASS（附清理项）
+
+- `src/`、`tests/`、`scripts/`、`packaging/`、`pyproject.toml`、`requirements.lock`、`*.cmd` 内 `PySide6` / `qasync` / `shiboken` / `agent_workbench.ui` / `agent_workbench.app`：**运行时命中 0**；唯一文本命中是 `__main__.py:4` 的 docstring 历史说明（不 import）。
+- 入口已全部收口：`pyproject.toml:31` `agent-workbench = "agent_workbench.api.server:main"`；`src/agent_workbench/__main__.py:11` 导入 `api.server.main`；`agent_workbench.app` 已不可解析。
+- `src/` 内 `import_module|__import__|entry_points|importlib` 命中 0，无反射加载旧 UI 路径。
+- 遗留 1：`src\agent_workbench\ui\` 目录仅剩 16 个未跟踪 `.pyc`（被 `.gitignore` 忽略）。实证无 `.py` 源码时不可导入（`import agent_workbench.ui.bridge` → `ModuleNotFoundError`），无功能风险，建议清理。
+- 遗留 2：`.venv\Lib\site-packages` 已无 PySide6/qasync/shiboken6 的 `dist-info`（包管理器层面确已卸载），但**目录空壳仍在**（`PySide6` 目录 16 个条目：`include/lib/plugins/qml/...`），导致 `import PySide6` 静默成功（命名空间包）而非报错；真实子模块（`QtWidgets`、`qasync.QEventLoop`）不可用。建议删除空壳，避免日后掩盖依赖缺失。
+
+## 8.4 移除范围是否越界（判据 3）—— PASS
+
+`git diff --name-status c81dc5b..10674dd` 共删除 **43** 个文件：
+
+- 旧 GUI 专属 28：`src/agent_workbench/app.py` + `src/agent_workbench/ui/` 27 个 `.py`；
+- Qt 测试 10：`test_chat_scroll.py`、`test_composer_stop.py`、`test_error_card_integration.py`、`test_error_card_ui.py`、`test_execution_status_bar.py`、`test_memory_acceptance.py`、`test_memory_center_ui.py`、`test_memory_interactions.py`、`test_new_agent_dialog_routes.py`、`test_workspace_ui.py`；
+- Qt 验收/调试 2：`scripts/acceptance_p1_ui.py`、`docs/design/ui-v2/render_app_shots.py`；
+- 运行时探针/调试产物 3：`artifacts/migration/s7e/dbg_s7d.py`、`s7d_root/runtime/ui_probe.json`、`ui_ready.json`（可再生成的临时态，不属主证据）；
+- 文档：**零删除**。
+
+`src/agent_workbench/` 下仅 `__main__.py` 被修改，其余 11 个目录（api/application/adapters/domain/messaging/providers/runtime/security/storage/tools/utils）**零删除**。`test_session_deletion.py` 保留且仅剩 3 条后端用例。**未发现越界删除。**
+
+## 8.5 门槛 A 回滚点（判据 4）—— FAIL（单点阻塞）
+
+| 核对项 | 第一手事实 | 判定 |
+|---|---|---|
+| 标签 `backup/pre-gui-removal` | 存在，轻量标签，→ `ad6c274`；该 commit 树内仍有 `ui/` 27 个 `.py` 与 `app.py`，确为移除前状态 | PASS |
+| `.snapshots/pre-gui-removal.bundle` | 19,510,936 B；`git bundle verify` → `okay`、`records a complete history`；7 个 refs | PASS（文件完整性） |
+| 覆盖范围 | `git bundle list-heads` 全部 ref 均指向 `ad6c274`（含 `refs/heads/feature/flutter-migration`、`HEAD`、`refs/tags/backup/pre-gui-removal`）；文件创建时间 **07:02:22**，早于 `bc14190`(07:07:35) 与 `10674dd`(07:13:23)；克隆到临时目录后 `git cat-file -t bc14190` / `10674dd` 均 `Not a valid object`；bundle 内 58 个提交 vs 分支 60 个 | **FAIL** |
+
+**结论**：该 bundle 只覆盖「移除前」状态，**不含** `bc14190`/`10674dd`/`77727f8`。转述中「`git bundle create --all` 已包含移除后提交」不成立——实际是在 `ad6c274` 时点生成的。`MIGRATION-STATE.md:31` 的描述（「截至 `ad6c274`」）反而是准确的。
+
+关于远端推送失败：**离线完整 bundle 本身足以作为放行回滚点**，`github.com:443` 代理不通不必作为阻塞理由（前提是 bundle 在最新 HEAD 重新生成并 verify 通过）。但「未推远端 + bundle 仍停在移除前」两者叠加时，`bc14190`/`10674dd`/`77727f8` 仅有本机一份，属真实单点风险。
+
+## 8.6 收口判定
+
+**FAIL —— 单点阻塞：回滚点未覆盖移除后提交。**
+
+| 判据 | 结论 |
+|---|---|
+| 1 移除后亲自重跑（pytest / analyze / PrintWindow / s7d） | PASS |
+| 2 无残留运行时 Qt 引用（含旧 UI 包） | PASS（2 项非阻塞清理：`.pyc` 残留、venv 空壳） |
+| 3 移除范围未越界、核心模块零删除 | PASS |
+| 4 回滚点覆盖移除后状态 | **FAIL** |
+| 门槛 B 文档修正 | 10 处已改对（抽查 7 处全部成立），4 处陈旧措辞遗留（非阻塞） |
+
+解除阻塞只需一条命令（建议在 `77727f8` 或其后 HEAD 执行）：
+
+```powershell
+C:\Program Files\Git\cmd\git.exe bundle create .snapshots\pre-gui-removal.bundle --all
+C:\Program Files\Git\cmd\git.exe bundle verify .snapshots\pre-gui-removal.bundle
+C:\Program Files\Git\cmd\git.exe bundle list-heads .snapshots\pre-gui-removal.bundle   # 确认 feature/flutter-migration = 当前 HEAD
+```
+
+验收判据：`list-heads` 中 `refs/heads/feature/flutter-migration` 等于当前 HEAD；将新 bundle 克隆到临时目录后 `git cat-file -t 10674dd` 成功。满足后即可判定 **PASS**，其余判据无需重跑。

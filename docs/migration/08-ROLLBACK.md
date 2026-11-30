@@ -9,7 +9,8 @@
 | `feature/flutter-migration` 各阶段提交 | 分支历史 | 每阶段可单独 revert | `git revert <sha>` |
 | `feature/flutter-migration@b2c6075` | 分支历史（S7 暂缓点） | S7b/S7b2 后的状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
 | `backup/pre-gui-removal` | git 轻量标签 | **移除旧 GUI 前**的完整状态 `ad6c274`（含 S7e 文档修正、r11 修订、托盘与门控窗口实现、旧 `ui/` 仍在） | `git checkout backup/pre-gui-removal` |
-| `.snapshots/pre-gui-removal.bundle` | git bundle（`--all`） | 19,510,936 B，`git bundle verify` 报告记录完整历史，含全部 20+ 迁移提交与标签 | `git clone .snapshots/pre-gui-removal.bundle <dir>` |
+| `.snapshots/pre-gui-removal.bundle` | git bundle（`--all`） | 19,510,936 B，`git bundle verify` 报告记录完整历史；**按设计只到移除前 `ad6c274`**（不含 `bc14190` 之后的移除提交），用于回滚旧 GUI 移除本身 | `git clone .snapshots/pre-gui-removal.bundle <dir>` |
+| `.snapshots/s7e-complete.bundle` | git bundle（`--all`） | 19,822,491 B，`list-heads` 的 `refs/heads/feature/flutter-migration` 等于当时 HEAD；含移除后全部提交（`bc14190`、`10674dd`、`77727f8`），用于整仓离线恢复 | `git clone .snapshots/s7e-complete.bundle <dir>` |
 
 ## 2. 回滚场景
 
@@ -63,4 +64,5 @@ git revert <阶段提交sha>                          # 生成反向提交，保
 
 ## 5. 待办
 
+- `.snapshots/pre-gui-removal.bundle` 有意停在 `ad6c274`（移除前），**不要**把它当作最新状态的备份；最新状态看 `.snapshots/s7e-complete.bundle`（每次新增提交后需重新生成）。
 - `feature/flutter-migration` 仍未推送到 `origin`：本机访问 `github.com:443` 走代理 `127.0.0.1` 不通（`Failed to connect`）。网络恢复后执行 `git push -u origin feature/flutter-migration --tags`，使远端同时具备分支与两个备份标签。当前离线冗余为 `.snapshots/pre-gui-removal.bundle`（完整历史）。

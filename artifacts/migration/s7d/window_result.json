@@ -4,8 +4,8 @@
     "probe_written": true,
     "probe": {
       "probe": "window",
-      "at": "2026-11-30T23:10:17.578348Z",
-      "pid": 18500,
+      "at": "2026-11-30T23:21:48.430575Z",
+      "pid": 17804,
       "palette_open": false,
       "inspector_visible": false,
       "inspector_width": 320.0,
@@ -15,7 +15,7 @@
       "theme_mode": "dark",
       "session_windows": 0,
       "session_count": 1,
-      "selected_id": "sess_13c96075fee256f6",
+      "selected_id": "sess_2d6ec96de3d0aad3",
       "window_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-022), null, null)"
     },
     "probe_error": "PlatformException(unsupported, independent session windows are disabled (ISSUE-022), null, null)",
@@ -31,10 +31,10 @@
     "ok": true
   },
   "crash_repro": {
-    "second_window_seen": false,
-    "crashed": true,
-    "exit_code": 3221225477,
-    "exit_code_hex": "0xc0000005",
+    "second_window_seen": true,
+    "crashed": false,
+    "exit_code": null,
+    "exit_code_hex": null,
     "reproduced": false
   }
 }
