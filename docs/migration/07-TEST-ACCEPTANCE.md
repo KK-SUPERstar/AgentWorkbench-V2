@@ -1,0 +1,38 @@
+# 07 · 测试验收
+
+> 原则：真实调用、真实进程、真实数据库；Mock 仅限单元测试。每条验收必须有可复核证据（命令 + 输出或文件）。
+
+## 1. 测试层次
+
+| 层次 | 内容 | 工具 |
+|---|---|---|
+| 后端单元/集成 | 既有 41 个测试文件不改语义继续通过 | `pytest` |
+| API 契约 | REST 状态码/字段/错误、鉴权、trace 透传 | `pytest` + `httpx.ASGITransport` |
+| WS 契约 | 连接鉴权、事件序列、过滤、心跳、重连 | `pytest` + `websockets` |
+| 生命周期 | 拉起→健康→shutdown→进程与子进程回收 | `scripts/acceptance_lifecycle.py` |
+| 前端 widget | 关键组件渲染与交互 | `flutter test` |
+| 前端真实桌面 | 启动、登录态、对话流式、停止、切页 | 手工 + 截图 + 日志 |
+| 功能清单核对 | `01-FEATURE-INVENTORY.md` 逐项 | 人工 + 证据链接 |
+
+## 2. 验收检查表（S7 使用）
+
+- [ ] `pytest -q` 全绿（含新增 API 测试）
+- [ ] `/system/health` 返回 ready 且 pid 与启动日志一致
+- [ ] 未带 token 的请求返回 401
+- [ ] WS 事件包含 `trace_id/session_id/event_id`，与 `/system/logs/trace/{id}` 一致
+- [ ] 前端启动后 `backend.json` 存在，`tasklist` 可见后端 python 进程
+- [ ] 前端退出后 3s 内后端进程消失，Codex/Playwright 子进程无残留
+- [ ] 强杀前端 → 后端因 parent-pid 失效自退
+- [ ] 强杀后端 → 前端显示"连接中断/重连中"，恢复后状态对齐
+- [ ] 七类日志文件均非空，字段齐全
+- [ ] 功能清单 A01–A22、B1–B9、C1–C8 全部 ✅
+
+## 3. 证据登记
+
+| 日期 | 阶段 | 证据 | 结果 |
+|---|---|---|---|
+| 2026-12-01 | S0 | `flutter doctor`、`git bundle verify`、依赖 import | 通过 |
+
+## 4. 已知不验收项（如存在）
+
+- 无（尚无）。

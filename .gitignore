@@ -38,3 +38,5 @@ artifacts/acceptance/codex_gui_account.png
 # OS
 Thumbs.db
 desktop.ini
+.tools/
+flutter_backup
