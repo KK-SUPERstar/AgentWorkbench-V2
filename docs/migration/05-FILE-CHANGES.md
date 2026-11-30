@@ -145,6 +145,25 @@
 | 新增 | `scripts/acceptance_ui_s7a.py` | 五个 probe 的真实 UI 验收 |
 | 新增 | `artifacts/migration/s7a/` | 5 张渲染图 + `s7a_result.json` |
 
+## S7b（2026-12-01，功能补齐与验收）
+
+新增：
+
+- `frontend/lib/ui/spark_bars.dart`：监督页近 7 日告警柱状图（替代 `#SparkBars`）。
+- `frontend/lib/ui/dialogs/memory_file_dialog.dart`：MEMORY.md 读取/保存/删除（替代 `memory_dialog.py`）。
+- `frontend/lib/ui/boot_splash.dart`：启动闪屏（替代 `app.py` splash，`api` 就绪即消失）。
+- `scripts/acceptance_memory_s7b.py`、`scripts/acceptance_ui_s7b.py`：S7b 数据层与桌面层验收。
+
+修改：
+
+- `frontend/lib/core/app_store.dart`：`workspace_required` 事件登记与提示序号；`memoryFocusSpaceId` 聚焦跨页跳转。
+- `frontend/lib/ui/pages/memory_page.dart`：条目详情弹窗、归档硬删除、审计按动作/会话筛选与详情、runtime 事件去抖刷新。
+- `frontend/lib/ui/pages/workbench_page.dart`：工作目录必需提示（对话框回填并 `setWorkspace`）。
+- `frontend/lib/ui/pages/topology_page.dart`：节点面板记忆摘要（会话/工作组/项目）与记忆中心入口。
+- `frontend/lib/ui/pages/tasks_page.dart`：任务详情 Owner 与进度百分比。
+- `frontend/lib/ui/pages/supervision_page.dart`：接入 `SparkBars`。
+- `frontend/lib/ui/shell.dart`：会话菜单新增“记忆文件（MEMORY.md）…”；启动闪屏容器（`api==null` 时覆盖）。
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。

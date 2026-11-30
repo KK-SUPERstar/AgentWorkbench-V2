@@ -42,6 +42,9 @@ SocketState _socketState = SocketState.disconnected;
   double _sidebarWidth = 292;
   double _inspectorWidth = 320;
   bool _inspectorVisible = false;
+  String? _workspacePromptSession;
+  int _workspacePromptSeq = 0;
+  String? _memoryFocusSpaceId;
 
   ApiClient? get api => _api;
   List<SessionModel> get sessions => _sessions;
@@ -192,6 +195,31 @@ void setPage(int value) {
   double get sidebarWidth => _sidebarWidth;
   double get inspectorWidth => _inspectorWidth;
   bool get inspectorVisible => _inspectorVisible;
+
+  /// Session that just reported `workspace_required`; the shell prompts for a
+  /// working directory and calls [setWorkspace] on confirm.
+  String? get workspacePromptSession => _workspacePromptSession;
+  int get workspacePromptSeq => _workspacePromptSeq;
+
+  void clearWorkspacePrompt() {
+    _workspacePromptSession = null;
+    _workspacePromptSeq = 0;
+  }
+
+  /// Space the topology panel asked the memory centre to open.
+  String? get memoryFocusSpaceId => _memoryFocusSpaceId;
+
+  void focusMemorySpace(String spaceId) {
+    _memoryFocusSpaceId = spaceId;
+    _page = 4;
+    notifyListeners();
+  }
+
+  void clearMemoryFocus() {
+    if (_memoryFocusSpaceId == null) return;
+    _memoryFocusSpaceId = null;
+    notifyListeners();
+  }
 
   /// `system` follows the OS locale, matching the legacy `i18n.language()`.
   bool get isZh {
@@ -384,6 +412,12 @@ void setPage(int value) {
       'task',
     }.contains(kind)) {
       unawaited(refreshSessions());
+    }
+if (kind == 'workspace_required' && sessionId != null) {
+      // Legacy `_prompt_workspace_required`: the worker refused a local tool
+      // because no workspace is bound. Surface it so the UI can ask for one.
+      _workspacePromptSession = sessionId;
+      _workspacePromptSeq += 1;
     }
     if (sessionId != null && sessionId == _selectedId) {
       unawaited(loadContext(sessionId));

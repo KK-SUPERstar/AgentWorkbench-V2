@@ -793,6 +793,21 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
         'cancelled' || 'failed' => Tone.error,
         _ => Tone.idle,
       };
+
+  /// Owner session display name; legacy rendered `—` when unowned.
+  String _ownerName(String? ownerSessionId) {
+    if (ownerSessionId == null || ownerSessionId.isEmpty) return '—';
+    for (final session in widget.store.sessions) {
+      if (session.id == ownerSessionId) return session.name;
+    }
+    return ownerSessionId;
+  }
+
+  int _percent(TaskModel task) {
+    final raw = task.progress['percent'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse('${raw ?? ''}') ?? 0;
+  }
 }
 
 class _BudgetChoice {

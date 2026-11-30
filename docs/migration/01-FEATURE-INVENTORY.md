@@ -39,13 +39,13 @@
 | B1-01 | 左侧图标导航栏 6 页（工作台/拓扑/任务/监督/记忆/设置）+ 品牌位 | `main_window_v2.py#_build_rail` | `lib/shell/rail.dart` | — |
 | B1-02 | 顶部栏：面包屑、搜索（命令面板入口）、运行中计数、本机标识、侧栏/Inspector/主题切换、新建会话 | `#TopBar` | `lib/shell/top_bar.dart` | — |
 | B1-03 | 会话侧栏：标题+计数、配置库入口、搜索、过滤（全部/运行中/需关注）、列表项（状态/进度/路由徽标）、右键菜单 | `#_build_sidebar`、`components.py#AgentListDelegate` | `lib/shell/session_sidebar.dart` | — |
-| B1-04 | 布局持久化（侧栏/Inspector 宽度、显隐） | `#_save_layout/_restore_layout` | `lib/shell/layout_store.dart` | — |
+| B1-04 | 布局持久化（侧栏/Inspector 宽度、显隐） | `#_save_layout/_restore_layout` | `frontend/lib/ui/shell.dart` | ✅ |
 | B1-05 | 明/暗主题切换（设计令牌、随系统） | `ui/design.py`、`ui/theme.py` | `lib/theme/*` | — |
-| B1-06 | 中/英双语切换（`t()`） | `ui/i18n.py` | `lib/i18n/*` | — |
+| B1-06 | 中/英双语切换（`t()`） | `ui/i18n.py` | `frontend/lib/core/app_store.dart` | ✅ |
 | B1-07 | 托盘：关闭隐藏、双击恢复、退出菜单 | `#_build_tray/#_tray_activated` | `lib/shell/tray.dart`（Windows 托盘插件） | — |
-| B1-08 | 快捷键（新建/搜索/切页等） | `#_install_shortcuts` | `lib/shell/shortcuts.dart` | — |
-| B1-09 | 命令面板（会话/任务/命令跳转） | `dialogs_v2.py#CommandPalette` | `lib/dialogs/command_palette.dart` | — |
-| B1-10 | 启动闪屏 + 启动探针 | `app.py` | `lib/shell/splash.dart` | — |
+| B1-08 | 快捷键（新建/搜索/切页等） | `#_install_shortcuts` | `frontend/lib/ui/shell.dart` | ✅ |
+| B1-09 | 命令面板（会话/任务/命令跳转） | `dialogs_v2.py#CommandPalette` | `frontend/lib/ui/dialogs/command_palette.dart` | ✅ |
+| B1-10 | 启动闪屏 + 启动探针 | `app.py` | `frontend/lib/ui/boot_splash.dart` | ✅ |
 
 ### B2 工作台（聊天）
 
@@ -58,7 +58,7 @@
 | B2-05 | 错误卡（中文解释/原始错误/诊断/重试倒计时/恢复动作/查看 turn/查看日志/复制） | `#ErrorCard`（约 540 行） | `lib/workbench/error_card.dart` | — |
 | B2-06 | 执行状态栏（状态/进度/计时/脉冲动画/点击打开 Inspector） | `execution_status_bar.py` | `lib/workbench/execution_status_bar.dart` | — |
 | B2-07 | Composer：输入、Enter 发送、Shift+Enter 换行、停止/发送切换、工作目录、项目菜单、权限菜单、记忆状态 chip 与菜单（授权/继承/中心/设置） | `#Composer`（约 430 行） | `lib/workbench/composer.dart` | — |
-| B2-08 | Inspector（会话信息/权限授权列表/任务与预算进度/暂停/停止） | `#RunInspector` | `lib/workbench/inspector.dart` | — |
+| B2-08 | Inspector（会话信息/权限授权列表/任务与预算进度/暂停/停止） | `#RunInspector` | `frontend/lib/ui/workbench/inspector.dart` | ✅ |
 | B2-09 | 滚动锚定（贴底跟随、用户上滑不打断） | `#_range_changed/_position_changed` | `lib/workbench/chat_view.dart` | — |
 
 ### B3 拓扑页
@@ -69,8 +69,8 @@
 | B3-02 | 有向边绘制（箭头、悬停、选中、删除） | `#TopologyEdge` | `lib/topology/edge_painter.dart` | — |
 | B3-03 | 画布：平移/缩放/自适应/自动布局/位置保存 | `#TopologyView` | `lib/topology/topology_canvas.dart` | — |
 | B3-04 | 连线模式（点选源→目标建边） | `#set_connect_mode/register_connect_click` | 同上 | — |
-| B3-05 | 右侧详情：节点信息、边界编辑、记忆摘要与入口 | `#show_node/_render_memory_panel` | `lib/topology/detail_panel.dart` | — |
-| B3-06 | 协作图构建器入口 | `collaboration_builder_dialog.py` | `lib/dialogs/collaboration_builder.dart` | — |
+| B3-05 | 右侧详情：节点信息、边界编辑、记忆摘要与入口 | `#show_node/_render_memory_panel` | `frontend/lib/ui/pages/topology_page.dart` | ✅ |
+| B3-06 | 协作图构建器入口 | `collaboration_builder_dialog.py` | `frontend/lib/ui/dialogs/collaboration_dialog.dart` | ✅ |
 | B3-07 | 事件驱动节点状态更新 | `#update_event` | `lib/topology/topology_store.dart` | — |
 
 ### B4 任务页
@@ -78,9 +78,9 @@
 | ID | 功能 | 源 | 目标 | 状态 |
 |---|---|---|---|---|
 | B4-01 | 统计卡（任务数/运行中/暂停/预算告警） | `pages_v2.py#StatCard` | `lib/pages/tasks_page.dart` | — |
-| B4-02 | 任务列表 + 详情（目标/状态/参与会话/用量/预算条） | `#TasksPage` | 同上 | — |
+| B4-02 | 任务列表 + 详情（目标/状态/参与会话/用量/预算条） | `#TasksPage` | `frontend/lib/ui/pages/tasks_page.dart` | ✅ |
 | B4-03 | 暂停/恢复/取消任务；预算恢复对话（追加百分比） | `#_pause/_resume/_cancel`、`task_dialogs.py#BudgetRecoveryDialog` | `lib/dialogs/budget_recovery.dart` | — |
-| B4-04 | Spark 柱状用量图 | `#SparkBars` | `lib/widgets/spark_bars.dart` | — |
+| B4-04 | Spark 柱状用量图 | `#SparkBars` | `frontend/lib/ui/spark_bars.dart` | ✅ |
 | B4-05 | 任务管理对话框（列表/筛选/详情/操作） | `task_dialogs.py#TaskManagerDialog` | `lib/dialogs/task_manager.dart` | — |
 | B4-06 | 恢复对话框（uncertain 投递/核验/外部副作用） | `task_dialogs.py#RecoveryDialog` | `lib/dialogs/recovery.dart` | — |
 
@@ -97,15 +97,15 @@
 | ID | 功能 | 源 | 目标 | 状态 |
 |---|---|---|---|---|
 | B6-01 | 五个 Tab：空间浏览/归档/授权/审计/设置 | `memory_center.py#MemoryCenterPage` | `lib/memory/memory_center.dart` | — |
-| B6-02 | 空间浏览器：空间列表、条目列表、详情、新建/编辑/软删、批量继承、归档空间、移除成员 | `#SpaceBrowser` | `lib/memory/space_browser.dart` | — |
-| B6-03 | 归档面板：已归档条目、恢复、硬删除 | `#ArchivePanel` | `lib/memory/archive_panel.dart` | — |
+| B6-02 | 空间浏览器：空间列表、条目列表、详情、新建/编辑/软删、批量继承、归档空间、移除成员 | `#SpaceBrowser` | `frontend/lib/ui/pages/memory_page.dart` | ✅ |
+| B6-03 | 归档面板：已归档条目、恢复、硬删除 | `#ArchivePanel` | `frontend/lib/ui/pages/memory_page.dart` | ✅ |
 | B6-04 | 授权面板：授权列表、状态、新建、撤销、清理过期 | `#GrantsPanel` | `lib/memory/grants_panel.dart` | — |
-| B6-05 | 审计面板：访问日志筛选与详情 | `#AuditPanel` | `lib/memory/audit_panel.dart` | — |
+| B6-05 | 审计面板：访问日志筛选与详情 | `#AuditPanel` | `frontend/lib/ui/pages/memory_page.dart` | ✅ |
 | B6-06 | 记忆设置：自动记录开关、授权/审计入口 | `#MemorySettingsSection` | `lib/memory/settings_section.dart` | — |
 | B6-07 | 条目编辑对话框（标题/正文/标签/可见性） | `#EntryEditDialog` | `lib/memory/entry_edit_dialog.dart` | — |
 | B6-08 | 授权对话框（会话×空间×权限×期限） | `#GrantDialog` | `lib/memory/grant_dialog.dart` | — |
 | B6-09 | 继承对话框（源条目多选 + 预览） | `#InheritDialog` | `lib/memory/inherit_dialog.dart` | — |
-| B6-10 | 事件驱动刷新 | `#on_event` | `lib/memory/memory_store.dart` | — |
+| B6-10 | 事件驱动刷新 | `#on_event` | `frontend/lib/ui/pages/memory_page.dart` | ✅ |
 
 ### B7 设置页
 
@@ -116,7 +116,7 @@
 | B7-03 | Web 账号入口 | `web_account_dialog.py` | `lib/dialogs/web_accounts.dart` | — |
 | B7-04 | Codex 账号入口 | `codex_account_dialog.py` | `lib/dialogs/codex_accounts.dart` | — |
 | B7-05 | 设置对话框（旧版聚合设置） | `dialogs_v2.py#SettingsDialog` | 合并到设置页 | — |
-| B7-06 | 语言切换广播 | `#_language_changed` | `lib/i18n/i18n_store.dart` | — |
+| B7-06 | 语言切换广播 | `#_language_changed` | `frontend/lib/core/app_store.dart` | ✅ |
 
 ### B8 对话框与独立窗口
 
@@ -127,12 +127,12 @@
 | B8-03 | 协作构建器（多成员 + 有向边 + 模式） | `collaboration_builder_dialog.py` | `lib/dialogs/collaboration_builder.dart` | — |
 | B8-04 | 协作管理（列表/暂停/恢复/结束） | `collaboration_dialog.py` | `lib/dialogs/collaboration_manager.dart` | — |
 | B8-05 | 订阅管理（创建/启停/删除/收件箱） | `subscription_dialog.py` | `lib/dialogs/subscriptions.dart` | — |
-| B8-06 | 记忆对话框（旧版单会话记忆编辑） | `memory_dialog.py` | `lib/dialogs/memory_dialog.dart` | — |
+| B8-06 | 记忆对话框（旧版单会话记忆编辑） | `memory_dialog.py` | `frontend/lib/ui/dialogs/memory_file_dialog.dart` | ✅ |
 | B8-07 | 会话记忆归档对话框 | `session_memory_archive.py` | 并入记忆中心 | — |
 | B8-08 | 删除会话确认（归档/彻底删除/保留记忆） | `#_prompt_delete_session` | `lib/dialogs/delete_session.dart` | — |
 | B8-09 | 独立会话窗口（大窗会话，可多开） | `session_window.py`、`focus_window_v2.py` | `lib/windows/session_window.dart` | — |
 | B8-10 | 连接对话框（本机/远端连接信息） | `dialogs_v2.py#ConnectDialog` | `lib/dialogs/connect.dart` | — |
-| B8-11 | 工作目录必需提示 | `#_prompt_workspace_required` | `lib/dialogs/workspace_required.dart` | — |
+| B8-11 | 工作目录必需提示 | `#_prompt_workspace_required` | `frontend/lib/ui/pages/workbench_page.dart` | ✅ |
 
 ### B9 交互细节（易漏项，单独列出）
 

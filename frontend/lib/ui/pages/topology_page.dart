@@ -34,6 +34,8 @@ class _TopologyPageState extends State<TopologyPage> {
   Timer? _saveTimer;
   String _signature = '';
   bool _bootLoaded = false;
+  List<Map<String, dynamic>> _memoryRows = const [];
+  bool _memoryLoading = false;
 
   @override
   void initState() {
@@ -174,8 +176,68 @@ class _TopologyPageState extends State<TopologyPage> {
     setState(() {
       _selectedSessionId = sessionId;
       _selectedCollabId = null;
+      _memoryRows = const [];
     });
     widget.store.loadContext(sessionId);
+    unawaited(_loadMemory(sessionId));
+  }
+
+  /// Legacy `_render_memory_panel`: the session space, every workgroup the
+  /// session belongs to, and the project space, each with an entry count and a
+  /// jump into the memory centre.
+  Future<void> _loadMemory(String sessionId) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    setState(() => _memoryLoading = true);
+    final rows = <Map<String, dynamic>>[];
+    try {
+      final space = await api.post('/memory/spaces', body: {'kind': 'session', 'owner_id': sessionId});
+      if (space is Map) {
+        final id = space['id']?.toString() ?? '';
+        final entries = await api.memoryEntries(id, includeDeleted: false, limit: 200);
+        rows.add({'title': '会话记忆', 'space_id': id, 'count': entries.length});
+      }
+    } catch (_) {
+      // Session space is created lazily; a failure here must not break the panel.
+    }
+    try {
+      final spaces = await api.memorySpaces(kind: 'workgroup');
+      for (final space in spaces) {
+        final status = space['status']?.toString();
+        if (status != null && status != 'active') continue;
+        final id = space['id']?.toString();
+        if (id == null || id.isEmpty) continue;
+        final members = await api.get('/memory/spaces/$id/members');
+        final list = (members is Map ? members['items'] : null) as List? ?? const [];
+        final isMember = list.whereType<Map>().any(
+              (m) => m['session_id']?.toString() == sessionId && m['removed_at'] == null,
+            );
+        if (!isMember) continue;
+        final entries = await api.memoryEntries(id, includeDeleted: false, limit: 200);
+        rows.add({
+          'title': space['name']?.toString() ?? '工作组记忆',
+          'space_id': id,
+          'count': entries.length,
+        });
+      }
+    } catch (_) {
+      // Workgroup listing is optional metadata for the panel.
+    }
+    try {
+      final space = await api.post('/memory/spaces', body: {'kind': 'project'});
+      if (space is Map) {
+        final id = space['id']?.toString() ?? '';
+        final entries = await api.memoryEntries(id, includeDeleted: false, limit: 200);
+        rows.add({'title': '项目记忆', 'space_id': id, 'count': entries.length});
+      }
+    } catch (_) {
+      // Project space is always available, but degrade quietly if not.
+    }
+    if (!mounted) return;
+    setState(() {
+      _memoryRows = rows;
+      _memoryLoading = false;
+    });
   }
 
   void _openWorkbench(String sessionId) {
@@ -400,6 +462,37 @@ class _TopologyPageState extends State<TopologyPage> {
           _kv(colors, '更新', relativeTime(session.updatedAt)),
           _kv(colors, '入边 / 出边', '$incoming / $outgoing'),
           _kv(colors, '相关协作', '$related'),
+          const SizedBox(height: 10),
+          Text('记忆', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
+          const SizedBox(height: 4),
+          if (_memoryLoading)
+            Text('加载中…', style: TextStyle(fontSize: 10, color: colors.text3))
+          else if (_memoryRows.isEmpty)
+            Text('暂无记忆空间', style: TextStyle(fontSize: 10, color: colors.text3))
+          else
+            for (final row in _memoryRows)
+              InkWell(
+                onTap: () {
+                  final spaceId = row['space_id']?.toString() ?? '';
+                  if (spaceId.isNotEmpty) widget.store.focusMemorySpace(spaceId);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(row['title']?.toString() ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, color: colors.text)),
+                      ),
+                      Text('条目 ${row['count'] ?? 0}', style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                      const SizedBox(width: 2),
+                      Icon(Icons.chevron_right, size: 14, color: colors.text3),
+                    ],
+                  ),
+                ),
+              ),
           const SizedBox(height: 12),
           Row(
             children: [

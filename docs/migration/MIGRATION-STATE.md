@@ -61,7 +61,8 @@
   - 已通过：`pytest -q` 330 passed / 1 skipped；清单逐项比对完成（`01-FEATURE-INVENTORY` 实际 70 项：33 MIGRATED、23 PARTIAL、13 MISSING、1 N_A）。
   - 已实现但未验收：i18n 机制（`AppStore.isZh/t/setLanguage`，外壳/顶栏/侧栏已接入）、主题三态 system/dark/light + 启动读取、侧栏宽度拖拽与 `settings.sidebar_width` 持久化、Ctrl+K/Ctrl+Shift+N/Ctrl+Shift+I/Ctrl+1..6、命令面板 `ui/dialogs/command_palette.dart`、Inspector `ui/workbench/inspector.dart`；`flutter build windows --release` 通过。
   - S7a 已通过：`acceptance_ui_s7a.py` 五个 probe 各起真实 UI，命令面板/Inspector/语言/主题/侧栏宽度均生效并落库（`s7a_result.json` ok=true）。
-  - 未补的缺失项：托盘（B1-07/B9-07）、独立会话窗口（B8-09）、MEMORY.md 编辑对话框（B8-06）、Spark 柱状图（B4-04）、记忆事件刷新（B6-10）、工作目录必需提示（B8-11）、启动闪屏（B1-10）及 23 项 PARTIAL 的细节。
+  - S7b 已通过（`artifacts/migration/s7b/memory_api.json` 15/15、`ui_result.json` 3 页截图 ok）：启动闪屏（B1-10，`ui/boot_splash.dart`）、Spark 柱状图（B4-04）、任务 Owner/进度百分比（B4-02）、拓扑记忆摘要与入口（B3-05）、记忆条目详情（B6-02）/归档硬删（B6-03）/审计筛选与详情（B6-05）/事件去抖刷新（B6-10）、MEMORY.md 读/写/删对话框（B8-06）、工作目录必需提示（B8-11）；`flutter analyze` 无 error/warning。
+  - 剩余缺失项：托盘（B1-07/B9-07，需 tray 插件）、独立会话窗口（B8-09，需多窗口插件）及 23 项 PARTIAL 的细节。
   - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留，待 S7 完整验收后再移除。
 
 ## 关键证据及证据分析

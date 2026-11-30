@@ -119,3 +119,20 @@
 ## 待观察（OPEN）
 
 - Flutter Windows 首版构建需下载 `download.flutter.io` 引擎产物，若网络受限需配置镜像（`FLUTTER_STORAGE_BASE_URL`）。S2 验证。
+
+## ISSUE-017 Flutter 工具链遥测文件权限拒绝导致二次崩溃
+
+- 现象：`flutter doctor` / `flutter build` 启动即抛 `FileSystemException: Failed to set file modification time, path=...\.dart-tool\dart-flutter-telemetry-session.json (拒绝访问)`，真实错误被栈覆盖。
+- 根因：`%APPDATA%\.dart-tool` 下遥测会话文件不可写；工具在错误路径上再次触发遥测写入并崩溃。
+- 修复：运行 Flutter 工具时把 `APPDATA` 指向可写临时目录，并设 `FLUTTER_SUPPRESS_ANALYTICS=true`。
+- 验证：`flutter doctor` 正常输出（Visual Studio Community 2026 18.12.1 ✓），`flutter analyze` 无 error/warning。
+
+## ISSUE-018 MSBuild ZERO_CHECK FileTracker 崩溃阻塞构建
+
+- 现象：`flutter build windows --release` 在 `ZERO_CHECK.vcxproj` 报 `MSB4018 System.IndexOutOfRangeException`（`FileTracker.FileIsUnderNormalizedPath`），构建中断。
+- 排查：清空 `frontend/build` 后 CMake 重新配置改为报 `No CMAKE_CXX_COMPILER`（VS2026 18 + CMake 4.3.1 检测失败）；恢复原构建目录后错误回到 ZERO_CHECK。
+- 修复：`flutter assemble` 已产出最新 `app.so`，改用 MSBuild 直接构建主工程并跳过依赖与文件跟踪：
+  `MSBuild.exe build/windows/x64/runner/agent_workbench_ui.vcxproj -p:Configuration=Release -p:Platform=x64 -p:TrackFileAccess=false -p:BuildProjectReferences=false`；
+  另需先结束残留 UI 进程，否则链接报 `LNK1104`。
+- 验证：`agent_workbench_ui.exe` 链接成功；S7b 三页截图与干净退出全部通过。
+- 遗留：属本机 VS/CMake 工具链问题，源码与工程配置未改；正式构建需修复工具链或在其他机器复验。
