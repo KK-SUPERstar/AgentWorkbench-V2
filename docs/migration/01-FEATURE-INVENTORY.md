@@ -162,12 +162,12 @@
 
 ## D. 统计
 
-- 后端能力 22 项；前端功能 68 项（B1–B9）+ 日志 8 项。
+- 后端能力 22 项；前端功能 70 项（B1–B9）+ 日志 8 项。
 - 完成度以本表状态为准，S7 逐条核对，任何 `—`/`WIP` 不得移除旧 GUI。
 
 ### S7d 核对结果（2026-12-01）
 
-- 70 项功能：**69 通过 / 1 DEFERRED（B8-09）/ 1 N/A**，全部可交付项已通过真实桌面验收。
+- 70 项功能：**69 通过 / 1 DEFERRED（B8-09）**（全表无 N/A 条目），全部可交付项已通过真实桌面验收。
 - B8-09 于 2026-12-01 经用户决定转为延期交付：实现（`sessionWindowMain`、`SessionWindow`、`agent_workbench/windows` 通道、`AttachedBackendSupervisor`）与开关（`AW_SESSION_WINDOWS`）保留，默认 `supportsSessionWindows=false`，不计入 r11 门槛；原因见 `06-ISSUES.md#ISSUE-022`。
 - 本轮转正：`B1-07`（托盘三项行为，`s7c/tray_result.json` ok=true）、`B9-07`（提示仅一次，phase2 `hint_not_repeated=true`）、`B2-02`（真实桌面 Markdown，`s7b3/capture/printwindow.png`）。
 - `B8-09` 延期交付后仍保留完整实现与开关：第二引擎间歇 `0xC0000005`（ISSUE-022），默认构建 `supportsSessionWindows=false`、`openSession` 返回 `unsupported`，入口按钮自动隐藏；`AW_SESSION_WINDOWS=1` 可重新进入该路径复验。

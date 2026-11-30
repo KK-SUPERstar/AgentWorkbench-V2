@@ -1,0 +1,35 @@
+{
+  "stage": "S7e",
+  "date": "2026-12-01",
+  "branch": "feature/flutter-migration",
+  "head_at_run": "c81dc5b",
+  "scope": "Full regression before removing the legacy PySide6 GUI; B8-09 is deferred and does not gate this stage.",
+  "checks": [
+    {"id": "pytest", "cmd": ".venv\\Scripts\\python.exe -m pytest -q", "result": "330 passed, 1 skipped in 211.60s (independent re-run: 217.64s)", "log": "artifacts/migration/s7e/pytest.log", "ok": true},
+    {"id": "flutter_analyze", "cmd": "flutter analyze", "result": "0 error, 0 warning, 49 info (regenerated at HEAD 07:02:05)", "log": "artifacts/migration/s7e/analyze.log", "ok": true},
+    {"id": "flutter_test", "cmd": "flutter test", "result": "4/4 passed", "log": "artifacts/migration/s7e/flutter_test.log", "ok": true},
+    {"id": "flutter_build_release", "cmd": "flutter build windows --release", "result": "built agent_workbench_ui.exe 148,992B; app.so 7,685,080B", "log": "artifacts/migration/s7e/build.log", "ok": true},
+    {"id": "api_s1", "cmd": "scripts\\acceptance_api_s1.py", "result": "OK, 18 checks incl. shutdown_accepted, process_exited exit=0 6.8s, seven log files", "ok": true},
+    {"id": "api_s3", "cmd": "scripts\\acceptance_api_s3.py", "result": "OK, backend_exit code=0", "ok": true},
+    {"id": "memory_s7b", "cmd": "scripts\\acceptance_memory_s7b.py", "result": "ok=true, 15 checks", "ok": true},
+    {"id": "ui_s4", "cmd": "scripts\\acceptance_ui_s4.ps1", "result": "ok=true, 5 pages, final_close ui_exited+backend_json_removed", "artifact": "artifacts/migration/s7e/s4/s4_ui_result.json", "ok": true},
+    {"id": "ui_s5", "cmd": "scripts\\acceptance_ui_s5.ps1", "result": "ok=true, 8 dialogs incl. model probe, agents, sessions, collaboration, subscriptions, web accounts, codex, memory archives", "artifact": "artifacts/migration/s7e/s5/s5_ui_result.json", "ok": true},
+    {"id": "logs_s6", "cmd": "scripts\\acceptance_logs_s6.py", "result": "seven log families written with unified trace ids", "ok": true},
+    {"id": "ui_s7a", "cmd": "scripts\\acceptance_ui_s7a.py", "result": "5 probes, clean_exits true", "ok": true},
+    {"id": "ui_s7b", "cmd": "scripts\\acceptance_ui_s7b.py", "result": "4 pages ok, exit 0, backend removed", "ok": true},
+    {"id": "ui_s7b3_markdown", "cmd": "scripts\\acceptance_ui_s7b3_markdown.py", "result": "ok, 73,307B png", "ok": true},
+    {"id": "ui_s7b3_printwindow", "cmd": "scripts\\acceptance_ui_s7b3_printwindow.py", "result": "sessions_loaded=true, 1440x900 png 61,917B (independent re-run)", "ok": true},
+    {"id": "ui_s7c_tray", "cmd": "scripts\\acceptance_ui_s7c_tray.py", "result": "phase1 hide/restore/no-exit, phase2 one-time hint + menu exit 0, backend_removed", "ok": true},
+    {"id": "ui_s7d_window", "cmd": "scripts\\acceptance_ui_s7d_window.py", "result": "gated ok=true: unsupported error, 1 window, exit 0, backend removed; two independent re-runs matched", "ok": true}
+  ],
+  "independent_review": {
+    "report": "artifacts/migration/s7e/independent-review.md",
+    "verdict": "conditional pass; code-level gates PASS, two blockers (rollback coverage, doc accuracy) fixed before removal",
+    "own_reruns": ["pytest 330/1", "flutter analyze 0 error / 0 warning / 49 info", "flutter build windows --release", "scripts\\acceptance_ui_s7b3_printwindow.py", "B8-09 default-off probe x2"]
+  },
+  "notes": [
+    "s7d's first run in this batch was flaky (probe not observed within 90s while a previous tray process was shutting down); an immediate rerun passed with the identical binary, and the independent reviewer reproduced a pass twice.",
+    "Process lifecycle and resource release are asserted by every UI script via ui_exit_code == 0 and removal of runtime/backend.json.",
+    "The shipped app.so was string-verified to contain the c81dc5b pill labels, so the incremental build was not a stale artifact."
+  ]
+}
