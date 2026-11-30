@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -1617,3 +1618,111 @@ class AppService:
 
     def set_setting(self, key: str, value: str) -> None:
         self.repo.settings.set(key, value)
+
+    # ---- H1 harness: budget aggregation / guard diagnostics / settings ---
+    # Read-only statistics and diagnostics. These carry no memory body; any
+    # tool argument embedded in detail_json was redacted before persistence.
+
+    def harness_budget_summary(
+        self, scope_kind: str, scope_id: str, *, since: str | None = None,
+    ) -> dict[str, Any]:
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        return UsageAggregationService(self.repo).usage_summary(scope_kind, scope_id, since=since)
+
+    def harness_usage_by(
+        self, scope_kind: str, scope_id: str, *,
+        group_by: str = "provider", since: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        return UsageAggregationService(self.repo).usage_by(
+            scope_kind, scope_id, group_by=group_by, since=since,
+        )
+
+    def harness_guard_events(
+        self, session_id: str | None = None, turn_id: str | None = None, limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM harness_guard_events WHERE 1=1"
+        params: list[Any] = []
+        if session_id:
+            sql += " AND session_id=?"
+            params.append(session_id)
+        if turn_id:
+            sql += " AND turn_id=?"
+            params.append(turn_id)
+        sql += " ORDER BY at DESC, rowid DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        rows = self.repo.db.query(sql, params)
+        events: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                detail = json.loads(row["detail_json"]) if row["detail_json"] else {}
+            except (TypeError, ValueError):
+                detail = {}
+            events.append({
+                "id": row["id"],
+                "session_id": row["session_id"],
+                "turn_id": row["turn_id"],
+                "kind": row["kind"],
+                "tool_name": row["tool_name"],
+                "fingerprint": row["fingerprint"],
+                "count": int(row["count"] or 1),
+                "detail": detail,
+                "at": row["at"],
+            })
+        return events
+
+    def harness_guard_settings(self) -> dict[str, Any]:
+        """Guard thresholds as surfaced to diagnostics; persisted under engine `guard`."""
+        stored = self.harness_settings_get("guard")
+        policy = stored.get("policy") if isinstance(stored, dict) else None
+        if not isinstance(policy, dict):
+            policy = stored or {}
+        defaults = {
+            "enabled": True,
+            "checkpoints_enabled": True,
+            "max_steps": 40,
+            "repeat_tool_threshold": 3,
+            "no_progress_turns": 6,
+            "repeat_window": 12,
+        }
+        defaults.update(policy)
+        return defaults
+
+    def update_harness_guard_settings(self, **changes: Any) -> dict[str, Any]:
+        current = self.harness_guard_settings()
+        allowed = {
+            "enabled", "checkpoints_enabled", "max_steps",
+            "repeat_tool_threshold", "no_progress_turns", "repeat_window",
+        }
+        for key, value in changes.items():
+            if key not in allowed:
+                continue
+            current[key] = value
+        self.harness_settings_set("guard", "policy", current)
+        return self.harness_guard_settings()
+
+    def harness_settings_get(self, engine: str) -> dict[str, Any]:
+        rows = self.repo.db.query(
+            "SELECT key, value_json, updated_at FROM harness_settings WHERE engine=?",
+            (engine,),
+        )
+        result: dict[str, Any] = {}
+        for row in rows:
+            try:
+                result[row["key"]] = json.loads(row["value_json"])
+            except (TypeError, ValueError):
+                result[row["key"]] = None
+        return result
+
+    def harness_settings_set(self, engine: str, key: str, value: Any) -> None:
+        self.repo.db.execute(
+            """
+            INSERT INTO harness_settings(engine, key, value_json, updated_at)
+            VALUES (?,?,?,?)
+            ON CONFLICT(engine, key) DO UPDATE SET
+                value_json=excluded.value_json, updated_at=excluded.updated_at
+            """,
+            (engine, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), utc_now()),
+        )

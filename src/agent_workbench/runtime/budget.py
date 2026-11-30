@@ -182,3 +182,268 @@ class TaskBudgetService:
         updated = self.repo.tasks.set_status(task.id, "paused", progress=progress)
         self.record(task.id, report, "paused", note or report.reason())
         return updated
+
+
+# ---------------------------------------------------------------------------
+# H1 incremental multi-dimensional usage aggregation.
+#
+# The Task-level gate above is preserved unchanged. The code below only
+# persists per-record usage rows and answers read-only aggregation queries.
+# It does not alter the existing `budget_blocked` / `force_budget` semantics
+# or the evaluation order in `TaskBudgetService`.
+# ---------------------------------------------------------------------------
+
+
+def _usage_get(usage: Any, *names: str, default: int = 0) -> int:
+    """Read a numeric usage field from either a real Usage object or a dict.
+
+    Missing / None / non-numeric values fall back to 0; we never invent a
+    token count. Negative values are clamped to 0.
+    """
+    source: Any = usage
+    if usage is None:
+        return default
+    if isinstance(usage, dict):
+        for name in names:
+            value = usage.get(name)
+            if value is not None:
+                source = value
+                break
+        else:
+            return default
+    else:
+        for name in names:
+            if hasattr(usage, name):
+                source = getattr(usage, name)
+                break
+        else:
+            return default
+    if source is None or isinstance(source, bool):
+        return default
+    try:
+        number = int(source)
+    except (TypeError, ValueError):
+        return default
+    return max(0, number)
+
+
+def _usage_cost(usage: Any) -> tuple[float | None, str]:
+    """Return (cost_usd, cost_status).
+
+    Only a real, non-numeric cost returned by the provider is recorded. When
+    the source provides no cost we persist NULL and `unknown`; we never look
+    up a price table ourselves. `partial` appears only in aggregation when
+    mixed rows exist (some known, some unknown).
+    """
+    cost: Any = None
+    if isinstance(usage, dict):
+        for name in ("cost", "cost_usd"):
+            if usage.get(name) is not None:
+                cost = usage[name]
+                break
+    elif usage is not None:
+        for name in ("cost", "cost_usd"):
+            if hasattr(usage, name) and getattr(usage, name) is not None:
+                cost = getattr(usage, name)
+                break
+    if cost is None or isinstance(cost, bool):
+        return None, "unknown"
+    try:
+        number = float(cost)
+    except (TypeError, ValueError):
+        return None, "unknown"
+    if number < 0:
+        return None, "unknown"
+    return number, "known"
+
+
+def _scope_where(scope_kind: str, scope_id: str, since: str | None) -> tuple[str, list[Any]]:
+    clauses = ["scope_kind = ?", "scope_id = ?"]
+    params: list[Any] = [scope_kind, scope_id]
+    if since:
+        clauses.append("at >= ?")
+        params.append(since)
+    return " AND ".join(clauses), params
+
+
+class UsageAggregationService:
+    """Persist raw usage rows and read-only aggregate them across scopes.
+
+    `scope_kind` is one of `session`, `task`, `provider`, `model`; callers
+    record the same run under every dimension they know (see
+    `aggregate_scopes`). Aggregation itself happens in the query layer.
+    """
+
+    def __init__(self, repo: Repository):
+        self.repo = repo
+
+    def record_usage(
+        self,
+        *,
+        scope_kind: str,
+        scope_id: str,
+        session_id: str | None = None,
+        task_id: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        usage: Any,
+        requests: int = 1,
+    ) -> str:
+        input_tokens = _usage_get(usage, "input_tokens", "input")
+        output_tokens = _usage_get(usage, "output_tokens", "output")
+        cache_read = _usage_get(usage, "cache_read_tokens", "cache_read_input_tokens")
+        cache_write = _usage_get(usage, "cache_write_tokens", "cache_write_input_tokens")
+        cost_usd, cost_status = _usage_cost(usage)
+        request_count = max(1, int(requests)) if requests is not None else 1
+        record_id = new_id("hbu")
+        self.repo.db.execute(
+            """
+            INSERT INTO harness_budget_usage(
+                id, scope_kind, scope_id, session_id, task_id, provider, model,
+                input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+                cost_usd, cost_status, requests, at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                record_id, scope_kind, scope_id, session_id, task_id, provider, model,
+                input_tokens, output_tokens, cache_read, cache_write,
+                cost_usd, cost_status, request_count, utc_now(),
+            ),
+        )
+        return record_id
+
+    def usage_summary(
+        self, scope_kind: str, scope_id: str, *, since: str | None = None,
+    ) -> dict[str, Any]:
+        where, params = _scope_where(scope_kind, scope_id, since)
+        row = self.repo.db.query_one(
+            f"""
+            SELECT
+                COALESCE(SUM(input_tokens), 0)  AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(cache_read_tokens), 0)  AS cache_read_tokens,
+                COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
+                COALESCE(SUM(requests), 0)    AS requests,
+                COALESCE(SUM(cost_usd), 0)    AS cost_usd_sum,
+                SUM(CASE WHEN cost_status = 'known' THEN 1 ELSE 0 END) AS known_rows,
+                COUNT(*) AS total_rows
+            FROM harness_budget_usage WHERE {where}
+            """,
+            params,
+        )
+        if row is None:
+            return {
+                "scope_kind": scope_kind, "scope_id": scope_id,
+                "input_tokens": 0, "output_tokens": 0,
+                "cache_read_tokens": 0, "cache_write_tokens": 0,
+                "cost_usd": None, "cost_status": "unknown", "requests": 0,
+                "by_provider": {}, "by_model": {},
+            }
+        known = int(row["known_rows"] or 0)
+        total = int(row["total_rows"] or 0)
+        if total == 0 or known == 0:
+            cost_usd: float | None = None
+            cost_status = "unknown"
+        elif known == total:
+            cost_usd = float(row["cost_usd_sum"] or 0.0)
+            cost_status = "known"
+        else:
+            cost_usd = float(row["cost_usd_sum"] or 0.0)
+            cost_status = "partial"
+        return {
+            "scope_kind": scope_kind,
+            "scope_id": scope_id,
+            "input_tokens": int(row["input_tokens"] or 0),
+            "output_tokens": int(row["output_tokens"] or 0),
+            "cache_read_tokens": int(row["cache_read_tokens"] or 0),
+            "cache_write_tokens": int(row["cache_write_tokens"] or 0),
+            "cost_usd": cost_usd,
+            "cost_status": cost_status,
+            "requests": int(row["requests"] or 0),
+            "by_provider": self.usage_by(scope_kind, scope_id, group_by="provider", since=since),
+            "by_model": self.usage_by(scope_kind, scope_id, group_by="model", since=since),
+        }
+
+    def usage_by(
+        self,
+        scope_kind: str,
+        scope_id: str,
+        *,
+        group_by: str = "provider",
+        since: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        if group_by not in ("provider", "model"):
+            raise ValueError("group_by must be 'provider' or 'model'")
+        where, params = _scope_where(scope_kind, scope_id, since)
+        rows = self.repo.db.query(
+            f"""
+            SELECT
+                COALESCE({group_by}, '(none)') AS bucket,
+                COALESCE(SUM(input_tokens), 0)  AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(cache_read_tokens), 0)  AS cache_read_tokens,
+                COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
+                COALESCE(SUM(requests), 0)    AS requests,
+                COALESCE(SUM(cost_usd), 0)    AS cost_usd_sum,
+                SUM(CASE WHEN cost_status = 'known' THEN 1 ELSE 0 END) AS known_rows,
+                COUNT(*) AS total_rows
+            FROM harness_budget_usage WHERE {where}
+            GROUP BY {group_by}
+            """,
+            params,
+        )
+        result: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            total = int(row["total_rows"] or 0)
+            known = int(row["known_rows"] or 0)
+            cost_status = "known" if known == total and total > 0 else (
+                "partial" if known > 0 else "unknown"
+            )
+            cost_usd = None if known == 0 else float(row["cost_usd_sum"] or 0.0)
+            result[row["bucket"]] = {
+                "input_tokens": int(row["input_tokens"] or 0),
+                "output_tokens": int(row["output_tokens"] or 0),
+                "cache_read_tokens": int(row["cache_read_tokens"] or 0),
+                "cache_write_tokens": int(row["cache_write_tokens"] or 0),
+                "cost_usd": cost_usd,
+                "cost_status": cost_status,
+                "requests": int(row["requests"] or 0),
+            }
+        return result
+
+    def aggregate_scopes(self, session_id: str) -> dict[str, Any]:
+        """Map one session's usage onto every dimension the real entities carry.
+
+        The current data model has no standalone Project entity. A session's
+        `workspace_path` and `session_overrides` are the closest signals; we
+        derive a stable workspace fingerprint as a provisional project bucket,
+        but do not invent a project entity. Dimensions returned: `session`,
+        `provider`, `model`; `project` is reported with `available=False` and
+        the derived workspace digest when present.
+        """
+        session = self.repo.sessions.get(session_id)
+        session_summary = self.usage_summary("session", session_id)
+        provider_summary = self.usage_by("session", session_id, group_by="provider")
+        model_summary = self.usage_by("session", session_id, group_by="model")
+
+        workspace_digest: str | None = None
+        if session is not None and session.workspace_path:
+            import hashlib
+
+            workspace_digest = hashlib.sha1(session.workspace_path.strip().lower().encode("utf-8")).hexdigest()[:12]
+        overrides = dict(session.session_overrides) if session is not None else {}
+        override_project = overrides.get("project") or overrides.get("project_id")
+
+        return {
+            "session": session_summary,
+            "by_provider": provider_summary,
+            "by_model": model_summary,
+            "project": {
+                "available": False,
+                "reason": "data model has no standalone Project entity; "
+                          "workspace digest / session override recorded for future mapping",
+                "workspace_digest": workspace_digest,
+                "override_project": override_project,
+            },
+        }
+
