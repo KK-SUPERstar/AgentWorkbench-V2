@@ -1,0 +1,80 @@
+# AgentWorkbench GUI 迁移至 Flutter + Dart（保留 Python 后端）
+
+## 任务要求
+
+### 用户原始 QUERY
+
+> 将 AgentWorkbench 的 PySide6 GUI 全面迁移至 Flutter + Dart，保留现有 Python 后端及全部业务功能，通过 FastAPI 提供 REST API 和 WebSocket 通信，实现前后端独立进程、故障隔离及统一生命周期管理，前端启动时自动启动后端，退出时安全关闭后端及所有受管子进程；迁移前建立 Git 独立分支和完整备份，在 docs/migration 目录建立迁移方案、原有功能清单、开发进度、架构决策、接口变更、文件变更、问题修复、测试验收及回滚记录，每完成一个开发阶段必须同步更新文档并独立提交 Git，确保整个迁移过程可追溯、可验证、可回滚、可交接，禁止遗漏原有功能，待新版全部功能迁移及真实测试验收通过后再移除旧版 GUI。通信日志 请求响应、连接中断、超时、重连；进程日志 PID、启动、退出、心跳、崩溃；Agent 日志 会话、任务、模型调用、执行状态；工具日志 调用参数、执行结果、耗时、错误；性能日志 CPU、内存、线程、句柄、队列积压；安全审计 权限变更、记忆访问、敏感操作；崩溃报告 异常堆栈、故障现场、最后执行位置。所有日志通过统一的 Trace ID、Session ID、Task ID、Turn ID 关联，方便跨进程追踪问题。
+
+### 明确调整
+
+无（尚无用户后续变更）
+
+### 需求清单
+
+- r1 (must, delivery): 迁移前建立 Git 独立分支，并做完整备份（可回滚到迁移前状态）。
+- r2 (must, delivery): 在 `docs/migration/` 建立九类文档：迁移方案、原有功能清单、开发进度、架构决策、接口变更、文件变更、问题修复、测试验收、回滚记录。
+- r3 (must, delivery): 每完成一个开发阶段，同步更新上述文档并独立提交 Git（可追溯、可交接）。
+- r4 (must, content): PySide6 GUI 全面迁移到 Flutter + Dart（前端不再依赖 PySide6/Qt）。
+- r5 (must, content): 保留现有 Python 后端及**全部**业务功能，禁止遗漏原有功能。
+- r6 (must, content): 后端通过 FastAPI 提供 REST API 与 WebSocket 通信。
+- r7 (must, content): 前后端为独立进程，实现故障隔离（任一方崩溃不影响另一方的基本可用/可恢复）。
+- r8 (must, content): 统一生命周期管理：前端启动时自动启动后端；前端退出时安全关闭后端及所有受管子进程（含 Codex app-server、Playwright 浏览器等）。
+- r9 (must, content): 建立七类日志：通信（请求响应/连接中断/超时/重连）、进程（PID/启动/退出/心跳/崩溃）、Agent（会话/任务/模型调用/执行状态）、工具（参数/结果/耗时/错误）、性能（CPU/内存/线程/句柄/队列积压）、安全审计（权限变更/记忆访问/敏感操作）、崩溃报告（异常堆栈/故障现场/最后执行位置）。
+- r10 (must, content): 所有日志以统一 Trace ID / Session ID / Task ID / Turn ID 关联，支持跨进程追踪。
+- r11 (must, delivery): 仅在新版全部功能迁移完成并通过真实验收后，才移除旧版 GUI（旧 GUI 需保留到验收通过）。
+
+## 环境理解
+
+- 仓库：`G:\AgentWorkbench`，git 仓库，origin `https://github.com/KK-SUPERstar/AgentWorkbench.git`，迁移前 HEAD `0a2d644`（分支 main，工作树干净）。
+- 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration` + bundle `.snapshots/pre-flutter-migration.bundle`（16MB，含全部历史）。
+- Python：项目 venv `.venv`（Python 3.12.16，pyproject 要求 >=3.12,<3.13）；系统 python 3.13.13 不用于本项目。
+- 现有 UI：`src/agent_workbench/ui/` 28 个文件、13,312 行 PySide6 代码（主窗口 v2、工作台、拓扑、任务、监督、记忆中心、设置、约 15 个对话框）。
+- 现有后端：`application/service.py` 1,785 行（约 150 个用例方法）、`runtime/` 5,055 行、`storage/` 3,949 行（39 张表 / Migration 11）、`adapters/`、`providers/`、`tools/`。
+- 事件机制：`runtime/events.py` 的进程内 `EventBus`（订阅/分发 RuntimeEvent，含 journal 持久化），现由 `ui/bridge.py`（Qt Signal）消费 → 迁移后需改为 WebSocket 推送。
+- 测试基线：`tests/` 41 个测试文件（含 UI 测试，迁移后 UI 测试需替换）。
+- 工具链：Flutter SDK 3.50.1（Dart 3.14.0）已下载并解压到 `G:\AgentWorkbench\.tools\flutter`（3.3GB，已 gitignore）；Visual Studio Community 2026 (18.12) 已安装。
+- 后端依赖：`.venv` 已安装 fastapi 0.165.0 / uvicorn 0.55.0 / websockets 17.4。
+- 未确认：Flutter Windows 桌面构建所需 MSVC "Desktop development with C++" 工作负载是否完整（待 flutter doctor 结果）；Windows 上 Flutter 桌面运行需 VS C++ 工具链与 Windows SDK。
+
+## 规划及进度
+
+### 当前计划
+
+- [x] S0 基线与安全：独立分支、完整备份、文档骨架、工具链就绪、依赖安装
+- [ ] S1 API 层：FastAPI REST + WebSocket 事件流 + 生命周期/健康检查 + 统一日志与 ID 关联
+- [ ] S2 Flutter 外壳：进程管理（自动启动/安全关闭）、主题、导航骨架、WS 客户端（重连）
+- [ ] S3 工作台（会话侧栏 + 聊天流式 + 工具卡 + 错误卡 + 状态栏 + Composer）
+- [ ] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面
+- [ ] S5 全部对话框（模型、Agent 配置、协作、订阅、监督、Web 账号、Codex 账号、会话窗口）
+- [ ] S6 日志与可观测性七类落地 + 崩溃报告
+- [ ] S7 测试与真实验收、旧 GUI 移除
+
+### 未解决项与下一步
+
+- 待确认 Flutter Windows 桌面工具链完整性（flutter doctor）。
+- 下一步：完成 S0 文档骨架并提交，然后进入 S1 API 层。
+
+## 关键证据及证据分析
+
+- `git log -1` = 0a2d644；备份 tag 与 bundle 已生成，可完整回滚。
+- 事件面：`EventBus.emit(kind, session_id, **data)` 是唯一事件出口，WebSocket 可直接桥接，无需改 runtime。
+- 服务面：`AppService` 是 UI 唯一依赖（`MainWindowV2(service, bridge)`），REST 映射以 service 方法为准即可保证功能不遗漏。
+
+## 工具使用与问题反馈
+
+- 系统 Python 为 3.13，项目要求 3.12：所有后端命令必须使用 `.venv\Scripts\python.exe`。
+- Flutter 未预装：已通过官方 stable zip 安装到工作区 `.tools/`（gitignore），不污染仓库。
+- `/tmp` 在 git-bash 与 Windows Python 间路径不一致：统一使用 `C:/Users/admin/AppData/Local/Temp`。
+
+## 中间产物与文档
+
+- `docs/migration/00-PLAN.md` 迁移方案
+- `docs/migration/01-FEATURE-INVENTORY.md` 原有功能清单
+- `docs/migration/02-PROGRESS.md` 开发进度
+- `docs/migration/03-ADR.md` 架构决策
+- `docs/migration/04-API-CHANGES.md` 接口变更
+- `docs/migration/05-FILE-CHANGES.md` 文件变更
+- `docs/migration/06-ISSUES.md` 问题修复
+- `docs/migration/07-TEST-ACCEPTANCE.md` 测试验收
+- `docs/migration/08-ROLLBACK.md` 回滚记录

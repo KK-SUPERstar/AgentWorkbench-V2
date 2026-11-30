@@ -1,0 +1,59 @@
+# 03 · 架构决策记录（ADR）
+
+## ADR-001 后端只加传输层，不改业务层
+
+- 决策：`AppService` / `runtime` / `storage` 等保持原有语义，FastAPI 作为新包 `src/agent_workbench/api/` 直接调用 `AppService` 的现有方法。
+- 理由：r5 要求全部业务功能保留且不遗漏；重写业务层风险远大于加传输层；现有 41 个测试可继续守护。
+- 代价：REST 层需为约 150 个方法做显式映射（用统一序列化助手降低样板）。
+
+## ADR-002 传输层用 FastAPI + 原生 WebSocket
+
+- 决策：REST 用 FastAPI（已在 venv），事件用原生 `websocket` 路由（`/events`），不用 Socket.IO。
+- 理由：Dart 侧 `web_socket_channel` 可直接连；减少协议依赖；事件已是 JSON 可序列化。
+- 约束：WS 只推送，不接受复杂指令（指令走 REST），保证幂等与可审计。
+
+## ADR-003 事件桥接：EventBus → EventHub 扇出
+
+- 决策：新增 `api/events.py#EventHub`，订阅既有 `EventBus`，把 `RuntimeEvent` 序列化后广播给所有 WS 连接；支持 `?session_id=&kinds=` 过滤。
+- 理由：`EventBus` 已是唯一事件出口（含 journal 落库），替换 `ui/bridge.py`（Qt Signal）即可，零侵入 runtime。
+- 线程：EventBus 可能在非 asyncio 线程 emit；EventHub 通过 `asyncio.run_coroutine_threadsafe` 回投主循环。
+
+## ADR-004 进程模型与生命周期
+
+- 决策：前端（Flutter）为父进程，后端（`python -m agent_workbench.server`）为子进程。
+  - 启动：前端绑定临时端口（system-assigned），生成 token，`Process.start` 传 `--port 0 --token ... --parent-pid ... --data-dir --log-dir`；后端写 `backend.json`（端口/pid）后前端轮询 `/system/health`。
+  - 退出：前端先 `POST /system/shutdown`，等进程退出（超时 10s → kill tree）。
+  - 兜底：后端 watch `--parent-pid`，父进程消失即自退；前端 watchdog 检测后端死亡并提示重启（不自动重启以免掩盖崩溃）。
+- 理由：满足 r7 故障隔离与 r8 生命周期；端口 0 避免冲突；token 阻止本机他进程调用。
+- 单实例：`data-dir/backend.lock` 文件锁，重复启动直接复用已有实例。
+
+## ADR-005 鉴权与绑定
+
+- 决策：所有 HTTP/WS 要求 `Authorization: Bearer <token>`（WS 用 query token），服务只监听 `127.0.0.1`。
+- 理由：本机多用户/多进程环境下的最小可行防护；不引入账号体系（非目标）。
+
+## ADR-006 Flutter 状态管理
+
+- 决策：不引入重量级框架，使用 `ChangeNotifier` + `ValueListenableBuilder` + 轻量 `Store` 基类；跨页共享 `AppStore`（会话/事件/连接状态）。
+- 理由：仓库要求复用成熟能力但避免范围膨胀；Flutter 内置即可满足；后续可平滑换 Riverpod。
+
+## ADR-007 拓扑图实现
+
+- 决策：`CustomPainter` + `InteractiveViewer` 复刻节点/有向边/缩放/连线，位置存 `settings`（`topology.layout`）以保持与旧版一致。
+- 理由：不引第三方图库，避免新依赖与不一致交互。
+
+## ADR-008 日志体系
+
+- 决策：七类日志写同一 `log-dir` 下 JSONL：`comm.log`、`process.log`、`agent.log`、`tool.log`、`perf.log`、`audit.log`、`crash.log`；统一字段 `ts,trace_id,span_id,session_id,task_id,turn_id,pid,side,event,level,data`。
+- 关联：请求头 `X-Trace-Id`（无则生成）贯穿 REST → EventHub → runtime 事件 → 子进程；`contextvars` 保存当前 trace，工具调用与 Agent 事件自动携带。
+- 理由：r9/r10 直接映射；JSONL 便于 grep/jq 与后续分析。
+
+## ADR-009 安全审计与敏感操作
+
+- 决策：权限授予/撤销、记忆读写/授权/删除、模型 Key 变更、删除会话、强制预算等写审计行（`audit.log` + 既有 `memory_access_log` 表不变）。
+- 理由：r9 的"敏感操作"需要可追溯；不改变既有数据库审计语义。
+
+## ADR-010 旧 GUI 迁移策略
+
+- 决策：`src/agent_workbench/ui/` 在 S1–S6 期间保留可运行（用 `python -m agent_workbench` 仍可启动 Qt），Flutter 版独立 `frontend/`；S7 验收通过后同一提交移除 `ui/`、`qasync/PySide6` 依赖与 Qt 专用测试。
+- 理由：r11 要求验收后才移除；双轨期便于对照功能与回滚。
