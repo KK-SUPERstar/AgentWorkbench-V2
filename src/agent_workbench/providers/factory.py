@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx2
+from pydantic_ai._http import create_async_httpx2_client
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 
@@ -11,6 +13,39 @@ from agent_workbench.providers.specs import spec_for
 
 class ProviderConfigError(ValueError):
     pass
+
+
+def _timeout_param(params: dict[str, Any], key: str, default: float) -> float:
+    raw = params.get(key, default)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+def build_http_client(config: ModelConfig) -> httpx2.AsyncClient:
+    """Build an HTTP client with connect/read/write/pool timeouts separated.
+
+    Defaults: connect 10s, read ``config.timeout_s``, write 30s, pool 10s.
+    Each can be overridden via ``config.params``:
+    ``connect_timeout_s`` / ``read_timeout_s`` / ``write_timeout_s`` /
+    ``pool_timeout_s``. No entity field or migration is added; params carry it.
+
+    Pydantic AI 0.77's OpenAI/Anthropic providers accept an ``httpx2.AsyncClient``
+    (the vendored httpx2 2.16.2 shipped with pydantic-ai-slim); the legacy
+    ``httpx.AsyncClient`` is deprecated on the OpenAI side and rejected outright
+    by the Anthropic SDK, so the client is built through
+    ``create_async_httpx2_client`` with a phase-separated ``httpx2.Timeout``.
+    """
+    params: dict[str, Any] = dict(config.params or {})
+    timeout = httpx2.Timeout(
+        connect=_timeout_param(params, "connect_timeout_s", 10.0),
+        read=_timeout_param(params, "read_timeout_s", config.timeout_s),
+        write=_timeout_param(params, "write_timeout_s", 30.0),
+        pool=_timeout_param(params, "pool_timeout_s", 10.0),
+    )
+    return create_async_httpx2_client(timeout=timeout)
 
 
 def build_model(config: ModelConfig, api_key: str | None) -> Model:
@@ -24,6 +59,8 @@ def build_model(config: ModelConfig, api_key: str | None) -> Model:
     if not base_url and spec.kind != "anthropic":
         raise ProviderConfigError("base_url 不能为空")
 
+    http_client = build_http_client(config)
+
     if spec.kind == "anthropic":
         # Provider SDKs are heavy (Anthropic alone pulls ~8s of type modules).
         # Import only the selected provider when a model is actually built, so
@@ -31,13 +68,21 @@ def build_model(config: ModelConfig, api_key: str | None) -> Model:
         from pydantic_ai.models.anthropic import AnthropicModel
         from pydantic_ai.providers.anthropic import AnthropicProvider
 
-        provider = AnthropicProvider(api_key=api_key, base_url=base_url or None)
+        provider = AnthropicProvider(
+            api_key=api_key,
+            base_url=base_url or None,
+            http_client=http_client,
+        )
         return AnthropicModel(model_id, provider=provider)
 
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
 
-    provider = OpenAIProvider(base_url=base_url, api_key=api_key)
+    provider = OpenAIProvider(
+        base_url=base_url,
+        api_key=api_key,
+        http_client=http_client,
+    )
     return OpenAIChatModel(model_id, provider=provider)
 
 
