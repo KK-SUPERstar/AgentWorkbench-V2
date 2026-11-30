@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
@@ -37,6 +38,7 @@ from agent_workbench.ui.icons import icon
 class FocusWindowV2(QWidget):
     closed = Signal(str)
     open_supervisor = Signal(str)
+    open_memory_center = Signal(str)
 
     def __init__(self, service: AppService, bridge: UiBridge, session_id: str):
         super().__init__()
@@ -161,6 +163,10 @@ class FocusWindowV2(QWidget):
         self.composer.project_clicked.connect(self._on_project_clicked)
         self.composer.workspace_chosen.connect(self._on_workspace_chosen)
         self.composer.permission_action.connect(self._on_permission_action)
+        self.composer.memory_grant_requested.connect(self._on_memory_grant_requested)
+        self.composer.memory_center_requested.connect(self.open_memory_center.emit)
+        self.composer.memory_settings_requested.connect(self._open_settings)
+        self.composer.memory_inherit_requested.connect(self._on_memory_inherit_requested)
         crow = QHBoxLayout()
         crow.setContentsMargins(0, 0, 0, 0)
         crow.addStretch(1)
@@ -220,6 +226,7 @@ class FocusWindowV2(QWidget):
         self.status_bar.set_session(session)
         self.composer.set_context(session.model_display_name, session.workspace_path or "", session.permissions or {})
         self.composer.set_project_context(session.workspace_path or "", session.permissions or {}, grants)
+        self.composer.set_memory_context(**self._memory_context_for())
         self.composer.set_activity(session.id, session.status in ("running", "tool", "queued"))
         self._load_chat()
 
@@ -327,6 +334,104 @@ class FocusWindowV2(QWidget):
             return
         self.refresh()
 
+    # ---- long-term memory (M2) -----------------------------------------
+    @staticmethod
+    def _fmt_memory_time(value: str | None) -> str:
+        if not value:
+            return "—"
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return dt.strftime("%m-%d %H:%M")
+        except Exception:
+            return str(value)[:16]
+
+    def _memory_context_for(self) -> dict:
+        sid = self.session_id
+        settings = self.service.memory_settings()
+        space = self.service.ensure_memory_space("session", owner_id=sid)
+        entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+        grants = [
+            g for g in self.service.list_memory_grants(session_id=sid, include_revoked=False)
+            if g["permission"] == "read"
+        ]
+        last_updated = max((str(e.get("updated_at") or "") for e in entries), default="")
+        return {
+            "session_id": sid,
+            "space_id": space["id"],
+            "space_kind": "session",
+            "space_name": self.name.text() or sid[:8],
+            "auto_record": bool(settings.get("auto_record", True)),
+            "authorized": self.service.memory_authorized(sid),
+            "grants": grants,
+            "entry_count": len(entries),
+            "last_updated": self._fmt_memory_time(last_updated),
+        }
+
+    def _on_memory_grant_requested(self, session_id: str, space_id: str, mode: str) -> None:
+        from agent_workbench.ui.memory_center import GrantDialog
+
+        dialog = GrantDialog(
+            self.service, self,
+            preset_session_id=session_id, preset_space_id=space_id or None,
+        )
+        idx = dialog.mode.findData(mode)
+        if idx >= 0:
+            dialog.mode.setCurrentIndex(idx)
+        if not dialog.exec():
+            return
+        values = dialog.values()
+        try:
+            self.service.grant_memory_access(
+                values["session_id"], values["space_id"], values["permission"],
+                values["mode"], ttl_seconds=values["ttl_seconds"], reason=values["reason"],
+            )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("授权失败", "Grant failed"), str(exc))
+            return
+        self.refresh()
+
+    def _open_settings(self) -> None:
+        from agent_workbench.ui.dialogs_v2 import SettingsDialog
+
+        SettingsDialog(self.service, self).exec()
+
+    def _on_memory_inherit_requested(self, session_id: str, space_id: str) -> None:
+        from agent_workbench.ui.memory_center import InheritDialog
+
+        source = self.service.get_memory_space(space_id) if space_id else None
+        if source is None and session_id:
+            source = self.service.ensure_memory_space("session", owner_id=session_id)
+        if source is None:
+            return
+        ids = [e["id"] for e in self.service.list_memory_entries(source["id"], include_deleted=False)]
+        if not ids:
+            QMessageBox.information(
+                self, t("无可迁移条目", "No entries"), t("该空间暂无条目。", "This space has no entries.")
+            )
+            return
+        dialog = InheritDialog(self.service, source, ids, self)
+        if not dialog.exec():
+            return
+        asyncio.create_task(self._run_inherit(dialog))
+
+    async def _run_inherit(self, dialog) -> None:
+        try:
+            result = await self.service.inherit_memory_entries(
+                dialog.source["id"], dialog.target_id,
+                entry_ids=dialog.selected_ids, mode=str(dialog.mode.currentData()),
+            )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("迁移失败", "Migration failed"), str(exc))
+            return
+        QMessageBox.information(
+            self, t("迁移完成", "Migration done"),
+            t(
+                f"新增 {result['copied']} 条 · 跳过 {result['skipped']} 条 · 转移 {result['transferred']} 条",
+                f"Added {result['copied']} · skipped {result['skipped']} · transferred {result['transferred']}",
+            ),
+        )
+        self.refresh()
+
     def _prompt_workspace_required(self, session_id: str) -> None:
         now = time.monotonic()
         last = self._workspace_required_at.get(session_id, 0.0)
@@ -386,5 +491,13 @@ class FocusWindowV2(QWidget):
             self.bridge.event_received.disconnect(self._on_event)
         except Exception:
             pass
+        for signal, slot in (
+            (self.composer.memory_grant_requested, self._on_memory_grant_requested),
+            (self.composer.memory_inherit_requested, self._on_memory_inherit_requested),
+        ):
+            try:
+                signal.disconnect(slot)
+            except Exception:
+                pass
         self.closed.emit(self.session_id)
         super().closeEvent(event)

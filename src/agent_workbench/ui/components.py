@@ -35,6 +35,16 @@ def _c(name: str) -> QColor:
     return QColor(colors()[name])
 
 
+def _fmt_iso(value: str | None) -> str:
+    if not value:
+        return "—"
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt.strftime("%m-%d %H:%M")
+    except Exception:
+        return str(value)[:16]
+
+
 def _route_info(adapter_type: str) -> tuple[str, str]:
     if adapter_type == "web_playwright":
         return "Web", "blue"
@@ -744,6 +754,11 @@ class Composer(QFrame):
     project_clicked = Signal(str)
     workspace_chosen = Signal(str, str)
     permission_action = Signal(str, str, bool)
+    memory_status_clicked = Signal(str)
+    memory_grant_requested = Signal(str, str, str)
+    memory_center_requested = Signal(str)
+    memory_settings_requested = Signal()
+    memory_inherit_requested = Signal(str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -752,6 +767,8 @@ class Composer(QFrame):
         self._project_permissions: dict[str, bool] = {}
         self._project_grants: list[dict[str, Any]] = []
         self.project_menu: QMenu | None = None
+        self._memory: dict[str, Any] = {}
+        self.memory_menu: QMenu | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(480)
@@ -796,6 +813,13 @@ class Composer(QFrame):
         self.project_btn = IconButton("folder", 26, t("项目", "Project"))
         self.project_btn.clicked.connect(self._project_clicked)
         row.addWidget(self.project_btn)
+        self.memory_btn = QPushButton()
+        self.memory_btn.setObjectName("Ghost")
+        self.memory_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.memory_btn.setMaximumHeight(26)
+        self.memory_btn.setToolTip(t("记忆状态", "Memory status"))
+        self.memory_btn.clicked.connect(self._memory_clicked)
+        row.addWidget(self.memory_btn)
         self.perm_chip = QLabel()
         self.path_chip = QLabel()
         self.agent_chip = QLabel()
@@ -828,6 +852,173 @@ class Composer(QFrame):
         self._project_workspace = workspace_path or ""
         self._project_permissions = permissions or {}
         self._project_grants = list(grants or [])
+
+    # ---- long-term memory status (M2) ----------------------------------
+    #
+    # The Composer never touches AppService directly: the window layer builds
+    # the snapshot through service APIs and injects it here. Grant / center /
+    # settings actions leave the Composer as signals only.
+
+    MEMORY_KIND_LABELS = {
+        "session": t("会话记忆", "Session memory"),
+        "project": t("项目记忆", "Project memory"),
+        "workgroup": t("工作组记忆", "Workgroup memory"),
+    }
+    MEMORY_MODE_LABELS = {
+        "once": t("单次", "Once"),
+        "timed": t("限时", "Timed"),
+        "persistent": t("持续", "Persistent"),
+    }
+
+    def set_memory_context(
+        self,
+        *,
+        session_id: str | None,
+        space_id: str | None = None,
+        space_kind: str | None = None,
+        space_name: str = "",
+        auto_record: bool = False,
+        authorized: bool = False,
+        grants: list[dict[str, Any]] | None = None,
+        entry_count: int = 0,
+        last_updated: str = "",
+    ) -> None:
+        self._memory = {
+            "session_id": session_id or "",
+            "space_id": space_id or "",
+            "space_kind": space_kind or "",
+            "space_name": space_name or "",
+            "auto_record": bool(auto_record),
+            "authorized": bool(authorized),
+            "grants": list(grants or []),
+            "entry_count": int(entry_count or 0),
+            "last_updated": last_updated or "",
+        }
+        self._render_memory_chip()
+
+    def memory_context(self) -> dict[str, Any]:
+        return dict(self._memory)
+
+    def _latest_read_grant(self) -> dict[str, Any] | None:
+        active = [g for g in self._memory.get("grants", []) if not g.get("revoked_at")]
+        if not active:
+            return None
+        active.sort(key=lambda g: str(g.get("created_at") or ""), reverse=True)
+        return active[0]
+
+    def _grant_summary(self) -> str:
+        grant = self._latest_read_grant()
+        if grant is None:
+            return t("无有效读取授权", "No active read grant")
+        mode = str(grant.get("mode") or "persistent")
+        label = self.MEMORY_MODE_LABELS.get(mode, mode)
+        expires = grant.get("expires_at")
+        if mode == "timed" and expires:
+            return f"{label} · {_fmt_iso(expires)}"
+        if mode == "once":
+            return f"{label} · {t("用后即失效", "consumed on use")}"
+        return f"{label} · {t("持续有效", "persistent")}"
+
+    def memory_status_text(self) -> str:
+        """Status line rendered in the panel; exposed for tests."""
+        if self._memory.get("authorized"):
+            return self._grant_summary()
+        return t(
+            "正在记录记忆，历史记忆读取未授权",
+            "Recording memory; historical memory read is not authorized",
+        )
+
+    def _render_memory_chip(self) -> None:
+        mem = self._memory
+        if not mem.get("session_id"):
+            self.memory_btn.setVisible(False)
+            return
+        self.memory_btn.setVisible(True)
+        authorized = bool(mem.get("authorized"))
+        text = t("记忆 · 已授权", "Memory · authorized") if authorized else t(
+            "记忆 · 读取未授权", "Memory · read not authorized"
+        )
+        self.memory_btn.setText(text)
+        c = colors()
+        bg = c["green_soft"] if authorized else c["amber_soft"]
+        fg = c["green"] if authorized else c["amber"]
+        self.memory_btn.setStyleSheet(
+            f"QPushButton{{background:{bg};color:{fg};border:1px solid transparent;"
+            "border-radius:999px;padding:3px 9px;font-size:9px;font-weight:650;}}"
+            f"QPushButton:hover{{background:{c['surface_3']};}}"
+        )
+        self.memory_btn.setIcon(icon("brain", fg, 13))
+        self.memory_btn.setIconSize(QSize(13, 13))
+
+    def _memory_clicked(self) -> None:
+        sid = self._memory.get("session_id") or self._session_id or ""
+        self.memory_status_clicked.emit(sid)
+        btn = self.memory_btn
+        pos = btn.mapToGlobal(QPoint(0, btn.height() + 6))
+        self.show_memory_menu(pos)
+
+    def show_memory_menu(self, pos: QPoint) -> None:
+        menu = self.rebuild_memory_menu()
+        menu.exec(pos)
+
+    def rebuild_memory_menu(self) -> QMenu:
+        if self.memory_menu is not None:
+            self.memory_menu.deleteLater()
+        menu = QMenu(self)
+        self.memory_menu = menu
+
+        c = colors()
+        menu.setStyleSheet(
+            f"QMenu {{ background:{c['surface_2']}; color:{c['text']}; "
+            f"border:1px solid {c['line']}; border-radius:10px; padding:8px; }}"
+            f"QMenu::item {{ padding:7px 18px 7px 10px; border-radius:6px; }}"
+            f"QMenu::item:selected {{ background:{c['surface_4']}; }}"
+            f"QMenu::item:disabled {{ color:{c['text_3']}; }}"
+            f"QMenu::separator {{ height:1px; background:{c['line']}; margin:6px 10px; }}"
+        )
+
+        mem = self._memory
+        kind_label = self.MEMORY_KIND_LABELS.get(str(mem.get("space_kind") or ""), t("记忆", "Memory"))
+        space_label = str(mem.get("space_name") or "")
+        header = menu.addAction(space_label and f"{kind_label} · {space_label}" or kind_label)
+        header.setEnabled(False)
+        menu.addSeparator()
+
+        record_state = t("开", "On") if mem.get("auto_record") else t("关", "Off")
+        record = menu.addAction(t(f"自动记录 {record_state}", f"Auto-record {record_state}"))
+        record.setEnabled(False)
+
+        updated = mem.get("last_updated") or "—"
+        entries = menu.addAction(
+            t(f"条目 {mem.get('entry_count', 0)} · 最近更新 {updated}",
+              f"Entries {mem.get('entry_count', 0)} · updated {updated}")
+        )
+        entries.setEnabled(False)
+
+        status = menu.addAction(self.memory_status_text())
+        status.setEnabled(False)
+        menu.addSeparator()
+
+        sid = mem.get("session_id") or ""
+        space_id = mem.get("space_id") or ""
+        grant = menu.addMenu(t("授权读取…", "Grant read access…"))
+        for mode, label in (
+            ("once", t("单次", "Once")),
+            ("timed", t("限时", "Timed")),
+            ("persistent", t("持续", "Persistent")),
+        ):
+            action = grant.addAction(label)
+            action.triggered.connect(
+                lambda _c=False, m=mode: self.memory_grant_requested.emit(sid, space_id, m)
+            )
+
+        inherit = menu.addAction(t("继承 / 转移 / 合并…", "Inherit / transfer / merge…"))
+        inherit.triggered.connect(lambda: self.memory_inherit_requested.emit(sid, space_id))
+        center = menu.addAction(t("查看记忆中心", "Open memory center"))
+        center.triggered.connect(lambda: self.memory_center_requested.emit(sid))
+        settings = menu.addAction(t("打开设置", "Open settings"))
+        settings.triggered.connect(self.memory_settings_requested.emit)
+        return menu
 
     def _project_clicked(self) -> None:
         self.project_clicked.emit(self._session_id or "")

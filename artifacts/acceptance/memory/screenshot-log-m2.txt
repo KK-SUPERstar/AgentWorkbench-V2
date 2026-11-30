@@ -1,0 +1,11 @@
+data dir: C:\Users\admin\AppData\Local\Temp\awb-m2-shot-msa9y4uq
+[08] bravo authorized=False entries=0
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\08-composer-memory-unauthorized.png
+[09] alpha authorized=True entries=3 status=限时 · 11-30 14:34
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\09-composer-memory-authorized.png
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\10-delete-session-choice.png
+[10] 三选一对话框已截图
+[12] 拓扑记忆行数=4
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\12-workgroup-memory-entry.png
+[11] 继承预显：将 3 条合并到目标空间；预计跳过 1 条同内容条目
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\11-inherit-preview.png
