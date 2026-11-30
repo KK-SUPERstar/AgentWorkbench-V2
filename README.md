@@ -2,7 +2,7 @@
 
 Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
 
-> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0/P1 完成（有明确边界）；P5 安装包通过；P6 产品体验通过；P7 Web Agent 独立验证闭环通过；P8 Native Agent（官方 Codex App Server）已接入；P9 Web Agent 已作为普通 Agent 接入 Runtime；Session-Centric 增量（AgentProfile、会话订阅、多协作图、会话中心 UI、Migration 8）已完成 R0–R5 真实验收。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/ADR-SESSION-CENTRIC.md`、`docs/CODEX-NATIVE.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/MEMORY-AUDIT.md`。
+> 当前状态：P0（API Agent 主链路）通过；P1/P2 基本完成；P3/P4 真实验收通过；可靠性 P0/P1 完成（有明确边界）；P5 安装包通过；P6 产品体验通过；P7 Web Agent 独立验证闭环通过；P8 Native Agent（官方 Codex App Server）已接入；P9 Web Agent 已作为普通 Agent 接入 Runtime；Session-Centric 增量（AgentProfile、会话订阅、多协作图、会话中心 UI、Migration 8）已完成 R0–R6 真实验收，五项已知边界未验收。产品基线见 `Agent工作台_产品开发文档_V1.0.docx`；阶段进度与真实证据见 `PROGRESS.md`、`docs/ADR-SESSION-CENTRIC.md`、`docs/CODEX-NATIVE.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/MEMORY-AUDIT.md`。
 
 ## 核心能力（V1.0）
 

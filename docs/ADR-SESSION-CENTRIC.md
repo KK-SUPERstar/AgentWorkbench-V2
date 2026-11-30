@@ -213,7 +213,7 @@ EventBus.dispatch(event with seq)
 
 ## 7. 实施状态（2026-11-30，R6）
 
-- R0–R5 已完成并由独立监督 Agent 逐批复核；R1 的快照偏差（新快照包含 R1 改动）按裁决 A 记录并接受。
+- R0–R6 已完成并由独立监督 Agent 逐批复核；R1 的快照偏差（新快照包含 R1 改动）按裁决 A 记录并接受；R6 首轮因 B1/B2/C1 收尾缺陷不通过，修复后复验通过。
 - 代码落点：`runtime/subscriptions.py`（按批唤醒、冷却/限流、回填）、`runtime/events.py`（关键事件先持久化）、`storage/subscriptions.py`（claim/ledger/收件箱）、`runtime/manager.py`（启动追平）、`ui/*_v2.py`（会话中心）、`application/service.py`（AgentProfile、订阅、Legacy、核验）。
 - 真实验收：Codex 单轮；同 AgentProfile 三会话、双 active 协作、双订阅、空闲零调用、自动唤醒、多轮；两个独立进程重启续读；R6 补 600 秒空闲 Observe 与运行中强杀恢复（Turn→interrupted、pending 核验、无自动重放）。证据见 `artifacts/acceptance/session_centric/R5_E2E.md`、`R6_FINAL.md`。
 - 自动化：`pytest -q` 109 passed（R6 final 49.61s），`compileall` 通过。

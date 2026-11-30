@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R5 通过，R6 修复完成待监督复验**
+- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过，五项已知边界未验收**
 - 当前分支：`main`
 - 最近更新：2026-11-30
 - 最近提交：以 `git log -1` 为准（Session-Centric R6 收尾）；提交完成后工作树应为 clean
@@ -31,7 +31,7 @@
 | P7 | Web Agent 独立验证环境：真实网页登录/持久化 Profile/收发/流式/停止/新会话 + 本地 MCP 闭环 | **通过（真实网页 + 真实工具）** | `artifacts/acceptance/web_tool_loop.jsonl`、`web_09_tool_loop_chat.png` |
 | P8 | Native Agent：官方 Codex app-server（stdio JSON-RPC）接入 Runtime/路由/审批/取消/恢复 + GUI 账号入口 | **协议与集成通过；模型回合已用本机 Codex 真实通过（R5）** | `docs/CODEX-NATIVE.md`、`artifacts/acceptance/session_centric/R5_E2E.md`、`codex_native_probe.json`、`codex_native_e2e.json`、`codex_gui_*.png` |
 | P9 | Web Agent 接入 Runtime：账号/浏览器池/普通 Agent 路由/会话恢复/多账号隔离 + GUI 入口 | **通过（真实网页 + 真实工具）** | `docs/WEB-AGENT.md`、`artifacts/acceptance/web_agent_e2e.json`、`web_gui_*.png` |
-| Session-Centric | AgentProfile、会话订阅、多 active 协作、三状态轴、通用有向图、会话中心 UI、Migration 8 | **R0–R5 通过；R6 修复完成，待监督复验** | `docs/ADR-SESSION-CENTRIC.md`、`artifacts/acceptance/session_centric/R6_FINAL.md` |
+| Session-Centric | AgentProfile、会话订阅、多 active 协作、三状态轴、通用有向图、会话中心 UI、Migration 8 | **R0–R6 通过；五项已知边界未验收** | `docs/ADR-SESSION-CENTRIC.md`、`artifacts/acceptance/session_centric/R6_FINAL.md` |
 
 ## P0 结论
 
@@ -261,7 +261,7 @@
 
 ## Session-Centric 增量（2026-11-30）
 
-- 状态：**R0–R5 已完成并通过监督复核；R6 修复完成（PROGRESS 过期状态、final.patch 二进制、快照 CRLF），待监督复验，不提前标记通过。** Migration 8 已落地；AgentProfile、会话订阅、持久事件日志、通用协作图和会话中心 UI 已接通。
+- 状态：**R0–R6 已通过独立监督复核（B1/B2/C1 修复后复验通过）；五项已知边界未验收。** Migration 8 已落地；AgentProfile、会话订阅、持久事件日志、通用协作图和会话中心 UI 已接通。
 - 文档：`docs/ADR-SESSION-CENTRIC.md`、`docs/SESSION-CENTRIC-AUDIT.md`、`docs/DATA-MODEL-SESSION-CENTRIC.md`、`docs/migrations/down_8.sql`；批次证据在 `artifacts/acceptance/session_centric/`。
 - 数据：真实库已备份并迁移到 8（备份 `workbench_pre_m8_20261130_092417.db`）；新增 `agents`、订阅/收件箱/事件日志、`subscription_wake_grants`、`permission_grants`、`turn_verifications`、`session_wake_ledger`、连接状态三列。
 - 运行时：同一 Session 多 active 协作、多订阅来源；通信并行、Turn 按 SessionWorker 串行；Observe 默认、Wake 必须 grant；关键事件先落库再分发；subscription Turn 与 inbox consumed 同事务；跨订阅按 collaboration 分组去重；cooldown/限流按批执行；历史补读；启动时追平进程停机事件；claimed→uncertain 人工核验；归档/删除会停用/清理订阅。
