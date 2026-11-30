@@ -15,6 +15,38 @@ import 'core/event_socket.dart';
 import 'core/frontend_log.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
+import 'windows/session_window.dart';
+
+/// Entry point of the secondary engine used by independent session windows
+/// (B8-09). The runner starts it with `--session-id=`, `--port=` and `--token=`.
+/// `@pragma('vm:entry-point')` keeps it alive through AOT tree shaking.
+@pragma('vm:entry-point')
+void sessionWindowMain(List<String> args) => runSessionWindow(args);
+
+/// Diagnostic entrypoint: proves a second engine/window works without touching
+/// the store or the backend (used to bisect native issues).
+@pragma('vm:entry-point')
+void minimalSessionMain(List<String> args) {
+  runApp(const _MinimalSessionProbe());
+}
+
+class _MinimalSessionProbe extends StatelessWidget {
+  const _MinimalSessionProbe();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: Color(0xFF101010),
+        child: Center(
+          child: Text('secondary engine probe',
+              style: TextStyle(color: Color(0xFFD6FF3F), fontSize: 24)),
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();

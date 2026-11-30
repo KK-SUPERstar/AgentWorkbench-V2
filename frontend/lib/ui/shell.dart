@@ -28,6 +28,7 @@ import 'pages/workbench_page.dart';
 import 'theme.dart';
 import 'workbench/inspector.dart';
 import 'widgets.dart';
+import '../windows/session_window.dart';
 
 const _pageTitles = ['工作台', '拓扑', '任务', '监督', '记忆中心', '设置'];
 
@@ -62,6 +63,10 @@ class _ShellState extends State<Shell> {
   bool _dialogOpened = false;
   bool _probeDone = false;
   bool _paletteOpen = false;
+  int _openedWindows = 0;
+  int _probeSessionCount = -1;
+  String? _probeSelectedId;
+  String? _windowError;
 
   @override
   void initState() {
@@ -136,6 +141,33 @@ class _ShellState extends State<Shell> {
       case 'sidebar':
         store.setSidebarWidth(340);
         await store.saveLayout();
+      case 'window':
+        // The probe can fire on the very first notification (before the session
+        // list arrives), so wait for a real session instead of racing it.
+        final deadline = DateTime.now().add(const Duration(seconds: 30));
+        while (store.sessions.isEmpty && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+        final id = store.selectedId ?? (store.sessions.isEmpty ? null : store.sessions.first.id);
+        _probeSessionCount = store.sessions.length;
+        _probeSelectedId = id;
+        if (id != null) {
+          final session = store.sessions.firstWhere((s) => s.id == id, orElse: () => store.sessions.first);
+          try {
+            _openedWindows = await windowChannel.invokeMethod<int>('openSession', {
+              'session_id': session.id,
+              'title': session.name,
+              'port': store.supervisor.port,
+              'token': store.supervisor.token,
+            }) ??
+                0;
+          } catch (error) {
+            _windowError = '$error';
+          }
+          await Future<void>.delayed(const Duration(seconds: 6));
+        } else {
+          _windowError = 'no session selected';
+        }
     }
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _writeProbe(probe);
@@ -157,6 +189,10 @@ class _ShellState extends State<Shell> {
         'language_mode': store.languageMode,
         'is_zh': store.isZh,
         'theme_mode': store.themeMode,
+        'session_windows': _openedWindows,
+        'session_count': _probeSessionCount,
+        'selected_id': _probeSelectedId,
+        'window_error': _windowError,
       }));
     } catch (_) {
       // Probe output is diagnostic only.

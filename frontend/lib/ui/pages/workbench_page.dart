@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../../core/app_store.dart';
 import '../../core/live_turn.dart';
 import '../../core/models.dart';
@@ -10,6 +12,7 @@ import '../workbench/error_card.dart';
 import '../workbench/markdown_text.dart';
 import '../workbench/status_bar.dart';
 import '../workbench/tool_card.dart';
+import '../../windows/session_window.dart';
 
 /// Workbench: session header, message stream with live deltas and tool cards,
 /// error card, execution status bar and the composer.
@@ -25,6 +28,7 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   final _scroll = ScrollController();
   List<MessageModel> _messages = const [];
+  bool _sessionWindows = false;
 String? _loadedSessionId;
   String? _error;
   bool _stickToBottom = true;
@@ -37,6 +41,9 @@ String? _loadedSessionId;
     super.initState();
     store.addListener(_onStoreChanged);
     _scroll.addListener(_onScroll);
+    unawaited(sessionWindowsSupported().then((supported) {
+      if (mounted && supported) setState(() => _sessionWindows = true);
+    }));
   }
 
   @override
@@ -159,6 +166,17 @@ setState(() {});
     _scrollToBottom();
   }
 
+  Future<void> _openIndependentWindow(SessionModel session) async {
+    final supervisor = store.supervisor;
+    if (supervisor.port <= 0 || supervisor.token.isEmpty) return;
+    await openIndependentSession(
+      sessionId: session.id,
+      title: session.name,
+      port: supervisor.port,
+      token: supervisor.token,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
@@ -191,7 +209,12 @@ setState(() {});
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(session: session, memoryAuthorized: memoryAuthorized, permissions: permissions),
+        _Header(
+          session: session,
+          memoryAuthorized: memoryAuthorized,
+          permissions: permissions,
+          onOpenWindow: _sessionWindows ? () => _openIndependentWindow(session) : null,
+        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -252,11 +275,17 @@ setState(() {});
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.session, required this.memoryAuthorized, required this.permissions});
+  const _Header({
+    required this.session,
+    required this.memoryAuthorized,
+    required this.permissions,
+    this.onOpenWindow,
+  });
 
   final SessionModel session;
   final bool memoryAuthorized;
   final Map<String, bool> permissions;
+  final VoidCallback? onOpenWindow;
 
   @override
   Widget build(BuildContext context) {
@@ -299,6 +328,20 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Pill(label: memoryAuthorized ? '记忆可读' : '记忆未授权', tone: memoryAuthorized ? Tone.live : Tone.idle),
+          if (onOpenWindow != null) ...[
+            const SizedBox(width: 6),
+            Tooltip(
+              message: '在独立窗口中打开',
+              child: IconButton(
+                onPressed: onOpenWindow,
+                iconSize: 15,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                icon: Icon(Icons.open_in_new, color: colors.text3),
+              ),
+            ),
+          ],
         ],
       ),
     );
