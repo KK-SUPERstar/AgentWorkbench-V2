@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "checks": {
+    "handshake": true,
+    "health": true,
+    "model_created": true,
+    "session_created": true,
+    "project_space": true,
+    "grant_created": true,
+    "entry_upserted": true,
+    "entry_detail": true,
+    "audit_filter": true,
+    "memory_file_write": true,
+    "memory_file_read": true,
+    "memory_file_delete": true,
+    "memory_file_gone": true,
+    "entry_hard_delete": true,
+    "entry_gone": true
+  }
+}

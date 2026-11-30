@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "results": [
+    {
+      "page": 1,
+      "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b\\capture\\page1\\page1.png",
+      "bytes": 37537,
+      "ok": true,
+      "window_found": true,
+      "ui_exit_code": 0,
+      "backend_removed": true
+    },
+    {
+      "page": 4,
+      "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b\\capture\\page4\\page4.png",
+      "bytes": 43564,
+      "ok": true,
+      "window_found": true,
+      "ui_exit_code": 0,
+      "backend_removed": true
+    },
+    {
+      "page": 5,
+      "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b\\capture\\page5\\page5.png",
+      "bytes": 64662,
+      "ok": true,
+      "window_found": true,
+      "ui_exit_code": 0,
+      "backend_removed": true
+    }
+  ]
+}

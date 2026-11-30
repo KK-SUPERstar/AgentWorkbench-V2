@@ -7,12 +7,14 @@ import '../core/app_paths.dart';
 import '../core/app_store.dart';
 import '../core/backend_supervisor.dart';
 import '../core/models.dart';
+import 'boot_splash.dart';
 import 'dialogs/accounts_dialog.dart';
 import 'package:flutter/services.dart';
 
 import 'dialogs/agent_dialog.dart';
 import 'dialogs/collaboration_dialog.dart';
 import 'dialogs/command_palette.dart';
+import 'dialogs/memory_file_dialog.dart';
 import 'dialogs/model_dialog.dart';
 import 'dialogs/new_session_dialog.dart';
 import 'dialogs/session_dialogs.dart';
@@ -268,7 +270,9 @@ class _ShellState extends State<Shell> {
             autofocus: true,
             child: Scaffold(
               backgroundColor: colors.canvas,
-              body: Row(
+              body: Stack(
+                children: [
+                  Row(
                 children: [
                   _Rail(store: store),
                   _Sidebar(store: store, searchController: _searchController),
@@ -315,8 +319,11 @@ class _ShellState extends State<Shell> {
                     ),
                   ),
                   if (store.inspectorVisible) RunInspector(store: store, width: store.inspectorWidth),
-                ],
-              ),
+                  ],
+                ),
+                if (store.api == null)
+                  Positioned.fill(child: BootSplash(store: store)),
+              ],
             ),
           ),
         );
@@ -537,6 +544,7 @@ class _Sidebar extends StatelessWidget {
         PopupMenuItem(value: 'supervise', child: Text('监督此会话', style: TextStyle(fontSize: 11.5))),
         PopupMenuItem(value: 'review', child: Text('人工核验', style: TextStyle(fontSize: 11.5))),
         PopupMenuItem(value: 'archive-memory', child: Text('记忆归档…', style: TextStyle(fontSize: 11.5))),
+        PopupMenuItem(value: 'memory-file', child: Text('记忆文件（MEMORY.md）…', style: TextStyle(fontSize: 11.5))),
         PopupMenuItem(value: 'archive', child: Text('归档会话', style: TextStyle(fontSize: 11.5))),
         PopupMenuItem(value: 'delete', child: Text('删除会话…', style: TextStyle(fontSize: 11.5))),
         PopupMenuItem(value: 'refresh', child: Text('刷新', style: TextStyle(fontSize: 11.5))),
@@ -562,6 +570,11 @@ class _Sidebar extends StatelessWidget {
         await showDialog<void>(
           context: context,
           builder: (context) => MemoryArchiveDialog(store: store),
+        );
+      case 'memory-file':
+        await showDialog<void>(
+          context: context,
+          builder: (context) => MemoryFileDialog(store: store, initialScope: 'session-${session.id}'),
         );
       case 'archive':
         if (api == null) return;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
+import '../spark_bars.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -240,6 +241,21 @@ class _SupervisionPageState extends State<SupervisionPage> {
     return _alerts.length;
   }
 
+  /// Legacy `SparkBars` feed: alert counts bucketed into the last seven days
+  /// (oldest bucket first, today last).
+  List<int> get _alertBuckets {
+    final buckets = List<int>.filled(7, 0);
+    final now = DateTime.now();
+    for (final alert in _alerts) {
+      final parsed = DateTime.tryParse('${alert['created_at'] ?? ''}'.replaceAll('Z', '+00:00'));
+      if (parsed == null) continue;
+      final delta = now.difference(parsed.toLocal()).inDays;
+      if (delta < 0 || delta > 6) continue;
+      buckets[6 - delta] += 1;
+    }
+    return buckets;
+  }
+
   Map<String, dynamic>? get _selected {
     for (final item in _supervisors) {
       if (item['id']?.toString() == _selectedId) return item;
@@ -450,6 +466,18 @@ class _SupervisionPageState extends State<SupervisionPage> {
                             ),
                         ],
                       ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('近 7 天告警',
+                                style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                          ),
+                          Text('${_alertBuckets.fold<int>(0, (a, b) => a + b)} 条',
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
+                        ],
+                      ),
+                      SparkBars(values: _alertBuckets, height: 82),
                       const SizedBox(height: 6),
                       Expanded(
                         child: _visibleAlerts.isEmpty

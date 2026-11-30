@@ -42,6 +42,8 @@
 |---|---|---|---|
 | 2026-12-01 | S7 | `pytest -q`（QT_QPA_PLATFORM=offscreen）：后端与旧 UI 测试未回归 | 330 passed / 1 skipped |
 | 2026-12-01 | S7 | `acceptance_ui_s7a.py`：5 个 probe 各起真实 UI——命令面板打开、Inspector 可见、语言切 en 并落库、主题切 light 并落库、侧栏 340 并落库；5 张渲染图；5 次 WM_CLOSE 均 exit=0 且 `backend.json` 删除 | ok=true |
+| 2026-12-01 | S7b | `scripts/acceptance_memory_s7b.py`：模型/会话/空间/授权、条目写入与详情、审计按动作筛选、条目硬删除、MEMORY.md 写读删 | 15/15 ok=true |
+| 2026-12-01 | S7b | `scripts/acceptance_ui_s7b.py`：page1/4/5 真实渲染（37/43/64KB）、WM_CLOSE exit=0、`backend.json` 删除 | ok=true |
 | 2026-12-01 | S6 | `acceptance_logs_s6.py`：七类文件齐全、字段完整、agent（turn_started/turn_finished/model_call_done）、tool（args/duration_ms）、perf（cpu/rss/threads/handles/backlog）、process（start/listening/heartbeat/exit）、audit（permission_granted），同一 trace 覆盖 comm/agent/tool | ok=true |
 | 2026-12-01 | S6 | `acceptance_ui_s6.py`：ui 侧 comm/process/perf/crash 齐全，崩溃报告含堆栈与 last_position，36 条后端记录与 UI 请求共享同一 trace，WM_CLOSE 后后端退出、`backend.json` 删除 | ok=true |
 | 2026-12-01 | S0 | `flutter doctor`、`git bundle verify`、依赖 import | 通过 |

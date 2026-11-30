@@ -24,9 +24,10 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   final _scroll = ScrollController();
   List<MessageModel> _messages = const [];
-  String? _loadedSessionId;
+String? _loadedSessionId;
   String? _error;
   bool _stickToBottom = true;
+  int _workspacePromptSeq = 0;
 
   AppStore get store => widget.store;
 
@@ -68,7 +69,56 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         }
       }
     }
-    setState(() {});
+setState(() {});
+    _maybePromptWorkspace();
+  }
+
+  /// Parity with legacy `_prompt_workspace_required`: a tool refused to run
+  /// because the session has no working directory, so ask for one and rebind.
+  Future<void> _maybePromptWorkspace() async {
+    final seq = store.workspacePromptSeq;
+    final sessionId = store.workspacePromptSession;
+    if (sessionId == null || seq == 0 || seq == _workspacePromptSeq) return;
+    _workspacePromptSeq = seq;
+    store.clearWorkspacePrompt();
+    if (!mounted) return;
+    final controller = TextEditingController();
+    final path = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('需要工作目录'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('该会话尚未绑定工作目录，本地工具无法执行。请输入目录绝对路径后继续。'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                labelText: '工作目录',
+                hintText: '例如 C:\\work\\project',
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: const Text('绑定'),
+          ),
+        ],
+      ),
+    );
+    final trimmed = path?.trim() ?? '';
+    if (trimmed.isEmpty) return;
+    await store.setWorkspace(sessionId, trimmed, reason: 'workspace_required');
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadMessages(String id) async {

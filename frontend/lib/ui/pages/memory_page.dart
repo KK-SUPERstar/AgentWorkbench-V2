@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
@@ -26,9 +28,13 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
   Map<String, dynamic> _settings = const {};
   String? _spaceId;
   String _query = '';
+  String _auditAction = 'all';
+  String? _auditSessionId;
   String? _error;
   bool _busy = false;
   bool _bootLoaded = false;
+  String? _eventSignature;
+  Timer? _refreshDebounce;
 
   @override
   void initState() {
@@ -39,15 +45,59 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    _refreshDebounce?.cancel();
     widget.store.removeListener(_onStoreReady);
     _tabs.dispose();
     super.dispose();
   }
 
   void _onStoreReady() {
-    if (_bootLoaded) return;
-    if (widget.store.api == null) return;
-    _load();
+    if (!_bootLoaded) {
+      if (widget.store.api == null) return;
+      _load();
+      return;
+    }
+    _applyFocus();
+    _refreshOnEvent();
+  }
+
+  /// The topology panel asks for a specific space; honour it once the space
+  /// list is known, then clear the request so it never re-triggers.
+  void _applyFocus() {
+    final focus = widget.store.memoryFocusSpaceId;
+    if (focus == null || _spaceId == focus) return;
+    if (!_spaces.any((space) => space['id']?.toString() == focus)) return;
+    widget.store.clearMemoryFocus();
+    setState(() => _spaceId = focus);
+    unawaited(_loadEntries(focus));
+  }
+
+  /// Parity with legacy `MemoryCenter.on_event`: refresh on session and
+  /// memory-related runtime events, debounced so bursts (a turn writing five
+  /// entries) collapse into one reload instead of five.
+  void _refreshOnEvent() {
+    final events = widget.store.recentEvents;
+    if (events.isEmpty) return;
+    final last = events.last;
+    final kind = '${last['kind'] ?? ''}';
+    final relevant = kind == 'session_created' ||
+        kind == 'session_deleted' ||
+        kind.startsWith('memory');
+    if (!relevant) return;
+    final signature = '${last['ts']}|$kind|${last['session_id']}';
+    if (signature == _eventSignature) return;
+    _eventSignature = signature;
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      unawaited(_reloadAll());
+    });
+  }
+
+  Future<void> _reloadAll() async {
+    await _load();
+    final spaceId = _spaceId;
+    if (spaceId != null) await _loadEntries(spaceId);
   }
 
 
@@ -71,6 +121,11 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
         }
         _error = null;
       });
+      final focus = widget.store.memoryFocusSpaceId;
+      if (focus != null && _spaces.any((space) => space['id']?.toString() == focus)) {
+        widget.store.clearMemoryFocus();
+        setState(() => _spaceId = focus);
+      }
       if (_spaceId != null) await _loadEntries(_spaceId!);
     } catch (error) {
       if (!mounted) return;
@@ -509,7 +564,9 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
     final deleted = entry['deleted_at'] != null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: SurfaceCard(
+      child: GestureDetector(
+        onTap: () => _showEntryDetail(entry),
+        child: SurfaceCard(
         padding: const EdgeInsets.all(11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -537,10 +594,13 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
                 Text(relativeTime(entry['updated_at']?.toString() ?? entry['created_at']?.toString()),
                     style: TextStyle(fontSize: 9, color: colors.text3)),
                 const Spacer(),
-                if (archived)
+                if (archived) ...[
                   TextButton(onPressed: _busy ? null : () => _restore(entry['id'] as String),
-                      child: const Text('恢复', style: TextStyle(fontSize: 10)))
-                else ...[
+                      child: const Text('恢复', style: TextStyle(fontSize: 10))),
+                  TextButton(
+                      onPressed: _busy ? null : () => _deleteEntry(entry['id'] as String, hard: true),
+                      child: const Text('彻底删除', style: TextStyle(fontSize: 10))),
+                ] else ...[
                   TextButton(onPressed: _busy ? null : () => _writeEntry(entry),
                       child: const Text('编辑', style: TextStyle(fontSize: 10))),
                   TextButton(onPressed: _busy ? null : () => _deleteEntry(entry['id'] as String),
@@ -549,10 +609,87 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
               ],
             ),
           ],
+          ),
         ),
       ),
     );
   }
+
+  /// Legacy `SpaceBrowser` detail: full entry body, kind, provenance and
+  /// version, read from the same endpoint the Qt panel used.
+  Future<void> _showEntryDetail(Map<String, dynamic> entry) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    var detail = entry;
+    try {
+      final data = await api.get('/memory/entries/${entry['id']}');
+      if (data is Map) detail = data.cast<String, dynamic>();
+    } catch (_) {
+      // Fall back to the list row we already have.
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        final colors = Palette.of(context);
+        return AlertDialog(
+          title: Text(detail['title']?.toString() ?? '(无标题)'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(spacing: 6, children: [
+                    Pill(label: detail['kind']?.toString() ?? 'note', tone: Tone.idle),
+                    if (detail['deleted_at'] != null) const Pill(label: '已删除', tone: Tone.error),
+                    Pill(label: 'v${detail['version'] ?? 1}', tone: Tone.idle),
+                  ]),
+                  const SizedBox(height: 10),
+                  SelectableText(detail['content']?.toString() ?? '',
+                      style: TextStyle(fontSize: 11.5, height: 1.55, color: colors.text)),
+                  const SizedBox(height: 12),
+                  _kvRow(colors, '空间', '${detail['space_id'] ?? '—'}'),
+                  _kvRow(colors, '来源', '${detail['source'] ?? '—'}'),
+                  _kvRow(colors, '会话', _sessionName(detail['contributed_session_id']?.toString())),
+                  _kvRow(colors, '创建', '${detail['created_at'] ?? '—'}'),
+                  _kvRow(colors, '更新', '${detail['updated_at'] ?? '—'}'),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('关闭')),
+            if (detail['deleted_at'] == null)
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  _writeEntry(detail);
+                },
+                child: const Text('编辑'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _kvRow(AppColors colors, String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 56,
+              child: Text(label, style: TextStyle(fontSize: 10, color: colors.text3)),
+            ),
+            Expanded(
+              child: SelectableText(value,
+                  style: TextStyle(fontSize: 10, color: colors.text2)),
+            ),
+          ],
+        ),
+      );
 
   Widget _archiveTab(AppColors colors) {
     final deleted = _entries.where((e) => e['deleted_at'] != null).toList();
@@ -633,33 +770,169 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
     );
   }
 
-  Widget _auditTab(AppColors colors) {
-    if (_audit.isEmpty) {
-      return const EmptyState(icon: Icons.receipt_long_outlined, title: '暂无审计记录');
+  static const _auditActions = <String>[
+    'all',
+    'read',
+    'write',
+    'delete',
+    'grant',
+    'revoke',
+    'denied',
+    'inherit',
+    'migrate',
+  ];
+
+  /// Legacy `AuditPanel`: filter by action and by session, server-side so the
+  /// panel never hides rows that only exist outside the loaded page.
+  List<Map<String, dynamic>> get _visibleAudit {
+    return _audit.where((row) {
+      if (_auditSessionId != null && row['session_id']?.toString() != _auditSessionId) return false;
+      if (_auditAction == 'all') return true;
+      return row['action']?.toString() == _auditAction;
+    }).toList();
+  }
+
+  Future<void> _reloadAudit() async {
+    final api = widget.store.api;
+    if (api == null) return;
+    try {
+      final data = await api.get('/memory/audit', query: {
+        'limit': 200,
+        if (_auditAction != 'all') 'action': _auditAction,
+        if (_auditSessionId != null) 'session_id': _auditSessionId,
+      });
+      if (!mounted) return;
+      setState(() => _audit = _items(data));
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
     }
-    return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: _audit.length,
-      itemBuilder: (context, index) {
-        final row = _audit[index];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 4),
+  }
+
+  Future<void> _showAuditDetail(Map<String, dynamic> row) async {
+    final colors = Palette.of(context);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('审计 · ${row['action'] ?? ''}'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _kvRow(colors, '动作', '${row['action'] ?? '—'}'),
+                _kvRow(colors, '会话', _sessionName(row['session_id']?.toString())),
+                _kvRow(colors, '空间', '${row['space_id'] ?? '—'}'),
+                _kvRow(colors, '条目', '${row['entry_id'] ?? '—'}'),
+                _kvRow(colors, '原因', '${row['reason'] ?? '—'}'),
+                _kvRow(colors, '时间', '${row['created_at'] ?? '—'}'),
+                if (row['trace_id'] != null) _kvRow(colors, 'Trace', '${row['trace_id']}'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('关闭')),
+        ],
+      ),
+    );
+  }
+
+  Widget _auditTab(AppColors colors) {
+    final rows = _visibleAudit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: Row(
             children: [
-              Pill(label: row['action']?.toString() ?? '', tone: Tone.idle),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('${row['reason'] ?? ''}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: colors.text2)),
+              Text('动作', style: TextStyle(fontSize: 10, color: colors.text3)),
+              const SizedBox(width: 6),
+              DropdownButton<String>(
+                value: _auditAction,
+                isDense: true,
+                style: TextStyle(fontSize: 10.5, color: colors.text2),
+                items: _auditActions
+                    .map((value) => DropdownMenuItem(
+                          value: value,
+                          child: Text(value == 'all' ? '全部' : value, style: const TextStyle(fontSize: 10.5)),
+                        ))
+                    .toList(),
+                onChanged: _busy
+                    ? null
+                    : (value) async {
+                        if (value == null) return;
+                        setState(() => _auditAction = value);
+                        await _reloadAudit();
+                      },
               ),
-              if (row['space_id'] != null)
-                Text('${row['space_id']}', style: TextStyle(fontSize: 9, color: colors.text3)),
-              const SizedBox(width: 8),
-              Text(relativeTime(row['created_at']?.toString()), style: TextStyle(fontSize: 9, color: colors.text3)),
+              const SizedBox(width: 14),
+              Text('会话', style: TextStyle(fontSize: 10, color: colors.text3)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: DropdownButton<String?>(
+                  value: _auditSessionId,
+                  isDense: true,
+                  isExpanded: true,
+                  style: TextStyle(fontSize: 10.5, color: colors.text2),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('全部', style: TextStyle(fontSize: 10.5))),
+                    ...widget.store.sessions.map((session) => DropdownMenuItem<String?>(
+                          value: session.id,
+                          child: Text(session.name, style: const TextStyle(fontSize: 10.5), overflow: TextOverflow.ellipsis),
+                        )),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) async {
+                          setState(() => _auditSessionId = value);
+                          await _reloadAudit();
+                        },
+                ),
+              ),
+              Text('${rows.length} 条', style: TextStyle(fontSize: 9.5, color: colors.text3)),
             ],
           ),
-        );
-      },
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? const EmptyState(icon: Icons.receipt_long_outlined, title: '暂无审计记录')
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) {
+                    final row = rows[index];
+                    final denied = row['action'] == 'denied';
+                    return InkWell(
+                      onTap: () => _showAuditDetail(row),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            Pill(label: row['action']?.toString() ?? '', tone: denied ? Tone.error : Tone.idle),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${row['reason'] ?? ''}·${_sessionName(row['session_id']?.toString())}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 10.5, color: colors.text2),
+                              ),
+                            ),
+                            if (row['space_id'] != null)
+                              Text('${row['space_id']}', style: TextStyle(fontSize: 9, color: colors.text3)),
+                            const SizedBox(width: 8),
+                            Text(relativeTime(row['created_at']?.toString()),
+                                style: TextStyle(fontSize: 9, color: colors.text3)),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 

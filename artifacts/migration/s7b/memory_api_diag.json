@@ -1,0 +1,141 @@
+{
+  "model": {
+    "status": 200,
+    "body": {
+      "id": "model_440ad17752220afd",
+      "display_name": "S7b 模型",
+      "provider": "openai-compatible",
+      "base_url": "http://127.0.0.1:9/v1",
+      "model_id": "s7b-model",
+      "credential_ref": null,
+      "context_limit": 128000,
+      "max_output": 8192,
+      "timeout_s": 180.0,
+      "params": {},
+      "capabilities": {},
+      "enabled": true,
+      "created_at": "2026-11-30T19:36:50.741+00:00",
+      "updated_at": "2026-11-30T19:36:50.741+00:00"
+    }
+  },
+  "session": {
+    "status": 200,
+    "body": {
+      "id": "sess_6218a137f0461761",
+      "name": "S7b 记忆会话 81302e",
+      "model_config_id": "model_440ad17752220afd",
+      "model_snapshot": {
+        "model_config_id": "model_440ad17752220afd",
+        "display_name": "S7b 模型",
+        "provider": "openai-compatible",
+        "base_url": "http://127.0.0.1:9/v1",
+        "model_id": "s7b-model",
+        "context_limit": 128000,
+        "max_output": 8192,
+        "timeout_s": 180.0,
+        "params": {},
+        "capabilities": {}
+      },
+      "workspace_path": null,
+      "system_prompt": "",
+      "permissions": {
+        "read": true,
+        "write": false,
+        "terminal": false,
+        "dangerous": false
+      },
+      "memory_enabled": false,
+      "status": "idle",
+      "connection_state": "unknown",
+      "connection_detail": null,
+      "last_connected_at": null,
+      "archived": false,
+      "adapter_type": "pydantic_ai",
+      "agent_id": "agent_5a912080a46dedb0",
+      "agent_snapshot": {
+        "id": "agent_5a912080a46dedb0",
+        "name": "S7b 记忆会话 81302e 的配置",
+        "role": "worker",
+        "description": "",
+        "model_config_id": "model_440ad17752220afd",
+        "adapter_type": "pydantic_ai",
+        "system_prompt": "",
+        "tool_policy": {},
+        "permissions": {
+          "read": true,
+          "write": false,
+          "terminal": false,
+          "dangerous": false
+        },
+        "default_workspace": null,
+        "memory_scope": "session"
+      },
+      "session_overrides": {},
+      "tool_policy": {},
+      "memory_scope": "session",
+      "created_at": "2026-11-30T19:36:51.182+00:00",
+      "updated_at": "2026-11-30T19:36:51.182+00:00"
+    }
+  },
+  "grant": {
+    "status": 200,
+    "body": {
+      "id": "mgrant_912f6bcb5a1cef41",
+      "session_id": "sess_6218a137f0461761",
+      "space_id": "default",
+      "permission": "write",
+      "mode": "persistent",
+      "expires_at": null,
+      "revoked_at": null,
+      "consumed_at": null,
+      "granted_by": "user",
+      "reason": null,
+      "created_at": "2026-11-30T19:36:55.518+00:00"
+    }
+  },
+  "entry": {
+    "status": 200,
+    "body": {
+      "id": "ment_6a7da89a8a92fdb9",
+      "space_id": "default",
+      "kind": "note",
+      "title": "S7b 条目 b39acd",
+      "content": "S7b 记忆条目内容：用于详情读取与硬删除验证。",
+      "source": "auto",
+      "contributed_session_id": "sess_6218a137f0461761",
+      "content_hash": "680eaab6696c4daf0ea681a621573801c336672a",
+      "lineage_id": null,
+      "created_at": "2026-11-30T19:36:56.093+00:00",
+      "updated_at": "2026-11-30T19:36:56.093+00:00",
+      "deleted_at": null
+    }
+  },
+  "scopes": [
+    {
+      "scope": "project-default",
+      "label": "项目记忆"
+    },
+    {
+      "scope": "session-sess_6218a137f0461761",
+      "label": "会话：S7b 记忆会话 81302e"
+    },
+    {
+      "scope": "session-sess_a594efd202971368",
+      "label": "会话：S7b 记忆会话 385a8e"
+    }
+  ],
+  "read_back": {
+    "status": 200,
+    "body": {
+      "scope": "project-default",
+      "name": "MEMORY.md",
+      "content": {
+        "path": "project-default/workbench/MEMORY.md",
+        "scope": "project-default",
+        "name": "MEMORY.md",
+        "content": "# S7b 记忆\n- 写入验证",
+        "version": "10"
+      }
+    }
+  }
+}
