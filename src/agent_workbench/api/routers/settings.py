@@ -38,7 +38,7 @@ async def get_setting(key: str, service: AppService = Depends(get_service)) -> d
 @router.put("/settings/{key}")
 async def set_setting(key: str, payload: SettingPayload, service: AppService = Depends(get_service), log=Depends(get_log)) -> dict:
     service.set_setting(key, payload.value)
-    log.write("audit", "setting_changed", key=key)
+    log.write("audit", "setting_changed", key=key, value=payload.value)
     return {"ok": True, "key": key, "value": payload.value}
 
 

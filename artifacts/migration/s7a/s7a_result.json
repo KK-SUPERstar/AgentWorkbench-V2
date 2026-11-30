@@ -1,0 +1,150 @@
+{
+  "ok": true,
+  "checks": {
+    "runs": [
+      {
+        "probe": "palette",
+        "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s7a_1796065686\\palette",
+        "probe_payload": {
+          "probe": "palette",
+          "at": "2026-11-30T19:08:09.579334Z",
+          "pid": 6992,
+          "palette_open": true,
+          "inspector_visible": false,
+          "inspector_width": 320.0,
+          "sidebar_width": 292.0,
+          "language_mode": "system",
+          "is_zh": true,
+          "theme_mode": "dark"
+        },
+        "capture": "G:\\AgentWorkbench\\artifacts\\migration\\s7a\\capture\\palette\\page0.png",
+        "capture_bytes": 46777,
+        "window_found": true,
+        "ui_exit_code": 0,
+        "backend_json_removed": true,
+        "audit_settings": []
+      },
+      {
+        "probe": "inspector",
+        "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s7a_1796065686\\inspector",
+        "probe_payload": {
+          "probe": "inspector",
+          "at": "2026-11-30T19:08:14.664325Z",
+          "pid": 40452,
+          "palette_open": false,
+          "inspector_visible": true,
+          "inspector_width": 320.0,
+          "sidebar_width": 292.0,
+          "language_mode": "system",
+          "is_zh": true,
+          "theme_mode": "dark"
+        },
+        "capture": "G:\\AgentWorkbench\\artifacts\\migration\\s7a\\capture\\inspector\\page0.png",
+        "capture_bytes": 37649,
+        "window_found": true,
+        "ui_exit_code": 0,
+        "backend_json_removed": true,
+        "audit_settings": []
+      },
+      {
+        "probe": "lang",
+        "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s7a_1796065686\\lang",
+        "probe_payload": {
+          "probe": "lang",
+          "at": "2026-11-30T19:08:20.017655Z",
+          "pid": 24092,
+          "palette_open": false,
+          "inspector_visible": false,
+          "inspector_width": 320.0,
+          "sidebar_width": 292.0,
+          "language_mode": "en",
+          "is_zh": false,
+          "theme_mode": "dark"
+        },
+        "capture": "G:\\AgentWorkbench\\artifacts\\migration\\s7a\\capture\\lang\\page0.png",
+        "capture_bytes": 34285,
+        "window_found": true,
+        "ui_exit_code": 0,
+        "backend_json_removed": true,
+        "audit_settings": [
+          {
+            "key": "language",
+            "value": "en"
+          }
+        ]
+      },
+      {
+        "probe": "theme",
+        "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s7a_1796065686\\theme",
+        "probe_payload": {
+          "probe": "theme",
+          "at": "2026-11-30T19:08:25.255609Z",
+          "pid": 43012,
+          "palette_open": false,
+          "inspector_visible": false,
+          "inspector_width": 320.0,
+          "sidebar_width": 292.0,
+          "language_mode": "system",
+          "is_zh": true,
+          "theme_mode": "light"
+        },
+        "capture": "G:\\AgentWorkbench\\artifacts\\migration\\s7a\\capture\\theme\\page0.png",
+        "capture_bytes": 35573,
+        "window_found": true,
+        "ui_exit_code": 0,
+        "backend_json_removed": true,
+        "audit_settings": [
+          {
+            "key": "theme",
+            "value": "light"
+          }
+        ]
+      },
+      {
+        "probe": "sidebar",
+        "root": "C:\\Users\\admin\\AppData\\Local\\Temp\\aw_s7a_1796065686\\sidebar",
+        "probe_payload": {
+          "probe": "sidebar",
+          "at": "2026-11-30T19:08:30.542920Z",
+          "pid": 14544,
+          "palette_open": false,
+          "inspector_visible": false,
+          "inspector_width": 320.0,
+          "sidebar_width": 340.0,
+          "language_mode": "system",
+          "is_zh": true,
+          "theme_mode": "dark"
+        },
+        "capture": "G:\\AgentWorkbench\\artifacts\\migration\\s7a\\capture\\sidebar\\page0.png",
+        "capture_bytes": 36202,
+        "window_found": true,
+        "ui_exit_code": 0,
+        "backend_json_removed": true,
+        "audit_settings": [
+          {
+            "key": "sidebar_width",
+            "value": "340"
+          },
+          {
+            "key": "inspector_width",
+            "value": "320"
+          },
+          {
+            "key": "layout_inspector_visible",
+            "value": "0"
+          }
+        ]
+      }
+    ],
+    "palette_open": true,
+    "inspector_visible": true,
+    "lang_mode": "en",
+    "lang_persisted": "en",
+    "theme_mode": "light",
+    "theme_persisted": "light",
+    "sidebar_width": 340.0,
+    "sidebar_persisted": "340",
+    "captures_present": true,
+    "clean_exits": true
+  }
+}

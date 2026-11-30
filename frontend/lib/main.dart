@@ -203,7 +203,7 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
 
   Future<void> _tryCapture() async {
     if (_captureStarted || widget.captureDir == null) return;
-    if (_store.backendStatus != BackendStatus.ready || _store.sessions.isEmpty) return;
+    if (_store.backendStatus != BackendStatus.ready) return;
     _captureStarted = true;
     await Future<void>.delayed(const Duration(seconds: 2));
     String? error;
@@ -268,6 +268,7 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
                 isDark: dark,
                 onToggleTheme: () => _store.setThemeMode(dark ? 'light' : 'dark'),
                 initialDialog: widget.initialDialog,
+                probe: widget.probe,
               ),
               builder: (context, child) {
                 // Lock text scaling: the Qt shell used a fixed 13px baseline.
