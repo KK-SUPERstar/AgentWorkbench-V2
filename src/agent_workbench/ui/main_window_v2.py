@@ -527,6 +527,8 @@ class MainWindowV2(QMainWindow):
         session = current.data(Qt.ItemDataRole.UserRole)
         if session is None:
             return
+        if session.id != self._current_session_id:
+            self.workbench.chat.scroll_bottom()
         self._current_session_id = session.id
         self._stream_text = ""
         self._load_chat()
@@ -540,7 +542,6 @@ class MainWindowV2(QMainWindow):
         messages = self.service.messages(self._current_session_id)
         tools = self.service.tool_calls(self._current_session_id)
         self.workbench.chat.set_data(messages, tools, self._stream_text)
-        self.workbench.chat.scroll_bottom()
 
     def _load_context(self, session) -> None:
         task = self._task_for(session.id)

@@ -215,7 +215,6 @@ class FocusWindowV2(QWidget):
         messages = self.service.messages(self.session_id)
         tools = self.service.tool_calls(self.session_id)
         self.chat.set_data(messages, tools, self._stream_text)
-        self.chat.scroll_bottom()
 
     def _send(self, text: str) -> None:
         if not text.strip():

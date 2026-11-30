@@ -642,6 +642,14 @@ class ChatView(QScrollArea):
         self._stream_label: QLabel | None = None
         self._messages: list[Any] = []
         self._tools: list[Any] = []
+        self._follow_latest = True
+        self.latest_button = QPushButton(t("回到最新消息", "Jump to latest"), self.viewport())
+        self.latest_button.adjustSize()
+        self.latest_button.hide()
+        self.latest_button.clicked.connect(self.scroll_bottom)
+        bar = self.verticalScrollBar()
+        bar.rangeChanged.connect(self._range_changed)
+        bar.valueChanged.connect(self._position_changed)
 
     def clear(self) -> None:
         while self.layout.count() > 1:
@@ -677,10 +685,12 @@ class ChatView(QScrollArea):
                 self._add(ToolCard(call))
         if stream:
             self._stream_label = self._add_stream(stream)
-        self.scroll_bottom()
+        self.layout.activate()
+        self.container.updateGeometry()
 
     def _add(self, widget: QWidget) -> None:
         self.layout.insertWidget(self.layout.count() - 1, widget)
+        widget.show()
 
     def _add_stream(self, text: str) -> QLabel:
         card = QFrame()
@@ -700,16 +710,31 @@ class ChatView(QScrollArea):
     def update_stream(self, text: str) -> None:
         if self._stream_label is not None:
             self._stream_label.setText(text)
-            self.scroll_bottom()
-            return
-        self.set_data(self._messages, self._tools, text)
+        elif text:
+            self._stream_label = self._add_stream(text)
 
     def scroll_bottom(self) -> None:
-        def apply() -> None:
-            bar = self.verticalScrollBar()
-            bar.setValue(bar.maximum())
+        self._follow_latest = True
+        self.latest_button.hide()
+        bar = self.verticalScrollBar()
+        bar.setValue(bar.maximum())
 
-        QTimer.singleShot(0, apply)
+    def _range_changed(self, minimum: int, maximum: int) -> None:
+        if self._follow_latest:
+            self.verticalScrollBar().setValue(maximum)
+
+    def _position_changed(self, value: int) -> None:
+        self._follow_latest = value == self.verticalScrollBar().maximum()
+        self.latest_button.setVisible(not self._follow_latest)
+        if not self._follow_latest:
+            self.latest_button.raise_()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.latest_button.move(
+            self.viewport().width() - self.latest_button.width() - 16,
+            self.viewport().height() - self.latest_button.height() - 12,
+        )
 
 
 class Composer(QFrame):
