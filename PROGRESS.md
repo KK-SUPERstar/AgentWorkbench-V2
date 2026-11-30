@@ -274,3 +274,35 @@
 - 主窗口会话右键可选择保留或抹除专属记忆。两种模式都会先阻止该会话接收新工作、等待 Worker 关闭，再清除本地聊天、模型历史和 Adapter 映射。外部平台历史和登录账号保留。
 - Migration 9 保存删除请求、用户选择与完成时间。跨存储清理中断时按原选择重试，启动时先恢复未完成删除。保留的文件可在记忆页“已删除会话记忆”查看、导入或永久删除。
 - 验证见 `tests/test_session_deletion.py`。测试使用隔离 SQLite 数据、官方历史和记忆存储、实际 Runtime 和 Qt 离屏窗口。运行中删除通过本机 HTTP 连接验证请求中断，覆盖待执行消息、独立窗口关闭、共享作用域隔离、双路线本地映射、归档导入与失败重启恢复。全套回归 119 项通过。
+
+## 延迟选择项目工作区（2026-11-30 收尾）
+
+- 设计事实源：`docs/design/workspace-binding/AUDIT-and-DESIGN.md`；证据：`artifacts/acceptance/workspace-binding/`。
+- 去掉三处静默 `Path.cwd()` 回退（`session_worker`、`codex_native`、`web_agent`）；无工作区会话为「仅聊天」：工具不挂载，兜底调用返回 `NO_WORKSPACE` denied 并发 `workspace_required` 事件；Codex/Web 在无目录时于拉起子进程/开浏览器之前明确失败，不产生外部副作用。
+- `AppService` 新增 `set_session_workspace` / `authorize_session_permission` / `revoke_session_permission` / `session_permission_grants`；繁忙（running/queued/tool）拒绝切换；切换根目录撤销 write/terminal 授权；移除工作区先撤权再置空；快照只在 Turn 开头读取，变更只影响下一 Turn。
+- 新增事件 kind：`session_workspace_changed` / `session_permission_granted` / `session_permission_revoked` / `workspace_required`；复用既有 `permission_grants` 表，无新 Migration。
+- UI 接线：新建会话可不选目录、Composer 项目面板切换目录与授权、缺目录时提示选择文件夹；5 张真实离屏截图见验收目录。
+- 测试：`tests/test_workspace_lifecycle.py`、`tests/test_workspace_ui.py`、`tests/test_new_agent_dialog_routes.py`；中间一轮曾有 2 项路由测试失败，修复后全套回归通过（见本轮收尾汇总）。
+
+## 长期记忆 M0：空间/条目/授权/审计（2026-11-30 收尾）
+
+- 设计事实源：`docs/design/memory/AUDIT-AND-MODEL.md`；证据：`artifacts/acceptance/memory/`（含 7 张记忆中心截图）。
+- Migration 10 新增 `memory_spaces` / `memory_entries` / `memory_grants` / `memory_access_log` / `memory_workgroup_members` / `memory_settings`；条目为事实源，官方 `memory_files` 仅作注入投影，可随时重建。
+- `application/memory_policy.py` 是全工程唯一授权判定点：默认拒绝、read/write grant、once/timed/persistent 三模式、once 注入即消费、每次判定（含 denied）写审计；工作组 > 项目 > 会话顺序拼接。
+- 安全收口：agent_builder 不再挂载 harness `Memory` capability（其自带四工具可绕过授权）；Agent 工具集无任何记忆入口，记忆只经服务层判定后注入 instructions；自动记录只写本会话空间且不自动获得读取权。
+- 自动记录流水线：turn 完成后经 `memory_record_provider` 回调确定性提炼（不调模型），受 `memory_settings.auto_record` 开关控制，写失败不阻断 turn 收尾。
+- 会话删除三选一（keep / purge_session_only / purge_all）与新空间模型对齐；换模型不影响授权。
+- UI：新增 `ui/memory_center.py` 记忆中心（会话/项目/工作组空间、归档、授权管理、访问审计、记忆设置）。
+- 测试：`test_memory_policy.py`、`test_memory_lifecycle.py`、`test_memory_agent_surface.py`、`test_memory_center_ui.py`；M0 轮次 183 passed / 1 skipped。
+
+## 浮动执行状态条（UI V3 先行项，2026-11-30 收尾）
+
+- 设计与报告：`docs/design/ui-v3-chat/status-bar/DESIGN.md`、`artifacts/acceptance/ui-v3-chat/status-bar/REPORT.md`。
+- 新增 `ui/execution_status_bar.py`：事件归一（THINKING/GENERATING/TOOL_RUNNING/STOPPING/COMPLETED/FAILED）、每会话有界缓存 32 条、停止态只读复用 UiBridge、点击打开现有 Inspector；主窗口与 Focus 窗口同构居中、与 Composer 同宽对齐。
+- 实测：事件→槽 P95 2.18ms、重绘 P95 2.32ms、空闲 CPU 增量 0.00%；9 张真实窗口/组件截图；`tests/test_execution_status_bar.py` 12 项。
+- 已知边界：WAITING_APPROVAL 无真实事件来源、INTERRUPTED 无 emitter、Web 路线无 delta 不迁移 GENERATING、淡入淡出受 Qt 能力限制未实现。
+
+## 本轮收尾汇总（2026-11-30）
+
+- 三条功能流（工作区绑定 / 记忆 M0 / 状态条）合流在同一工作树，共享 `service.py`、`session_worker.py`、`main_window_v2.py` 等文件，按功能流分多次提交。
+- 恢复后复跑全量：**192 passed, 1 skipped（128s）**，`compileall src` 通过；证据 `artifacts/acceptance/memory/pytest-resume.txt`。
