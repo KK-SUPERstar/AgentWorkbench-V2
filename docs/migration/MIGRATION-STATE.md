@@ -48,7 +48,7 @@
 - [x] S4 拓扑 / 任务 / 监督 / 记忆中心 / 设置 五大页面（5 页真实数据 + `--capture` 渲染图，`s4_ui_result.json` ok=true）
 - [x] S5 全部对话框（模型、Agent 配置、新建会话、协作 Builder、订阅、账号、记忆归档、删除会话、人工核验）——8 个对话框真实渲染 + REST 写路径验收通过（`s5_ui_result.json` ok=true）
 - [x] S6 七类日志 + 崩溃报告：后端执行事件镜像 agent/tool、前端 comm/process/perf/crash、跨进程同 trace（两侧验收 ok=true）
-- [ ] S7 测试与真实验收、旧 GUI 移除
+- [~] S7 全量验收与旧 GUI 移除（进行中）：pytest 330 passed/1 skipped；功能清单逐项核对完成（70 项：33 已迁移 / 23 部分 / 13 缺失 / 1 不适用）；已补外壳基础设施：i18n 机制与语言广播、主题三态与启动读取、侧栏宽度持久化、全局快捷键、命令面板、Inspector；S7a 交互验收未通过（probe 未产出），13 项缺失功能多数未补，旧 GUI 未移除。
 
 ### 未解决项与下一步
 
@@ -57,7 +57,12 @@
 - S4 已完成并验收：拓扑画布/布局持久化、任务预算与恢复核验、监督增改删/digest/告警、记忆条目与授权写路径、守卫策略与主题落库。
 - S5 已完成并验收：8 个对话框各自真实启动并渲染（`--dialog=` 钩子 + `RepaintBoundary` 读回 64–90KB），模型探测三项通过，Agent/会话/协作/订阅/Web 账号/归档写路径全部落库。
 - S6 已完成并验收：七类日志字段完整（含统一 Trace/Session/Task/Turn ID），前端崩溃报告含堆栈与最后执行位置，UI 与后端记录可用同一 trace 关联（36 条）。
-- 下一步：S7 全量验收（pytest、功能清单逐项核对、旧 GUI 移除与依赖清理）。
+- S7 现状（未完成，不可移除旧 GUI）：
+  - 已通过：`pytest -q` 330 passed / 1 skipped；清单逐项比对完成（`01-FEATURE-INVENTORY` 实际 70 项：33 MIGRATED、23 PARTIAL、13 MISSING、1 N_A）。
+  - 已实现但未验收：i18n 机制（`AppStore.isZh/t/setLanguage`，外壳/顶栏/侧栏已接入）、主题三态 system/dark/light + 启动读取、侧栏宽度拖拽与 `settings.sidebar_width` 持久化、Ctrl+K/Ctrl+Shift+N/Ctrl+Shift+I/Ctrl+1..6、命令面板 `ui/dialogs/command_palette.dart`、Inspector `ui/workbench/inspector.dart`；`flutter build windows --release` 通过。
+  - 验收脚本 `scripts/acceptance_ui_s7a.py` 已写，但 `ui_probe.json` 未产出、无 `--capture` 截图（空数据 root 不满足 capture 条件）→ S7a 未通过，需补 probe 时序/种子数据后复验。
+  - 未补的缺失项：托盘（B1-07/B9-07）、独立会话窗口（B8-09）、MEMORY.md 编辑对话框（B8-06）、Spark 柱状图（B4-04）、记忆事件刷新（B6-10）、工作目录必需提示（B8-11）、启动闪屏（B1-10）及 23 项 PARTIAL 的细节。
+  - 结论：旧 GUI（`src/agent_workbench/ui/`）与 PySide6/qasync 依赖必须保留，待 S7 完整验收后再移除。
 
 ## 关键证据及证据分析
 
@@ -101,4 +106,5 @@
 - `frontend/lib/ui/dialogs/` 8 个对话框文件（模型/Agent/新建会话/协作/订阅/账号/会话确认框）
 - `scripts/acceptance_ui_s5.ps1` S5 验收脚本（对话框渲染 + 写路径）
 - `scripts/acceptance_logs_s6.py`、`scripts/acceptance_ui_s6.py` S6 日志/崩溃验收脚本
-- `artifacts/migration/s2|s3|s4|s5/` 截图、渲染图与结果 JSON
+- `scripts/acceptance_ui_s7a.py` S7a 外壳交互验收脚本（probe: palette/inspector/lang/theme/sidebar，当前未通过）
+- `artifacts/migration/s2|s3|s4|s5|s6/` 截图、渲染图与结果 JSON

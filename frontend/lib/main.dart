@@ -37,6 +37,7 @@ if (args.contains('--selftest')) {
     initialPage: _argInt(args, '--page'),
     captureDir: _argValue(args, '--capture'),
     initialDialog: _argValue(args, '--dialog'),
+    probe: _argValue(args, '--probe'),
   ));
   if (args.contains('--crash-test')) {
     // Acceptance hook: raises a real framework error so the crash pipeline
@@ -122,6 +123,7 @@ class AgentWorkbenchApp extends StatefulWidget {
     this.initialPage = 0,
     this.captureDir,
     this.initialDialog,
+    this.probe,
   });
 
   /// Test hook: launch directly on a page (`--page=1..5`) for per-page capture.
@@ -135,6 +137,9 @@ class AgentWorkbenchApp extends StatefulWidget {
   /// Test hook: open a dialog after the backend is ready (`--dialog=model`).
   final String? initialDialog;
 
+  /// Test hook: run one interaction (`--probe=palette|inspector|lang|theme|sidebar`).
+  final String? probe;
+
   @override
   State<AgentWorkbenchApp> createState() => _AgentWorkbenchAppState();
 }
@@ -143,7 +148,6 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
   late final BackendSupervisor _supervisor = BackendSupervisor();
   late final AppStore _store = AppStore(supervisor: _supervisor);
   final _captureKey = GlobalKey();
-  bool _dark = true;
   bool _captureStarted = false;
   late final AppLifecycleListener _lifecycle;
   Timer? _perfTimer;
@@ -240,31 +244,42 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = _dark ? AppColors.dark : AppColors.light;
-    return Palette(
-      colors: colors,
-      isDark: _dark,
-      child: RepaintBoundary(
-        key: _captureKey,
-        child: MaterialApp(
-          title: 'AgentWorkbench',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.build(colors, dark: _dark),
-          home: Shell(
-            store: _store,
-            isDark: _dark,
-            onToggleTheme: () => setState(() => _dark = !_dark),
-            initialDialog: widget.initialDialog,
+    // Store-driven: theme mode and language changes rebuild the whole tree,
+    // which is the Flutter equivalent of the Qt "rebuild for theme" patch.
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        final mode = _store.themeMode;
+        final dark = mode == 'system'
+            ? MediaQuery.platformBrightnessOf(context) == Brightness.dark
+            : mode == 'dark';
+        final colors = dark ? AppColors.dark : AppColors.light;
+        return Palette(
+          colors: colors,
+          isDark: dark,
+          child: RepaintBoundary(
+            key: _captureKey,
+            child: MaterialApp(
+              title: 'AgentWorkbench',
+              debugShowCheckedModeBanner: false,
+              theme: AppTheme.build(colors, dark: dark),
+              home: Shell(
+                store: _store,
+                isDark: dark,
+                onToggleTheme: () => _store.setThemeMode(dark ? 'light' : 'dark'),
+                initialDialog: widget.initialDialog,
+              ),
+              builder: (context, child) {
+                // Lock text scaling: the Qt shell used a fixed 13px baseline.
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
+            ),
           ),
-          builder: (context, child) {
-            // Lock text scaling: the Qt shell used a fixed 13px baseline.
-            return MediaQuery(
-              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-        ),
-      ),
+        );
+      },
     );
   }
 }

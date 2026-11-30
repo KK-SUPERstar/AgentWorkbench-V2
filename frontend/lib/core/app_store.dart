@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 
@@ -34,8 +35,13 @@ class AppStore extends ChangeNotifier {
   String? _lastError;
   BackendStatus _backendStatus = BackendStatus.stopped;
   String _backendDetail = '';
-  SocketState _socketState = SocketState.disconnected;
+SocketState _socketState = SocketState.disconnected;
   bool _draining = false;
+  String _languageMode = 'system';
+  String _themeMode = 'dark';
+  double _sidebarWidth = 292;
+  double _inspectorWidth = 320;
+  bool _inspectorVisible = false;
 
   ApiClient? get api => _api;
   List<SessionModel> get sessions => _sessions;
@@ -80,11 +86,12 @@ class AppStore extends ChangeNotifier {
     supervisor.onLog = (stream, line) {
       if (stream == 'stderr') debugPrint('[backend] $line');
     };
-    final ok = await supervisor.start();
+final ok = await supervisor.start();
     if (!ok) return;
     _api = ApiClient(baseUrl: supervisor.baseUrl, token: supervisor.token);
     _bindSocket();
     await refreshSessions();
+    await loadPreferences();
   }
 
   void _bindSocket() {
@@ -174,8 +181,92 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setPage(int value) {
+void setPage(int value) {
     _page = value;
+    notifyListeners();
+  }
+
+  // ---- language / theme / layout ---------------------------------------
+  String get languageMode => _languageMode;
+  String get themeMode => _themeMode;
+  double get sidebarWidth => _sidebarWidth;
+  double get inspectorWidth => _inspectorWidth;
+  bool get inspectorVisible => _inspectorVisible;
+
+  /// `system` follows the OS locale, matching the legacy `i18n.language()`.
+  bool get isZh {
+    if (_languageMode == 'zh') return true;
+    if (_languageMode == 'en') return false;
+    return Platform.localeName.toLowerCase().startsWith('zh');
+  }
+
+  String t(String zh, String en) => isZh ? zh : en;
+
+  Future<void> setLanguage(String mode) async {
+    if (mode != 'system' && mode != 'zh' && mode != 'en') return;
+    _languageMode = mode;
+    notifyListeners();
+    await _saveSetting('language', mode);
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    if (mode != 'system' && mode != 'dark' && mode != 'light') return;
+    _themeMode = mode;
+    notifyListeners();
+    await _saveSetting('theme', mode);
+  }
+
+  void setSidebarWidth(double value) {
+    _sidebarWidth = value.clamp(220.0, 420.0).toDouble();
+    notifyListeners();
+  }
+
+  void setInspectorWidth(double value) {
+    _inspectorWidth = value.clamp(260.0, 520.0).toDouble();
+    notifyListeners();
+  }
+
+  void toggleInspector([bool? visible]) {
+    _inspectorVisible = visible ?? !_inspectorVisible;
+    notifyListeners();
+  }
+
+  Future<void> saveLayout() async {
+    await _saveSetting('sidebar_width', '${_sidebarWidth.round()}');
+    await _saveSetting('inspector_width', '${_inspectorWidth.round()}');
+    await _saveSetting('layout_inspector_visible', _inspectorVisible ? '1' : '0');
+  }
+
+  Future<void> _saveSetting(String key, String value) async {
+    try {
+      await _api?.put('/settings/$key', body: {'value': value});
+    } catch (_) {
+      // Persistence must never break the UI.
+    }
+  }
+
+  Future<void> loadPreferences() async {
+    final api = _api;
+    if (api == null) return;
+    Future<String> read(String key) async {
+      try {
+        final data = await api.setting(key);
+        return (data['value'] ?? '').toString();
+      } catch (_) {
+        return '';
+      }
+    }
+
+    final language = await read('language');
+    if (language.isNotEmpty) _languageMode = language;
+    final theme = await read('theme');
+    if (theme.isNotEmpty) _themeMode = theme;
+    final sidebar = double.tryParse(await read('sidebar_width'));
+    if (sidebar != null) _sidebarWidth = sidebar.clamp(220.0, 420.0).toDouble();
+    final inspector = double.tryParse(await read('inspector_width'));
+    if (inspector != null) _inspectorWidth = inspector.clamp(260.0, 520.0).toDouble();
+    final visible = await read('layout_inspector_visible');
+    if (visible.isNotEmpty) _inspectorVisible = visible == '1' || visible.toLowerCase() == 'true';
     notifyListeners();
   }
 
