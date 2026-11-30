@@ -422,6 +422,8 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
                         Wrap(spacing: 6, children: [
                           Pill(label: selected.status, tone: _tone(selected.status)),
                           if (_budget?['blocked'] == true) const Pill(label: '预算已阻塞', tone: Tone.error),
+                          Pill(label: '负责人 ${_ownerName(selected.ownerSessionId)}', tone: Tone.idle),
+                          Pill(label: '进度 ${_percent(selected)}%', tone: Tone.brand),
                         ]),
                         const SizedBox(height: 6),
                         Text('ID：${selected.id}', style: TextStyle(fontSize: 9.5, color: colors.text3)),
