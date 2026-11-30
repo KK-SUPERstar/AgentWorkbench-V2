@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "marker": "C:\\Users\\admin\\AppData\\Local\\AgentWorkbench\\tray_hint_shown",
+  "window_found": true,
+  "window_class": "FLUTTER_RUNNER_WIN32_WINDOW",
+  "marker_after_start": true,
+  "alive_after_close": true,
+  "visible_after_close": false,
+  "window_alive_after_close": true,
+  "alive_after_second_close": true,
+  "restored_visible": true,
+  "ui_exit_code": 1,
+  "backend_removed": true,
+  "phase2": {
+    "ok": true,
+    "window_found": true,
+    "hint_not_repeated": true,
+    "hidden": true,
+    "exit_code": 0,
+    "backend_removed": true
+  }
+}
