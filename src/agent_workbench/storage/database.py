@@ -64,6 +64,16 @@ class Database:
         finally:
             conn.close()
 
+    def execute_count(self, sql: str, params: Sequence[Any] = ()) -> int:
+        """Run a statement and return its affected-row count (INSERT/UPDATE/DELETE)."""
+        conn = self.connect()
+        try:
+            cur = conn.execute(sql, params)
+            conn.commit()
+            return int(cur.rowcount if cur.rowcount is not None else 0)
+        finally:
+            conn.close()
+
     def executemany(self, sql: str, rows: Sequence[Sequence[Any]]) -> None:
         conn = self.connect()
         try:

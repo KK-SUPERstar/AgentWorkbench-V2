@@ -2017,7 +2017,7 @@ class MemoryGrantRepository:
         if permission:
             clauses.append("permission=?")
             params.append(permission)
-        cur = self.db.execute(
+        cur = self.db.execute_count(
             f"UPDATE memory_grants SET revoked_at=? WHERE " + " AND ".join(clauses),
             params,
         )
@@ -2032,7 +2032,7 @@ class MemoryGrantRepository:
 
     def prune_expired(self, *, now_iso: str) -> int:
         """Mark expired non-revoked grants revoked. Returns affected count."""
-        cur = self.db.execute(
+        cur = self.db.execute_count(
             "UPDATE memory_grants SET revoked_at=? "
             "WHERE revoked_at IS NULL AND expires_at IS NOT NULL AND expires_at <= ?",
             (now_iso, now_iso),
