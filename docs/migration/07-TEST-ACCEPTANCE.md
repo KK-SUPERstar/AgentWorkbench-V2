@@ -58,7 +58,7 @@
 | 2026-12-01 | S7d | `scripts/acceptance_ui_s7b.py` 回归 4 页 + `s7b3_markdown.py`（73,307 B）+ `s7b3_printwindow.py`（5,184,054 B BMP / 61,489 B PNG） | 全部 ok=true |
 ## 4. 已知不验收项（如存在）
 
-- B8-09 独立会话窗口：Dart 第二入口、原生 `SessionWindow`、`agent_workbench/windows` 通道均已完成，但第二个 Flutter 引擎间歇 `0xC0000005`（ISSUE-022，含最小入口复现）；默认构建关闭该能力（`supportsSessionWindows=false`），待引擎侧修复或改「单引擎多 View」后打开 `AW_SESSION_WINDOWS=1` 复验。
+- B8-09 独立会话窗口：**延期交付**（用户决定，2026-12-01）。第二引擎间歇 `0xC0000005`（ISSUE-022，含最小入口复现）；实现/通道/开关保留、默认禁用（`supportsSessionWindows=false`），不计入 r11 本次验收门槛。
 - B1-07/B9-07 托盘、B2-02 Markdown：**本轮已转正**，不再是已知不验收项（证据见下表）。
 - 真实第三方模型流式（DeepSeek/Ark/OpenAI）：沿用 P0 证据，本轮未重复调用。
 - WS 断线重连的前端交互：S2 已实现重连逻辑，未做真实断线实测。
