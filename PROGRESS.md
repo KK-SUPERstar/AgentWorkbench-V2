@@ -185,10 +185,10 @@
 - `scripts/codex_e2e.py --timeout 60`：真实建会话 → `turn/start` → 60s 无助手消息 → `stop_session` → turn `cancelled`、session `idle`；报告 `codex_native_e2e.json`。
 - GUI：`codex_gui_main.png`（工具栏“Codex 账号”）、`codex_gui_account.png`（已登录/未登录、共享/独立切换）、`codex_gui_new_session.png`（Native Agent 选中后模型锁定为 Codex）。
 
-### 阻塞（如实记录）
+### 网络限制与后续验收（如实记录）
 
-- 本机 `chatgpt.com:443` 与 `api.openai.com` 均不可达（TCP 不通、HTTP 超时），因此 `turn/start` 之后模型请求没有返回；未用任何第三方模型替代验收。
-- 需要用户在可访问 ChatGPT 的网络下点一次“浏览器登录/设备码登录”，再发一条消息，即可完成 P8 的模型回合验收。
+- 当时本机 `chatgpt.com:443` 与 `api.openai.com` 均不可达（TCP 不通、HTTP 超时），`turn/start` 之后模型请求没有返回；未用任何第三方模型替代验收。
+- 后续已通过本机 Codex 的真实回合完成 P8 模型验收，证据见 `artifacts/acceptance/session_centric/R5_E2E.md`；`chatgpt.com` 网页登录回调仍未单独验证。
 
 ### 验收口径
 
@@ -253,7 +253,7 @@
 5. 为 `apply_patch` 增加真实模型端到端缓存/冲突验收，并处理目标文件被外部修改时的失效策略。
 6. 完成手动压缩/重置、压缩事件留档、记忆 TTL/来源/冲突提示与项目实体表。
 7. Web Agent 后续：补 Web→API 协作往返、文件上传、模型切换实测；按需做自定义平台选择器编辑与账号目录清理入口。
-8. 联网后完成 P8 模型回合验收：GUI 登录 → 发一条消息看流式输出、工具调用、停止与续聊；再补一次 Codex 与 API Agent 的协作往返。验收通过后再决定是否加逐次审批弹窗。
+8. P8 模型回合已验收；剩余补一次 Codex 与 API Agent 的协作往返、`chatgpt.com` 网页登录回调验证；再决定是否加逐次审批弹窗。
 9. 以“Agent 能否真正干活 + 软件是否好用”为唯一判断标准继续迭代：启动速度、内存、界面响应、多 Agent 协作效率、操作步数；不影响核心功能的问题记为技术债务，不扩建基础设施。
 
 
