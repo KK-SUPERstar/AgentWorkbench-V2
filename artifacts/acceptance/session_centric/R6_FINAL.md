@@ -2,7 +2,7 @@
 
 日期：2026-11-30。仓库 `G:\AgentWorkbench`，分支 `main`。本批只补验收证据、文档与 Git 收尾，不改运行时语义。
 
-> 监督复核状态：R6 首轮裁决不通过（B1 PROGRESS 过期、B2 patch 缺二进制、C1 快照 CRLF）。本文件已按三项阻塞修复，当前为**修复完成、待监督复验**；在复验通过前不标记 R6 通过。
+> 监督复核状态：R6 首轮裁决不通过（B1 PROGRESS 过期、B2 patch 缺二进制、C1 快照 CRLF）；三项阻塞修复后，独立监督 Agent 已于 2026-11-30 复验通过。最终结论：**R0–R6 通过，五项已知边界未验收**。首轮问题与修复过程保留在下方，作为审计记录。
 
 ## 1. 决策与范围确认
 
@@ -24,7 +24,7 @@
 | R3 | 多协作拓扑平行边、delivery trace/chain、拓扑冒烟 | 通过 |
 | R4 | 会话中心命名、订阅创建/恢复、Wake/历史补读/Recovery 冒烟、回复 delivery 断言 | 通过 |
 | R5 | 真实 Codex 单轮、多会话/多协作/自动唤醒/多轮、跨进程重启续读 | 有条件通过；R6 补长时间空闲与崩溃窗口 |
-| R6 | 10 分钟空闲 soak、真实强杀恢复、文档、快照、Git | 修复完成，待监督复验 |
+| R6 | 10 分钟空闲 soak、真实强杀恢复、文档、快照、Git | **通过（监督复验）** |
 
 ## 3. R6 补充验收
 
@@ -98,8 +98,8 @@ CRASH_RECOVERY_OK turn_6ed01c1f398cd516
 ### B1 PROGRESS 过期状态
 
 - 删除“P6 改动未提交”和硬编码旧提交，改为以 `git log -1` 为准。
-- 当前阶段改为 P0–P9 通过（P5 三项待补测、P8 模型回合已真实通过）；Session-Centric 明确为 R0–R5 通过、R6 修复完成待复验。
-- 阶段门禁新增 Session-Centric 行；R6 状态不提前写“通过”。
+- 当前阶段改为 P0–P9 通过（P5 三项待补测、P8 模型回合已真实通过）；修复阶段曾明确为 R0–R5 通过、R6 修复完成待复验，复验通过后已更新为 R0–R6 通过。
+- 阶段门禁新增 Session-Centric 行；修复阶段不提前写“通过”，复验后才更新为通过。
 
 ### B2 final.patch 缺二进制
 
@@ -112,3 +112,14 @@ CRASH_RECOVERY_OK turn_6ed01c1f398cd516
 - 不再使用会触发换行转换的打包方式；按 `git ls-files` 从工作树逐文件读取原始字节写入 ZIP，保留 LF。
 - ZIP 解压后逐文件 SHA256 与 HEAD blob 比对；`PROGRESS.md`、`runtime/subscriptions.py`、`R6_FINAL.md`、ADR 的 CRLF 计数为 0。
 - 快照 README 记录基线、目标提交、恢复命令、SHA256、验证结果与排除目录。
+
+## 8. 监督复验结论
+
+2026-11-30，独立监督 Agent 对 B1/B2/C1 修复后的 HEAD 复验，结论为 **R6 通过，R0–R6 全部通过；五项已知边界未验收**。
+
+- B1：`PROGRESS.md` 的旧提交、P6 未提交、P8 两处“联网后完成”待办均已清除；当前阶段与阶段门禁改为 R0–R6 通过，最近提交改为动态 `git log -1`。
+- B2：`final.patch` 使用 `git diff --binary --full-index 625c91e..<final-head> --output=final.patch` 生成；42 个 `GIT binary patch` 块，独立克隆实际 apply 后 `write-tree` 与目标 HEAD tree 一致，278/278 文件。
+- C1：ZIP 按 HEAD blob 原始字节写入，278/278 条目，与 `manifest.sha256` 全量 SHA256 匹配，文本 CRLF 为 0。
+- 五项边界保持未验收：UI 复杂交互仍 offscreen 冒烟；外部 Adapter 断线未做网络故障注入；`wake_ledger` 24h 未长跑；拓扑未升级每协作独立图层；`idx_inbox_collab_event` 仍是启动时临时兼容措施，Migration 9 正式纳入迁移体系。
+- 600 秒空闲 soak 只证明空闲不调用模型，不等同真实账号长期通信验收。
+- 本节状态更新提交后，按同一流程重新生成补丁、ZIP、manifest 与快照 README；最终目标提交与校验值以快照 README 为准，避免收尾工件与 Git 提交循环依赖。
