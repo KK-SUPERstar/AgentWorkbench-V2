@@ -202,3 +202,21 @@
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。
 - `frontend/`（Flutter）整体入库，`frontend/build/`、`.dart_tool/` 由 `.gitignore` 排除（S2 补充规则）。
 - 生成的日志目录 `logs/` 不入库（S1 补充 `.gitignore`）。
+
+## S7e 旧 GUI 移除（2026-12-01）
+
+删除：
+- `src/agent_workbench/ui/`（27 个 .py，13,312 行，含主窗口 v2、工作台、拓扑、任务、监督、记忆中心与约 15 个对话框）。
+- `src/agent_workbench/app.py`（Qt 入口）。
+- `tests/` 下 10 个纯 Qt 测试：`test_chat_scroll.py`、`test_composer_stop.py`、`test_error_card_integration.py`、`test_error_card_ui.py`、`test_execution_status_bar.py`、`test_memory_acceptance.py`、`test_memory_center_ui.py`、`test_memory_interactions.py`、`test_new_agent_dialog_routes.py`、`test_workspace_ui.py`；`test_session_deletion.py` 删掉末尾 Qt 用例，保留 3 条真实后端用例。
+- `scripts/acceptance_p1_ui.py`（旧 UI 验收）、`docs/design/ui-v2/render_app_shots.py`（旧 UI 截图渲染器）。
+
+修改：
+- `src/agent_workbench/__main__.py`：`python -m agent_workbench` 现在启动 FastAPI 后端（`agent_workbench.api.server:main`），不再拉起 Qt 窗口。
+- `pyproject.toml`：核心依赖移除 `PySide6==6.12.0`、`qasync==0.28.0`；`[project.scripts]` 改为 `agent-workbench = "agent_workbench.api.server:main"`。
+- `requirements.lock`：移除 PySide6 五个组件、`shiboken6`、`qasync` 共 7 行。
+- `packaging/AgentWorkbench.spec`：PyInstaller 入口由 `agent_workbench/app.py` 改为 `agent_workbench/api/server.py`（打包产物现在是后端服务，桌面端由 Flutter 交付）。
+- `start-gui.cmd`：改为启动 `frontend\build\windows\x64\runner\Release\agent_workbench_ui.exe`，缺失时提示先构建。
+- `scripts/p0_verify.py`：依赖与模块自检去掉 PySide6/qasync/`agent_workbench.app`/`agent_workbench.ui.main_window`，改检 `agent_workbench.api.server`。
+- `README.md`：技术栈改为 Flutter 桌面外壳 + FastAPI/asyncio 后端独立进程。
+- `frontend/lib/windows/session_window.dart`、`frontend/windows/runner/flutter_window.cpp`、`scripts/acceptance_ui_s7d_window.py`：崩溃编号由 ISSUE-021 更正为 ISSUE-022。

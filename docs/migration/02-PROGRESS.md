@@ -187,6 +187,20 @@
 - `scripts/acceptance_logs_s6.py`：真实后端 + 假 provider，驱动一次带工具调用的轮次、WS 连接/断开、心跳与 perf 采样、优雅关闭；断言七类文件齐全、记录字段完整（ts/side/cat/event/level/pid/trace_id/span_id/session_id/task_id/turn_id）、agent 有 turn_started/turn_finished、tool 有 args 与 duration_ms、perf 有 cpu/rss/threads/handles/backlog、process 有 start/listening/heartbeat/exit、audit 有 permission_granted，同一 trace 同时出现在 comm/agent/tool（`backend_logs_result.json` ok=true）。
 - `scripts/acceptance_ui_s6.py`：真实桌面 + `--crash-test`，UI 拉起的后端共享同一日志目录；断言 ui 侧 comm（http_*/ws_*）、process（ui_start/backend_spawn/backend_ready/backend_stop/ui_exit）、perf（ui_perf）、crash（ui_crash 带 stack 与 last_position），36 条后端记录与 UI 请求共享同一 trace，WM_CLOSE 后后端退出且 `backend.json` 删除（`s6_ui_result.json` ok=true）。
 
+## S7 全量验收与旧 GUI 移除（完成）
+
+**范围修订（用户决定）**：B8-09 独立会话窗口转为延期交付项——实现、方法通道、`AW_SESSION_WINDOWS` 开关保留、默认禁用，故障记录留在 ISSUE-022，不计入 r11 门槛。清单修订为 70 项 = 69 通过 / 1 DEFERRED（全表无 N/A）。
+
+**S7e 全量回归**（`artifacts/migration/s7e/`）：`pytest` 330 passed / 1 skipped；`flutter analyze` 0 error / 0 warning（49 info）；`flutter test` 4/4；`flutter build windows --release` 成功（`app.so` 7,685,080 B）；S1 API 18 项、S3 API、记忆 15 项、S4 五页、S5 八对话框、S6 七类日志、S7a 五探针、S7b 四页、S7b3 Markdown/PrintWindow、S7c 托盘、S7d 独立窗口门控全部重跑通过。每个 UI 脚本都断言 `ui_exit_code=0` 且 `runtime/backend.json` 被删除，覆盖进程生命周期与资源释放。
+
+**独立验收复核**：另起独立验收 Agent（不复用主 Agent 结论）复核五项判据：亲自重跑 pytest/analyze/build/PrintWindow、目视确认截图、文档一致性、Qt 依赖安全审计、回滚点。结论为「条件通过」：代码安全项全 PASS（后端/Runtime/Task Planner/调度对 Qt 命中 0），两项门槛先补齐——回滚点只覆盖迁移前 `0a2d644`（落后 20 个提交），以及 10 处文档统计/证据登记与事实不符。报告：`artifacts/migration/s7e/independent-review.md`。
+
+**门槛补齐**：① 新建 `backup/pre-gui-removal` 标签 + `.snapshots/pre-gui-removal.bundle`（19.5 MB，`--all`，`git bundle verify` 记录完整历史）；远端推送因本机到 github.com 的网络不可达而未完成，已在 08-ROLLBACK 记录待办。② 修正清单口径（69 ✅ / 1 DEFERRED）、STATE 陈旧统计、`acceptance_lifecycle.py` 不存在、`app.so` 体积、ISSUE-021/022 编号串号，并在 HEAD 重新生成 `analyze.log`。
+
+**旧 GUI 移除**：删除 `src/agent_workbench/ui/`（27 个 .py）、`app.py`；`__main__.py` 改为转调 `agent_workbench.api.server:main`；`pyproject.toml` 去掉 `PySide6`/`qasync` 并把 `agent-workbench` 入口指向 `agent_workbench.api.server:main`；`requirements.lock` 去 7 行 Qt 组件；`packaging/AgentWorkbench.spec` 入口改为 `api/server.py`；`start-gui.cmd` 改为启动 Flutter Release；删除 10 个纯 Qt 测试与 `test_session_deletion.py` 的 Qt 用例（保留 3 条后端用例）、`scripts/acceptance_p1_ui.py`、`docs/design/ui-v2/render_app_shots.py`；`scripts/p0_verify.py` 与 README 技术栈同步。
+
+**移除后验证**：`.venv` 真正卸载 PySide6/shiboken6/qasync 后，`pytest` 246 passed / 1 skipped（减少的 84 条全为 Qt 控件测试），`agent_workbench` 与 `agent_workbench.api.server` 导入正常，`python -m agent_workbench --help` 输出后端参数，S1（含 `process_exited exit=0`）与 S3（`backend_exit code=0`）通过，Flutter 桌面端 PrintWindow 复验 `sessions_loaded=true / ui_exit_code=0 / backend_removed=true`（61,899 B）——证明 Python 后端、Runtime、Task Planner、Agent 调度不依赖 Qt。
+
 ## 阶段记录模版
 
 - 阶段：Sx

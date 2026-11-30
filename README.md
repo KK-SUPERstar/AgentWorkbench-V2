@@ -28,7 +28,7 @@ Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程�
 ## 技术基线
 
 - Python 3.12
-- PySide6 + qasync（Qt 主线程 + asyncio 单进程）
+- Flutter 3.50（Windows 桌面外壳）+ FastAPI/asyncio 后端（独立进程，`agent_workbench.api.server`）
 - SQLite（WAL）
 - Pydantic AI 2.77.0（仅作为 API Agent 适配器内部执行引擎）
 - Pydantic AI Harness 0.77.0（官方 FileSystem/Workspace/Compaction/Memory/ConversationStore 能力库）

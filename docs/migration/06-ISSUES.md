@@ -174,3 +174,20 @@
 - 处置：能力开关化。`flutter_window.cpp` 的 `SessionWindowsEnabled()` 只认 `AW_SESSION_WINDOWS=1`；默认构建 `openSession` 直接返回 `unsupported`，Dart 侧通过 `supportsSessionWindows` 隐藏入口按钮，**默认产物不会走到该路径**。
 - 验收（默认路径安全）：`scripts/acceptance_ui_s7d_window.py` → `artifacts/migration/s7d/window_result.json`，`gated.ok=true`：probe 收到 `PlatformException(unsupported, …)`、窗口数 1、进程存活、`ui_exit_code=0`、`backend_removed=true`；同脚本 `crash_repro` 在开关打开时复现第二窗口（是否崩溃按运行记录，属竞态）。
 - 结论（2026-12-01 用户决定）：B8-09 **转为延期交付项**，不再投入多引擎排查；实现、通道、开关与本文故障记录全部保留，默认禁用，不计入 r11 本次验收门槛。恢复方式：引擎侧修复或改「单引擎多 View」后设 `AW_SESSION_WINDOWS=1` 复验。
+
+## ISSUE-023 独立复核发现 10 处文档统计/证据登记与事实不符（已修复）
+
+- 发现方式：S7e 独立验收复核逐行解析清单与证据表，对照代码、产物与 git 仓库。
+- 现象：
+  1. `01-FEATURE-INVENTORY.md` 汇总写「70 项：69 通过 / 1 DEFERRED / 1 N/A」，69+1+1=71 自相矛盾，且全表并不存在 N/A 条目；
+  2. 同文件写「前端功能 68 项」，实际 B 段 70 项；
+  3. `MIGRATION-STATE.md` 两处陈旧统计（68 ✅ / 1 WIP / 1 N/A；33 MIGRATED / 23 PARTIAL / 13 MISSING / 1 N_A）与修订后的口径冲突；
+  4. `MIGRATION-STATE.md` 写旧 `ui/` 28 个文件，实测 27 个 .py；
+  5. `07-TEST-ACCEPTANCE.md` 登记 `scripts/acceptance_lifecycle.py`，该文件从未存在；
+  6. 同文件写 `app.so` 7,635,928 B，实物 7,685,080 B；
+  7. 第二引擎崩溃登记为 ISSUE-021（实际是闪屏括号编译错误），真实编号为 ISSUE-022，涉及 `session_window.dart`、`flutter_window.cpp`、`s7d` 产物；
+  8. 07 写「记录 0xC0000005 复现」，而 `window_result.json` 当次为 `reproduced=false`，复现证据在本文 ISSUE-022；
+  9. `s7e/regression.json` 未入库且绑定在旧 HEAD。
+- 修复：全部按事实改写；`analyze.log` 在 HEAD 重新生成（原日志是修复前的旧文件，属证据卫生问题）；`regression.json` 绑定 `c81dc5b` 入库；ISSUE 编号在代码注释与产物中同步更正。
+- 结论：不涉及产品缺陷，属文档夸大与证据陈旧。复核方要求「移除前必须修正」，已完成。
+
