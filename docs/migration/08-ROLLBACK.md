@@ -7,6 +7,7 @@
 | `backup/pre-flutter-migration` | git 轻量标签 | 迁移前 main@0a2d644 完整提交 | `git checkout backup/pre-flutter-migration` |
 | `.snapshots/pre-flutter-migration.bundle` | git bundle | 全部历史与分支 | `git clone <bundle> <dir>` 或 `git fetch <bundle>` |
 | `feature/flutter-migration` 各阶段提交 | 分支历史 | 每阶段可单独 revert | `git revert <sha>` |
+| `feature/flutter-migration@b2c6075` | 分支 HEAD（S7 暂缓点） | S7b/S7b2 后的最新状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
 
 ## 2. 回滚场景
 
