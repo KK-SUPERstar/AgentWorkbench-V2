@@ -1,0 +1,5 @@
+saved G:\AgentWorkbench\artifacts\acceptance\workspace-binding\screenshots\01-new-session-no-workspace.png
+saved G:\AgentWorkbench\artifacts\acceptance\workspace-binding\screenshots\02-composer-project-panel.png
+saved G:\AgentWorkbench\artifacts\acceptance\workspace-binding\screenshots\03-workspace-required-prompt.png
+saved G:\AgentWorkbench\artifacts\acceptance\workspace-binding\screenshots\04-workspace-switched.png
+saved G:\AgentWorkbench\artifacts\acceptance\workspace-binding\screenshots\05-write-denied.png

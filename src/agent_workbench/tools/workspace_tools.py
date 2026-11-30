@@ -66,6 +66,17 @@ def _error(tool: str, reason: str, duration_ms: int = 0) -> str:
     })
 
 
+_NO_WORKSPACE_REASON = "NO_WORKSPACE: 尚未选择项目工作区，无法访问文件或执行命令"
+
+
+def _no_workspace(tool: str) -> str:
+    return _denied(tool, _NO_WORKSPACE_REASON)
+
+
+def is_no_workspace_reason(text: str | None) -> bool:
+    return "NO_WORKSPACE" in (text or "")
+
+
 def _resolve_inside(root: Path, path: str | None) -> Path:
     root_resolved = root.resolve()
     candidate = Path(path).expanduser() if path else root_resolved
@@ -158,6 +169,8 @@ async def write_file(ctx: RunContext[SessionDeps], path: str, content: str) -> s
     are idempotent.
     """
     deps = ctx.deps
+    if deps.workspace_root is None:
+        return _no_workspace("write_file")
     if not deps.permissions.get("write", False):
         return _denied("write_file", "当前会话未开启写入权限")
     try:
@@ -218,6 +231,8 @@ async def run_command(
     and build results are never stale.
     """
     deps = ctx.deps
+    if deps.workspace_root is None:
+        return _no_workspace("run_command")
     if not deps.permissions.get("terminal", False):
         return _denied("run_command", "当前会话未开启终端权限")
     dangerous = _check_dangerous(command, deps)
@@ -291,6 +306,8 @@ async def run_command(
 async def git_status(ctx: RunContext[SessionDeps]) -> str:
     """Return `git status --porcelain=v1 -b` for the session workspace."""
     deps = ctx.deps
+    if deps.workspace_root is None:
+        return _no_workspace("git_status")
     if not deps.permissions.get("read", True):
         return _denied("git_status", "当前会话未开启读取权限")
     started = time.perf_counter()
@@ -322,6 +339,8 @@ async def apply_patch(ctx: RunContext[SessionDeps], path: str, patch: str) -> st
     file exactly; a mismatch aborts without writing.
     """
     deps = ctx.deps
+    if deps.workspace_root is None:
+        return _no_workspace("apply_patch")
     if not deps.permissions.get("write", False):
         return _denied("apply_patch", "当前会话未开启写入权限")
     try:

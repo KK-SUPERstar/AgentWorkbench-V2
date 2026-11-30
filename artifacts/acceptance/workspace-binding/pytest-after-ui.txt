@@ -1,0 +1,18 @@
+G:\AgentWorkbench\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [ 45%]
+........................................................................ [ 91%]
+.s...........                                                            [100%]
+============================== warnings summary ===============================
+tests/test_new_agent_dialog_routes.py::test_api_route_model_combo_is_enabled
+tests/test_new_agent_dialog_routes.py::test_ark_selection_survives_route_switch
+tests/test_new_agent_dialog_routes.py::test_agent_profile_and_route_card_do_not_cross_wire
+  G:\AgentWorkbench\tests\test_new_agent_dialog_routes.py:25: RuntimeWarning: coroutine 'AppService.shutdown' was never awaited
+    service.shutdown()
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+156 passed, 1 skipped, 3 warnings in 85.69s (0:01:25)

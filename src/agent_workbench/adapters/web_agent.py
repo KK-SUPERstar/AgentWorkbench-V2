@@ -136,6 +136,13 @@ class WebAgentAdapter(AgentAdapter):
         started = time.perf_counter()
         try:
             account = self._account()
+            if not self.session.workspace_path:
+                missing = "未选择项目工作区：Web 文件任务需要先选择项目文件夹"
+                self._status = "failed"
+                self._last_error = missing
+                self._emit("error", message=missing)
+                self._emit("failed", error=missing)
+                return
             page = await self.pool.new_page(account)
             self._page = page
             profile = account.to_web_profile()
@@ -149,7 +156,7 @@ class WebAgentAdapter(AgentAdapter):
             if not restore_url:
                 await self._start_new_chat(page, profile)
 
-            workspace = Path(self.session.workspace_path or ".").expanduser()
+            workspace = Path(self.session.workspace_path).expanduser()
             rounds: list[dict[str, Any]] = []
 
             async with LocalMCPClient(workspace, permissions=self.session.permissions) as client:

@@ -21,6 +21,10 @@ EVENT_JOURNAL_KINDS = frozenset({
     "subscription_blocked",
     "session_connection",
     "turn_verification",
+    "session_workspace_changed",
+    "session_permission_granted",
+    "session_permission_revoked",
+    "workspace_required",
 })
 
 _SENSITIVE_KEYS = frozenset({
