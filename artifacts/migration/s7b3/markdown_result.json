@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "result": {
+    "session_id": "sess_1824cd5f859a52c3",
+    "png": "G:\\AgentWorkbench\\artifacts\\migration\\s7b3\\capture\\page0.png",
+    "bytes": 73307,
+    "ok": true,
+    "window_found": true,
+    "ui_exit_code": 0,
+    "backend_removed": true
+  }
+}
