@@ -295,6 +295,13 @@
 - UI：新增 `ui/memory_center.py` 记忆中心（会话/项目/工作组空间、归档、授权管理、访问审计、记忆设置）。
 - 测试：`test_memory_policy.py`、`test_memory_lifecycle.py`、`test_memory_agent_surface.py`、`test_memory_center_ui.py`；M0 轮次 183 passed / 1 skipped。
 
+## 长期记忆 M1–M3：中心收尾 / Composer 交互 / 端到端验收（2026-11-30）
+
+- M1：记忆中心正文 16px 行高、归档确认与真实数据截图；证据 `artifacts/acceptance/memory/`。
+- M2：Composer 记忆芯片与状态面板、主/独立窗口层接线、拓扑详情记忆行、删除会话三选一接入 UI、继承/转移/合并复用 M1 对话框；测试 `tests/test_memory_interactions.py`。
+- M3：12 条端到端验收 `tests/test_memory_acceptance.py`（迁移后真库 + 真实服务层 + 真实控件；替身仅外部模型端点与模态事件循环）；全量 **215 passed, 1 skipped, 0 failed**，证据 `pytest-m3.txt`、`M3-REPORT.md`。
+- 观察项：`storage/database.py` 的 `execute` 返回 `lastrowid`，UPDATE 受影响行数被计为 0；授权撤销/过期清理实际生效，仅计数返回不准，本轮未改后端语义。
+
 ## 浮动执行状态条（UI V3 先行项，2026-11-30 收尾）
 
 - 设计与报告：`docs/design/ui-v3-chat/status-bar/DESIGN.md`、`artifacts/acceptance/ui-v3-chat/status-bar/REPORT.md`。

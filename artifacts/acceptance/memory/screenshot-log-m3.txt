@@ -1,0 +1,7 @@
+data dir: C:\Users\admin\AppData\Local\Temp\awb-m3-shot-l9y376wj
+[13] 项目条目数=1
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\13-memory-center-project.png
+[14] Alpha 有效授权数=2
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\14-memory-center-grants.png
+[14] Bravo denied 审计数=2
+saved G:\AgentWorkbench\artifacts\acceptance\memory\screenshots\14b-memory-center-audit.png

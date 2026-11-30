@@ -505,6 +505,8 @@ class TopologyView(QGraphicsView):
 
 
 class TopologyPage(QWidget):
+    memory_space_requested = Signal(str, str)  # space_id, kind
+
     def __init__(self, service: AppService, parent=None):
         super().__init__(parent)
         self.service = service
@@ -614,6 +616,19 @@ class TopologyPage(QWidget):
         self._style_delete_button(False)
         self.delete_btn.clicked.connect(self._delete_selected_edge)
         sl.addWidget(self.delete_btn)
+
+        sl.addWidget(SectionLabel(t("记忆", "Memory")))
+        self.memory_card = QFrame()
+        self.memory_card.setObjectName("Card")
+        self.memory_rows = QVBoxLayout(self.memory_card)
+        self.memory_rows.setContentsMargins(10, 9, 10, 9)
+        self.memory_rows.setSpacing(8)
+        self.memory_hint = QLabel("")
+        self.memory_hint.setWordWrap(True)
+        self.memory_hint.setObjectName("Muted")
+        self.memory_hint.setStyleSheet("font-size:9px;")
+        self.memory_rows.addWidget(self.memory_hint)
+        sl.addWidget(self.memory_card)
         sl.addStretch(1)
         sl.addWidget(SectionLabel(t("图例", "Legend")))
         legend = QLabel(t("lime = 运行中 · red = 失败 · amber = 暂停\n实线 = 单向 · 双向箭头 = 双向", "lime = running · red = failed · amber = paused\nline = one-way · ↔ = two-way"))
@@ -776,6 +791,105 @@ class TopologyPage(QWidget):
             return
         self.refresh()
 
+    @staticmethod
+    def _fmt_memory_time(value: str | None) -> str:
+        if not value:
+            return "—"
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return dt.strftime("%m-%d %H:%M")
+        except Exception:
+            return str(value)[:16]
+
+    def _memory_summary(self, space_id: str) -> tuple[int, int, str]:
+        entries = self.service.list_memory_entries(space_id, include_deleted=False)
+        contributors = {
+            e.get("contributed_session_id") for e in entries if e.get("contributed_session_id")
+        }
+        last = max((str(e.get("updated_at") or "") for e in entries), default="")
+        return len(entries), len(contributors), self._fmt_memory_time(last)
+
+    def _add_memory_row(self, title: str, meta: str, space_id: str, kind: str) -> None:
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(8)
+        info = QVBoxLayout()
+        info.setSpacing(1)
+        title_label = QLabel(title)
+        title_label.setStyleSheet(
+            f"font-size:10.5px;font-weight:600;color:{colors()['text']};"
+        )
+        meta_label = QLabel(meta)
+        meta_label.setObjectName("Muted")
+        meta_label.setStyleSheet("font-size:9px;")
+        info.addWidget(title_label)
+        info.addWidget(meta_label)
+        rl.addLayout(info, 1)
+        btn = QPushButton(t("查看", "View"))
+        btn.setObjectName("Ghost")
+        btn.clicked.connect(
+            lambda _c=False, sid=space_id, k=kind: self.memory_space_requested.emit(sid, k)
+        )
+        rl.addWidget(btn)
+        self.memory_rows.addWidget(row)
+
+    def _render_memory_panel(self, session=None) -> None:
+        while self.memory_rows.count():
+            item = self.memory_rows.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        if session is None:
+            self.memory_hint.setText(
+                t("选择会话节点后查看其记忆空间；协作关系无独立记忆空间。",
+                  "Select a session node to inspect its memory spaces; collaboration edges have no memory space.")
+            )
+            self.memory_rows.addWidget(self.memory_hint)
+            return
+        session_space = self.service.ensure_memory_space("session", owner_id=session.id)
+        count, contributors, updated = self._memory_summary(session_space["id"])
+        self._add_memory_row(
+            t("会话记忆", "Session memory"),
+            f"{t('条目', 'Entries')} {count} · {t('参与', 'Sessions')} {contributors} · "
+            f"{t('更新', 'updated')} {updated}",
+            session_space["id"], "session",
+        )
+        for wg in self.service.list_memory_spaces("workgroup"):
+            if wg["status"] != "active":
+                continue
+            members = self.service.list_workgroup_members(wg["id"], active_only=True)
+            member_ids = {m["session_id"] for m in members}
+            if session.id not in member_ids:
+                continue
+            grants = [
+                g for g in self.service.list_memory_grants(space_id=wg["id"])
+                if g["permission"] == "read"
+            ]
+            read_members = {g["session_id"] for g in grants if not g.get("revoked_at")}
+            wg_count, wg_contributors, wg_updated = self._memory_summary(wg["id"])
+            self._add_memory_row(
+                wg.get("name") or t("工作组记忆", "Workgroup memory"),
+                f"{t('成员', 'Members')} {len(members)} · {t('读权', 'read grants')} {len(read_members)} · "
+                f"{t('条目', 'Entries')} {wg_count} · {t('更新', 'updated')} {wg_updated}",
+                wg["id"], "workgroup",
+            )
+        project = self.service.ensure_memory_space("project")
+        p_count, p_contributors, p_updated = self._memory_summary(project["id"])
+        self._add_memory_row(
+            t("项目记忆", "Project memory"),
+            f"{t('条目', 'Entries')} {p_count} · {t('参与', 'Sessions')} {p_contributors} · "
+            f"{t('更新', 'updated')} {p_updated}",
+            project["id"], "project",
+        )
+        note = QLabel(
+            t("项目空间以 owner_id 绑定，迁移工作目录后仍关联，不随文件路径变化。",
+              "Project spaces are bound by owner_id; memory stays linked after the directory moves.")
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Muted")
+        note.setStyleSheet("font-size:9px;")
+        self.memory_rows.addWidget(note)
+
     def show_node(self, node: AgentNode) -> None:
         self._selected_node = node
         self._selected_edge = None
@@ -803,10 +917,12 @@ class TopologyPage(QWidget):
         self.open_btn.style().unpolish(self.open_btn)
         self.open_btn.style().polish(self.open_btn)
         self.delete_btn.setEnabled(False)
+        self._render_memory_panel(session)
 
     def show_edge(self, edge: TopologyEdge) -> None:
         self._selected_edge = edge
         self._selected_node = None
+        self._render_memory_panel(None)
         self.side_title.setText(t("协作连接", "Collaboration edge"))
         self.side_meta.setText(f"{edge.source.session.name}  {'↔' if edge.direction == 'two_way' else '→'}  {edge.target.session.name}")
         collab = edge.collaboration

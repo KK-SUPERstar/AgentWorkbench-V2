@@ -4,6 +4,7 @@ import asyncio
 import html
 import time
 from pathlib import Path
+from typing import Any
 from PySide6.QtCore import QSettings
 from datetime import datetime
 
@@ -251,11 +252,16 @@ class MainWindowV2(QMainWindow):
         self.workbench.composer.project_clicked.connect(self._on_project_clicked)
         self.workbench.composer.workspace_chosen.connect(self._on_workspace_chosen)
         self.workbench.composer.permission_action.connect(self._on_permission_action)
+        self.workbench.composer.memory_grant_requested.connect(self._on_memory_grant_requested)
+        self.workbench.composer.memory_center_requested.connect(self._open_memory_center_for_session)
+        self.workbench.composer.memory_settings_requested.connect(self._settings)
+        self.workbench.composer.memory_inherit_requested.connect(self._on_memory_inherit_requested)
         self.workbench.status_bar.open_details_requested.connect(self._open_inspector_from_status_bar)
         self.stack.addWidget(self.workbench)
         from agent_workbench.ui.topology_v2 import TopologyPage
 
         self.topology = TopologyPage(self.service, self)
+        self.topology.memory_space_requested.connect(self.open_memory_center)
         self.stack.addWidget(self.topology)
         from agent_workbench.ui.pages_v2 import TasksPage, SupervisionPage, MemoryPage, SettingsPage
 
@@ -589,6 +595,7 @@ class MainWindowV2(QMainWindow):
         self.workbench.composer.set_project_context(
             session.workspace_path or "", session.permissions or {}, grants
         )
+        self.workbench.composer.set_memory_context(**self._memory_context_for(session))
         self.inspector.set_session(session, grants)
         self.inspector.set_task(task, budget)
         self.workbench.status_bar.set_session(session)
@@ -857,6 +864,128 @@ class MainWindowV2(QMainWindow):
         if session:
             self._load_context(session)
 
+    # ---- long-term memory (M2): Composer snapshot + center navigation ----
+    @staticmethod
+    def _fmt_memory_time(value: str | None) -> str:
+        if not value:
+            return "—"
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return dt.strftime("%m-%d %H:%M")
+        except Exception:
+            return str(value)[:16]
+
+    def _memory_context_for(self, session) -> dict[str, Any]:
+        sid = session.id
+        settings = self.service.memory_settings()
+        space = self.service.ensure_memory_space("session", owner_id=sid)
+        entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+        grants = [
+            g for g in self.service.list_memory_grants(session_id=sid, include_revoked=False)
+            if g["permission"] == "read"
+        ]
+        last_updated = max((str(e.get("updated_at") or "") for e in entries), default="")
+        return {
+            "session_id": sid,
+            "space_id": space["id"],
+            "space_kind": "session",
+            "space_name": session.name,
+            "auto_record": bool(settings.get("auto_record", True)),
+            "authorized": self.service.memory_authorized(sid),
+            "grants": grants,
+            "entry_count": len(entries),
+            "last_updated": self._fmt_memory_time(last_updated),
+        }
+
+    def open_memory_center(self, *, space_id: str | None = None, kind: str | None = None) -> None:
+        self._select_page(4)
+        page = self.memory_page
+        panels = {
+            "session": page.session_panel,
+            "project": page.project_panel,
+            "workgroup": page.workgroup_panel,
+        }
+        panel = panels.get(kind or "")
+        if panel is not None:
+            if space_id:
+                panel._space_id = space_id  # reuse M1 panel selection state
+            panel.refresh()
+        else:
+            page.refresh()
+
+    def _open_memory_center_for_session(self, session_id: str) -> None:
+        if session_id:
+            self.open_memory_center(space_id=session_id, kind="session")
+        else:
+            self.open_memory_center()
+
+    def _on_memory_grant_requested(self, session_id: str, space_id: str, mode: str) -> None:
+        from agent_workbench.ui.memory_center import GrantDialog
+
+        session = self.service.get_session(session_id)
+        if session is None:
+            return
+        dialog = GrantDialog(
+            self.service, self,
+            preset_session_id=session_id, preset_space_id=space_id or None,
+        )
+        idx = dialog.mode.findData(mode)
+        if idx >= 0:
+            dialog.mode.setCurrentIndex(idx)
+        if not dialog.exec():
+            return
+        values = dialog.values()
+        try:
+            self.service.grant_memory_access(
+                values["session_id"], values["space_id"], values["permission"],
+                values["mode"], ttl_seconds=values["ttl_seconds"], reason=values["reason"],
+            )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("授权失败", "Grant failed"), str(exc))
+            return
+        self._load_context(session)
+        self.memory_page.refresh()
+
+    def _on_memory_inherit_requested(self, session_id: str, space_id: str) -> None:
+        from agent_workbench.ui.memory_center import InheritDialog
+
+        source = self.service.get_memory_space(space_id) if space_id else None
+        if source is None and session_id:
+            source = self.service.ensure_memory_space("session", owner_id=session_id)
+        if source is None:
+            return
+        ids = [e["id"] for e in self.service.list_memory_entries(source["id"], include_deleted=False)]
+        if not ids:
+            QMessageBox.information(
+                self, t("无可迁移条目", "No entries"), t("该空间暂无条目。", "This space has no entries.")
+            )
+            return
+        dialog = InheritDialog(self.service, source, ids, self)
+        if not dialog.exec():
+            return
+        asyncio.create_task(self._run_inherit(dialog))
+
+    async def _run_inherit(self, dialog) -> None:
+        try:
+            result = await self.service.inherit_memory_entries(
+                dialog.source["id"], dialog.target_id,
+                entry_ids=dialog.selected_ids, mode=str(dialog.mode.currentData()),
+            )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, t("迁移失败", "Migration failed"), str(exc))
+            return
+        QMessageBox.information(
+            self, t("迁移完成", "Migration done"),
+            t(
+                f"新增 {result['copied']} 条 · 跳过 {result['skipped']} 条 · 转移 {result['transferred']} 条",
+                f"Added {result['copied']} · skipped {result['skipped']} · transferred {result['transferred']}",
+            ),
+        )
+        self.memory_page.refresh()
+        session = self.service.get_session(self._current_session_id or "")
+        if session:
+            self._load_context(session)
+
     def _prompt_workspace_required(self, session_id: str) -> None:
         now = time.monotonic()
         last = self._workspace_required_at.get(session_id, 0.0)
@@ -920,6 +1049,7 @@ class MainWindowV2(QMainWindow):
         window = FocusWindowV2(self.service, self.bridge, session_id)
         window.closed.connect(lambda sid: self._session_windows.pop(sid, None))
         window.open_supervisor.connect(self._manage_supervisors)
+        window.open_memory_center.connect(self._open_memory_center_for_session)
         self._session_windows[session_id] = window
         window.show()
 
@@ -953,26 +1083,58 @@ class MainWindowV2(QMainWindow):
         elif chosen == refresh_action:
             self.refresh_sessions()
         elif chosen == delete_action:
-            box = QMessageBox(self)
-            box.setWindowTitle(t("删除会话", "Delete session"))
-            box.setText(t(f"确认删除「{session.name}」及其聊天记录？", f"Delete {session.name} and its chat history?"))
-            box.setInformativeText(t(
-                "当前轮次将停止，排队消息及关联投递将清除。双人协作将结束。请选择会话专属记忆的处理方式。共享记忆、外部平台历史及登录账号将保留。",
-                "The current turn will stop. Queued messages and related deliveries will be removed. Two-session collaborations will end. Choose how to handle session memory. Shared memory, external history and accounts are retained.",
-            ))
-            keep = box.addButton(t("删除并保留记忆", "Delete and archive memory"), QMessageBox.ButtonRole.AcceptRole)
-            erase = box.addButton(t("删除并抹除记忆", "Delete and erase memory"), QMessageBox.ButtonRole.DestructiveRole)
-            cancel = box.addButton(QMessageBox.StandardButton.Cancel)
-            box.setDefaultButton(cancel)
-            box.exec()
-            if box.clickedButton() in (keep, erase):
-                asyncio.create_task(self._delete_session(session.id, box.clickedButton() == keep))
+            self._prompt_delete_session(session)
 
-    async def _delete_session(self, sid, keep_memory):
+    def _prompt_delete_session(self, session) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(t("删除会话", "Delete session"))
+        box.setText(t(f"确认删除「{session.name}」及其聊天记录？", f"Delete {session.name} and its chat history?"))
+        box.setInformativeText(t(
+            "当前轮次将停止，排队消息及关联投递将清除。双人协作将结束。请选择会话专属记忆的处理方式；项目 / 工作组共享记忆、外部平台历史及登录账号始终保留。",
+            "The current turn will stop. Queued messages and related deliveries will be removed. Two-session collaborations will end. Choose how to handle session memory. Project / workgroup shared memory, external history and accounts are retained.",
+        ))
+        keep = box.addButton(t("删除并保留记忆", "Delete and archive memory"), QMessageBox.ButtonRole.AcceptRole)
+        purge_session = box.addButton(
+            t("只删除本会话专属记忆", "Delete session-only memory"), QMessageBox.ButtonRole.DestructiveRole,
+        )
+        purge_all = box.addButton(
+            t("删除本会话记忆并归档", "Delete and archive session memory"), QMessageBox.ButtonRole.DestructiveRole,
+        )
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is cancel:
+            return
+        if clicked is keep:
+            memory_mode = "keep"
+        elif clicked is purge_session:
+            memory_mode = "purge_session_only"
+        else:
+            memory_mode = "purge_all"
+        if memory_mode != "keep":
+            confirm = QMessageBox.warning(
+                self,
+                t("永久删除记忆", "Permanently delete memory"),
+                t(
+                    "抹除 / 归档会话记忆后不可恢复。项目与工作组共享记忆不受影响。确认继续？",
+                    "Session memory erased or archived cannot be restored. Project and workgroup shared memory stays untouched. Continue?",
+                ),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if confirm != QMessageBox.StandardButton.Yes:
+                return
+        asyncio.create_task(self._delete_session(session.id, memory_mode))
+
+    async def _delete_session(self, sid, memory_mode: str) -> None:
         try:
-            await self.service.delete_session(sid, keep_memory=keep_memory)
+            await self.service.delete_session(sid, memory_mode=memory_mode)
         except Exception as exc:
             QMessageBox.warning(self, t("删除未完成，可重试", "Deletion incomplete; retry available"), str(exc))
+            return
+        self.refresh_sessions()
+        self.memory_page.refresh()
 
     # ---- events ---------------------------------------------------------
     def _on_event(self, event: RuntimeEvent) -> None:
@@ -999,6 +1161,7 @@ class MainWindowV2(QMainWindow):
                 self.workbench.thread_meta.clear()
                 self.workbench.composer.set_context("", "", {})
                 self.workbench.composer.set_project_context("", {}, [])
+                self.workbench.composer.set_memory_context(session_id="")
                 self.inspector.hide()
             self.memory_page.on_event(event.kind, sid)
             self.refresh_sessions()
