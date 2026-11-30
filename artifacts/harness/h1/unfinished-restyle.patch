@@ -1,0 +1,204 @@
+diff --git a/artifacts/harness/h1/D-REPORT.md b/artifacts/harness/h1/D-REPORT.md
+index 662a36d..7d446f1 100644
+--- a/artifacts/harness/h1/D-REPORT.md
++++ b/artifacts/harness/h1/D-REPORT.md
+@@ -194,4 +194,4 @@ C 波接口已落地并由实跑验证，本阶段只改 `ui/`，未改 `runtime
+ - 颜色 / 字号只使用 `ui/design.py` 现有 token；未引入 G0 未拍板的 C1–C5 字号/正文色/代码背景/Markdown 范围项。
+ - `continue_new_request` 只发送一条普通新消息；现有发送链路（`service.send_message` → `runtime.submit_user_message`）不接受 metadata，且本阶段不改 runtime/service，因此 `continuation_of` 不落库；界面文案与 tooltip 明确「新请求，非断点续传」。
+ - 阶段 2 集成测试在 offscreen、无实时模型条件下运行：worker 通常在 turn 启动时落库排队的用户消息；测试 4 用真实 `repo.messages.add` 替代该运行时落库步骤以断言消息 +1 与内容，未用 Mock 伪造端到端结果。
+-- 截图为 offscreen 环境抓取，系统字体回退缺中文字形，画面中文显示为方框；窗口结构、状态、按钮与卡片层级按真实 `MainWindowV2` 渲染，非孤立控件拼接。
++- 07/08 由 `screenshot_error_card_window.py` 在真实 `MainWindowV2` 内抓取；启动 `QApplication` 后经 `QFontDatabase` 选可用中文字体（本机 `Microsoft YaHei`，`QFontInfo` 解析同族，`fontMetrics.horizontalAdvance("继续（新请求）")=91`），不再强制 offscreen，中文可读无方框；窗口结构、状态、按钮与卡片层级为真实窗口渲染，非孤立控件拼接。01–06 由 `screenshot_error_card.py` 生成，已复核中文正常，未重出。
+diff --git a/artifacts/harness/h1/screenshot_error_card_window.py b/artifacts/harness/h1/screenshot_error_card_window.py
+index dba0423..fa46392 100644
+--- a/artifacts/harness/h1/screenshot_error_card_window.py
++++ b/artifacts/harness/h1/screenshot_error_card_window.py
+@@ -19,10 +19,10 @@ import os
+ import sys
+ import tempfile
+ 
+-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+ os.environ["NO_PROXY"] = "127.0.0.1"
+ os.environ["AGENT_WORKBENCH_DATA_DIR"] = tempfile.mkdtemp(prefix="awb-shot-")
+ 
++from PySide6.QtGui import QFont, QFontDatabase, QFontInfo
+ from PySide6.QtWidgets import QApplication
+ 
+ from agent_workbench.application.service import AppService
+@@ -34,8 +34,25 @@ from agent_workbench.ui.main_window_v2 import MainWindowV2
+ OUT = os.path.join(os.path.dirname(__file__), "screenshots")
+ 
+ 
++def _setup_cjk_font(app: QApplication) -> None:
++    """选一个可用的中文字体，避免 offscreen / 缺回退环境下中文出方框。"""
++    db = QFontDatabase()
++    available = set(db.families())
++    for family in ("Microsoft YaHei", "Microsoft YaHei UI", "SimHei", "Segoe UI"):
++        if family in available:
++            font = QFont(family, 10)
++            font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
++            app.setFont(font)
++            break
++    info = QFontInfo(app.font())
++    metrics = app.fontMetrics()
++    print(f"[font] resolved family={info.family()} "
++          f"width('继续（新请求）')={metrics.horizontalAdvance('继续（新请求）')}")
++
++
+ async def main() -> int:
+     app = QApplication.instance() or QApplication([])
++    _setup_cjk_font(app)
+     os.makedirs(OUT, exist_ok=True)
+ 
+     service = AppService.create()
+diff --git a/artifacts/harness/h1/screenshots/07-error-card-in-chat.png b/artifacts/harness/h1/screenshots/07-error-card-in-chat.png
+index 5d6db23..33bd70a 100644
+Binary files a/artifacts/harness/h1/screenshots/07-error-card-in-chat.png and b/artifacts/harness/h1/screenshots/07-error-card-in-chat.png differ
+diff --git a/artifacts/harness/h1/screenshots/08-retry-in-progress.png b/artifacts/harness/h1/screenshots/08-retry-in-progress.png
+index 1c26175..30a5eb4 100644
+Binary files a/artifacts/harness/h1/screenshots/08-retry-in-progress.png and b/artifacts/harness/h1/screenshots/08-retry-in-progress.png differ
+diff --git a/src/agent_workbench/ui/components.py b/src/agent_workbench/ui/components.py
+index ae5d713..56e96a5 100644
+--- a/src/agent_workbench/ui/components.py
++++ b/src/agent_workbench/ui/components.py
+@@ -677,8 +677,9 @@ class ErrorCard(QFrame):
+         self._rendered_actions: list[str] = []
+         self._raw_visible = False
+         self._diag_visible = False
++        self._restylers: list[tuple[QWidget, Any]] = []
+         self._build()
+-        connect_theme(self, lambda _mode: self._apply_theme())
++        connect_theme(self, lambda _mode: self._restyle())
+ 
+     # ---- public API -----------------------------------------------------
+ 
+@@ -718,10 +719,25 @@ class ErrorCard(QFrame):
+     def _apply_theme(self) -> None:
+         c = colors()
+         self.setStyleSheet(
+-            f"QFrame#Card{{background:{c['surface_2']};border:1px solid {c['line_soft']};"
++            f"QFrame{{background:{c['surface_2']};border:1px solid {c['line_soft']};"
+             "border-radius:10px;}}"
+         )
+ 
++    def _bind_style(self, widget: QWidget, builder: Any) -> QWidget:
++        """Register a widget so its inline stylesheet is rebuilt on theme change."""
++        self._restylers.append((widget, builder))
++        self._apply_style(widget, builder)
++        return widget
++
++    @staticmethod
++    def _apply_style(widget: QWidget, builder: Any) -> None:
++        widget.setStyleSheet(builder(colors()))
++
++    def _restyle(self) -> None:
++        self._apply_theme()
++        for widget, builder in self._restylers:
++            self._apply_style(widget, builder)
++
+     def _action_button(self, label: str) -> QPushButton:
+         btn = QPushButton(label)
+         btn.setCursor(Qt.CursorShape.PointingHandCursor)
+@@ -757,8 +773,9 @@ class ErrorCard(QFrame):
+ 
+         title = str(self._g("title_zh") or self._g("message_raw") or t("错误", "Error"))
+         title_lbl = QLabel(title)
+-        title_lbl.setStyleSheet(
+-            f"color:{colors()['text']};font-size:13px;font-weight:700;"
++        self._bind_style(
++            title_lbl,
++            lambda c: f"color:{c['text']};font-size:13px;font-weight:700;",
+         )
+         row.addWidget(title_lbl)
+ 
+@@ -793,8 +810,9 @@ class ErrorCard(QFrame):
+             lbl = QLabel(explanation)
+             lbl.setWordWrap(True)
+             lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+-            lbl.setStyleSheet(
+-                f"color:{colors()['text']};font-size:13px;line-height:1.6;"
++            self._bind_style(
++                lbl,
++                lambda c: f"color:{c['text']};font-size:13px;line-height:1.6;",
+             )
+             block.addWidget(lbl)
+ 
+@@ -808,27 +826,35 @@ class ErrorCard(QFrame):
+         else:
+             impact = t("本轮未产生可保存的输出", "No savable output was produced this turn")
+         impact_lbl = QLabel(impact)
+-        impact_lbl.setStyleSheet(f"color:{colors()['text_2']};font-size:12px;")
++        self._bind_style(
++            impact_lbl,
++            lambda c: f"color:{c['text_2']};font-size:12px;",
++        )
+         block.addWidget(impact_lbl)
+ 
+         causes = [str(c) for c in (self._g("causes_zh") or []) if c]
++        block.addWidget(self._mini_label(t("可能原因", "Possible causes")))
+         if causes:
+-            block.addWidget(self._mini_label(t("可能原因", "Possible causes")))
+             for cause in causes:
+                 block.addWidget(self._bullet(cause))
++        else:
++            block.addWidget(self._bullet(t("暂无可能原因", "No causes recorded")))
+ 
+         suggestions = [str(s) for s in (self._g("suggestions_zh") or []) if s]
++        block.addWidget(self._mini_label(t("建议", "Suggestions")))
+         if suggestions:
+-            block.addWidget(self._mini_label(t("建议", "Suggestions")))
+             for suggestion in suggestions:
+                 block.addWidget(self._bullet(suggestion))
++        else:
++            block.addWidget(self._bullet(t("暂无建议", "No suggestions recorded")))
+         return block
+ 
+     def _mini_label(self, text: str) -> QLabel:
+         lbl = QLabel(text)
+-        lbl.setStyleSheet(
+-            f"color:{colors()['text_3']};font-size:10px;font-weight:700;"
+-            "letter-spacing:0.6px;"
++        self._bind_style(
++            lbl,
++            lambda c: f"color:{c['text_3']};font-size:10px;font-weight:700;"
++            "letter-spacing:0.6px;",
+         )
+         return lbl
+ 
+@@ -836,7 +862,10 @@ class ErrorCard(QFrame):
+         lbl = QLabel(f"· {text}")
+         lbl.setWordWrap(True)
+         lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+-        lbl.setStyleSheet(f"color:{colors()['text_2']};font-size:12px;")
++        self._bind_style(
++            lbl,
++            lambda c: f"color:{c['text_2']};font-size:12px;",
++        )
+         return lbl
+ 
+     def _build_raw_section(self) -> QWidget:
+@@ -915,9 +944,9 @@ class ErrorCard(QFrame):
+         self.diag_section.setVisible(False)
+         return self.diag_section
+ 
+-    def _mono_style(self) -> str:
++    def _mono_builder(self, c: dict[str, str]) -> str:
+         return (
+-            f"QPlainTextEdit{{background:{colors()['tool_bg']};color:{colors()['text_2']};"
++            f"QPlainTextEdit{{background:{c['tool_bg']};color:{c['text_2']};"
+             "font-family:'Cascadia Code','Consolas',monospace;font-size:12px;border:none;"
+             "padding:6px 8px;}}"
+         )
+@@ -925,9 +954,10 @@ class ErrorCard(QFrame):
+     def _meta_pill(self, label: str, value: str) -> QLabel:
+         lbl = QLabel(f"{label}: {value}")
+         lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+-        lbl.setStyleSheet(
+-            f"color:{colors()['text_3']};font-family:'Cascadia Code','Consolas',monospace;"
+-            "font-size:11px;"
++        self._bind_style(
++            lbl,
++            lambda c: f"color:{c['text_3']};font-family:'Cascadia Code','Consolas',monospace;"
++            "font-size:11px;",
+         )
+         return lbl
+ 
