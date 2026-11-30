@@ -28,7 +28,7 @@
 ## 环境理解
 
 - 仓库：`G:\AgentWorkbench`，git 仓库，origin `https://github.com/KK-SUPERstar/AgentWorkbench.git`，迁移前 HEAD `0a2d644`（分支 main，工作树干净）。
-- 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration`（迁移前 `0a2d644`）+ `backup/pre-gui-removal`（移除旧 GUI 前 `ad6c274`），对应 bundle `.snapshots/pre-flutter-migration.bundle` 与 `.snapshots/pre-gui-removal.bundle`（后者 19.5MB，含迁移分支截至 `ad6c274` 的全部提交）。远端推送待网络恢复（见 08-ROLLBACK §5）。
+- 迁移分支：`feature/flutter-migration`（已建）；备份标签 `backup/pre-flutter-migration`（迁移前 `0a2d644`）+ `backup/pre-gui-removal`（移除旧 GUI 前 `ad6c274`），对应 bundle `.snapshots/pre-flutter-migration.bundle` 与 `.snapshots/pre-gui-removal.bundle`（19.5MB，截至移除前 `ad6c274`）与 `.snapshots/s7e-complete.bundle`（19.8MB，含移除后全部提交）。远端推送待网络恢复（见 08-ROLLBACK §5）。
 - Python：项目 venv `.venv`（Python 3.12.16，pyproject 要求 >=3.12,<3.13）；系统 python 3.13.13 不用于本项目。
 - 现有 UI：src/agent_workbench/ui/ 27 个 .py 文件、13,312 行 PySide6 代码（主窗口 v2、工作台、拓扑、任务、监督、记忆中心、设置、约 15 个对话框）。【2026-12-01 已移除】
 - 现有后端：`application/service.py` 1,785 行（约 150 个用例方法）、`runtime/` 5,055 行、`storage/` 3,949 行（39 张表 / Migration 11）、`adapters/`、`providers/`、`tools/`。
