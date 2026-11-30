@@ -22,7 +22,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "screenshots"
@@ -89,13 +89,23 @@ async def _seed(service) -> dict:
         actor_session_id=alpha.id,
     )
 
+    # 归档示例：旧版项目空间，条目先软删再归档空间，供归档区截图展示。
+    legacy = service.ensure_memory_space("project", owner_id="legacy-demo", name="旧版方案归档")
+    service.grant_memory_access(alpha.id, legacy["id"], "write", "persistent")
+    legacy_entry = await service.upsert_memory_entry(
+        legacy["id"], "归档条目：旧版方案", "该方案已被新项目取代，保留在归档区供回溯。",
+        kind="note", source="user", contributed_session_id=alpha.id,
+        actor_session_id=alpha.id,
+    )
+
     # Beta 持有一条限时项目读授权；其自身空间无授权访问 → 产生 denied 审计。
     service.grant_memory_access(beta.id, project["id"], "read", "timed", ttl_seconds=3600)
     await service.memory_context(session_id=beta.id)
     await service.memory_context(session_id=gamma.id)
 
     return {"alpha": alpha, "beta": beta, "gamma": gamma, "project": project,
-            "alpha_space": alpha_space, "wg": wg}
+            "alpha_space": alpha_space, "wg": wg, "legacy": legacy,
+            "legacy_entry": legacy_entry}
 
 
 async def _capture() -> None:
@@ -130,7 +140,9 @@ async def _capture() -> None:
             log(f"[{label}] 已加载")
             _grab(page, fname)
 
-        # 归档：软删除一条会话条目后进入归档区截图。
+        # 归档：软删示例条目、归档示例空间，并另软删一条会话条目。
+        await service.delete_memory_entry(demo["legacy_entry"]["id"], hard=False)
+        service.archive_memory_space(demo["legacy"]["id"])
         entries = service.list_memory_entries(demo["alpha_space"]["id"])
         if entries:
             await service.delete_memory_entry(entries[0]["id"], hard=False)
@@ -138,6 +150,18 @@ async def _capture() -> None:
         page.archive_panel.refresh()
         QApplication.processEvents()
         _grab(page, "04-archive.png")
+
+        # 04b：永久删除的二次确认框。
+        confirm = QMessageBox(page)
+        confirm.setIcon(QMessageBox.Icon.Warning)
+        confirm.setWindowTitle("永久删除")
+        confirm.setText("永久删除后不可恢复。确认继续？")
+        confirm.setInformativeText("再次确认：该条目将从数据库中永久删除。")
+        confirm.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
+        confirm.button(QMessageBox.StandardButton.Yes).setText("永久删除")
+        confirm.button(QMessageBox.StandardButton.Cancel).setText("取消")
+        _grab(confirm, "04b-archive-confirm.png")
+        confirm.close()
 
         page.tabs.setCurrentIndex(4)
         page.grants_panel.refresh()
