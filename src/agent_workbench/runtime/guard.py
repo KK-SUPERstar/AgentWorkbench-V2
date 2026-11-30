@@ -66,23 +66,29 @@ class GuardConfig:
 
     @classmethod
     def from_params(cls, params: dict[str, Any] | None) -> "GuardConfig":
-        """Build from a params dict under the `guard` key.
-
-        Missing or illegal values fall back to defaults; an explicit
-        `enabled: false` disables every guard decision (rollback switch).
-        """
+        """Build from a params dict under the `guard` key (legacy injection)."""
         guard_params: dict[str, Any] = {}
         if isinstance(params, dict):
             raw = params.get("guard")
             if isinstance(raw, dict):
                 guard_params = raw
+        return cls.from_settings(guard_params)
+
+    @classmethod
+    def from_settings(cls, settings: dict[str, Any] | None) -> "GuardConfig":
+        """Build from the service-layer guard settings dict (H1 §7).
+
+        Missing/illegal values fall back to defaults; ``enabled: false`` is
+        the explicit rollback switch that lets every decision pass through.
+        """
+        raw = settings or {}
         return cls(
-            enabled=bool(guard_params.get("enabled", True)),
-            checkpoints_enabled=bool(guard_params.get("checkpoints_enabled", True)),
-            max_steps=_coerce_int(guard_params.get("max_steps"), 40),
-            repeat_tool_threshold=_coerce_int(guard_params.get("repeat_tool_threshold"), 3),
-            no_progress_turns=_coerce_int(guard_params.get("no_progress_turns"), 6),
-            repeat_window=_coerce_int(guard_params.get("repeat_window"), 12),
+            enabled=bool(raw.get("enabled", True)),
+            checkpoints_enabled=bool(raw.get("checkpoints_enabled", True)),
+            max_steps=_coerce_int(raw.get("max_steps"), 40),
+            repeat_tool_threshold=_coerce_int(raw.get("repeat_tool_threshold"), 3),
+            no_progress_turns=_coerce_int(raw.get("no_progress_turns"), 6),
+            repeat_window=_coerce_int(raw.get("repeat_window"), 12),
         )
 
 

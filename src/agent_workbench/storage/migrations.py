@@ -747,6 +747,27 @@ MIGRATIONS: list[tuple[int, str]] = [
             PRIMARY KEY(engine, key)
         );
     """),
+    (12, """
+        -- H1 契约 §3：结构化错误对象持久化。payload_json 为 AgentError.to_dict()
+        -- 加上 turn_status/partial_text_saved/partial_chars 等收尾上下文；写入前
+        -- 已过 redact。retryable 落 0/1 便于查询侧直接过滤。
+        CREATE TABLE IF NOT EXISTS turn_errors (
+            id TEXT PRIMARY KEY,
+            session_id TEXT,
+            turn_id TEXT,
+            category TEXT NOT NULL,
+            code TEXT NOT NULL,
+            http_status INTEGER,
+            request_id TEXT,
+            retryable INTEGER NOT NULL DEFAULT 0,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_turn_errors_session_time
+            ON turn_errors(session_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_turn_errors_turn
+            ON turn_errors(turn_id);
+    """),
 ]
 
 

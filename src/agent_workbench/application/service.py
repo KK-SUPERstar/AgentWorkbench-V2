@@ -113,6 +113,8 @@ class AppService:
         runtime.memory_context_provider = service.memory_context
         runtime.memory_authorized_provider = service.memory_authorized
         runtime.memory_record_provider = service.record_turn_memory
+        runtime.usage_record_provider = service.record_usage
+        runtime.guard_settings_provider = service.harness_guard_settings
         return service
 
     async def start(self) -> None:
@@ -1726,3 +1728,58 @@ class AppService:
             """,
             (engine, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), utc_now()),
         )
+
+    # ---- H1 turn errors (read-only facade; names/signatures are frozen) ---
+
+    def record_usage(
+        self,
+        *,
+        session_id: str,
+        provider: str | None = None,
+        model: str | None = None,
+        usage: dict[str, Any] | None = None,
+        task_id: str | None = None,
+    ) -> None:
+        """Persist one real usage record under session / provider / model scopes.
+
+        No usage at all means no row: empty or missing usage must not produce a
+        fabricated zero record. The same run is projected onto every dimension
+        the entities carry; aggregation stays in the query layer.
+        """
+        if not usage:
+            return
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        svc = UsageAggregationService(self.repo)
+        svc.record_usage(
+            scope_kind="session", scope_id=session_id, session_id=session_id,
+            task_id=task_id, provider=provider, model=model, usage=usage,
+        )
+        if provider:
+            svc.record_usage(
+                scope_kind="provider", scope_id=provider, session_id=session_id,
+                task_id=task_id, provider=provider, model=model, usage=usage,
+            )
+        if provider and model:
+            svc.record_usage(
+                scope_kind="model", scope_id=f"{provider}:{model}", session_id=session_id,
+                task_id=task_id, provider=provider, model=model, usage=usage,
+            )
+
+    def list_turn_errors(self, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, int(limit))
+        if session_id:
+            rows = self.repo.db.query(
+                "SELECT * FROM turn_errors WHERE session_id=? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (session_id, limit),
+            )
+        else:
+            rows = self.repo.db.query(
+                "SELECT * FROM turn_errors ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (limit,),
+            )
+        return [self.repo.turn_errors._row(r) for r in rows]
+
+    def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
+        return self.repo.turn_errors.latest_for_session(session_id)

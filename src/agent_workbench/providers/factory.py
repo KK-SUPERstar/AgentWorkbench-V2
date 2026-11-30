@@ -98,4 +98,8 @@ def model_settings(config: ModelConfig) -> ModelSettings:
         settings["extra_body"] = params["extra_body"]
     settings.setdefault("max_tokens", config.max_output)
     settings.setdefault("timeout", config.timeout_s)
+    # SDK-internal retries are disabled on purpose: the runtime retry runner
+    # (policy + limiter + side-effect guard) owns every automatic retry, so a
+    # second hidden retry layer would replay uncertain operations twice.
+    settings.setdefault("max_retries", 0)
     return ModelSettings(**settings)

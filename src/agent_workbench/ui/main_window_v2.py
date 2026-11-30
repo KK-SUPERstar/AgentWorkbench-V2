@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import logging
 import time
 from pathlib import Path
 from typing import Any
@@ -257,6 +258,8 @@ class MainWindowV2(QMainWindow):
         self.workbench.composer.memory_settings_requested.connect(self._settings)
         self.workbench.composer.memory_inherit_requested.connect(self._on_memory_inherit_requested)
         self.workbench.status_bar.open_details_requested.connect(self._open_inspector_from_status_bar)
+        self.workbench.chat.error_action_requested.connect(self._on_error_action)
+        self.workbench.chat.continue_requested.connect(self._on_bubble_continue)
         self.stack.addWidget(self.workbench)
         from agent_workbench.ui.topology_v2 import TopologyPage
 
@@ -565,6 +568,27 @@ class MainWindowV2(QMainWindow):
         messages = self.service.messages(self._current_session_id)
         tools = self.service.tool_calls(self._current_session_id)
         self.workbench.chat.set_data(messages, tools, self._stream_text)
+        self._restore_latest_error()
+
+    def _restore_latest_error(self) -> None:
+        sid = self._current_session_id
+        if not sid:
+            return
+        getter = getattr(self.service, "latest_turn_error", None)
+        if not callable(getter):
+            logging.debug("service.latest_turn_error unavailable; skipping error card restore")
+            return
+        try:
+            latest = getter(sid)
+        except Exception:  # noqa: BLE001
+            logging.debug("latest_turn_error lookup failed", exc_info=True)
+            return
+        if not isinstance(latest, dict):
+            return
+        payload = latest.get("payload")
+        if not isinstance(payload, dict):
+            payload = dict(latest)
+        self.workbench.chat.add_error_card(payload)
 
     def _load_context(self, session) -> None:
         task = self._task_for(session.id)
@@ -804,6 +828,92 @@ class MainWindowV2(QMainWindow):
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
         self.workbench.composer.set_activity(self._current_session_id, busy)
+
+    # ---- error card recovery actions ------------------------------------
+
+    def _on_error_action(self, action: str, context: dict) -> None:
+        sid = context.get("session_id") or self._current_session_id
+        turn_id = context.get("turn_id")
+        try:
+            if action == "open_model_settings":
+                self._open_agent_config()
+            elif action == "compress_or_switch":
+                self._open_agent_config()
+            elif action == "retry_turn":
+                self._retry_turn(sid, turn_id)
+            elif action == "continue_new_request":
+                self._continue_new_request(sid, turn_id)
+            elif action == "inspect_logs":
+                # No standalone logs panel in this version; the card already
+                # copied the full diagnostics to the clipboard.
+                self.status_label.setText(
+                    t("完整诊断已复制到剪贴板", "Diagnostics copied to clipboard")
+                )
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, t("操作失败", "Action failed"), str(exc))
+
+    def _on_bubble_continue(self, metadata: dict) -> None:
+        turn_id = metadata.get("turn_id") if isinstance(metadata, dict) else None
+        self._continue_new_request(self._current_session_id, turn_id)
+
+    def _find_user_text(self, sid: str, turn_id: str | None) -> str:
+        try:
+            messages = self.service.messages(sid)
+        except Exception:  # noqa: BLE001
+            return ""
+        if turn_id:
+            for msg in reversed(messages):
+                if getattr(msg, "role", "") == "user" and str(getattr(msg, "turn_id", "") or "") == str(turn_id):
+                    return str(getattr(msg, "content", "") or "")
+        for msg in reversed(messages):
+            if getattr(msg, "role", "") == "user":
+                return str(getattr(msg, "content", "") or "")
+        return ""
+
+    def _retry_turn(self, sid: str | None, turn_id: str | None) -> None:
+        if not sid:
+            return
+        lookup = getattr(self.service, "list_turn_errors", None)
+        if callable(lookup):
+            try:
+                for err in lookup(sid):
+                    if str(err.get("turn_id") or "") != str(turn_id or ""):
+                        continue
+                    payload = err.get("payload") or {}
+                    if err.get("retryable") is False or payload.get("partial_text_saved"):
+                        QMessageBox.warning(
+                            self,
+                            t("无法自动重试", "Cannot retry"),
+                            t(
+                                "本轮已保存部分输出，或错误不可重试；请发起新请求。",
+                                "Partial output was saved or the error is not retryable; start a fresh request.",
+                            ),
+                        )
+                        return
+            except Exception:  # noqa: BLE001
+                logging.debug("turn error lookup failed during retry", exc_info=True)
+        text = self._find_user_text(sid, turn_id)
+        if not text.strip():
+            QMessageBox.warning(
+                self,
+                t("缺少原始请求", "Original prompt unavailable"),
+                t("未找到该轮次的原始用户消息，无法自动重试。", "No original user message found for this turn."),
+            )
+            return
+        self.service.send_message(sid, text)
+        self._stream_text = ""
+        self._set_busy(True)
+
+    def _continue_new_request(self, sid: str | None, turn_id: str | None) -> None:
+        if not sid:
+            return
+        # Fresh request, NOT a resume. The current send path has no metadata
+        # parameter, so ``continuation_of`` cannot be persisted; the button
+        # tooltip already states this is a new request, not a breakpoint resume.
+        self.service.send_message(sid, "继续")
+        self._stream_text = ""
+        self._set_busy(True)
+        self.status_label.setText(t("已发送新请求（非断点续传）", "Fresh request sent (not a resume)"))
 
     # ---- workspace & permissions (window layer owns the AppService calls) ----
     def _on_project_clicked(self, session_id: str) -> None:
@@ -1185,6 +1295,14 @@ class MainWindowV2(QMainWindow):
             self.workbench.chat.update_stream(self._stream_text)
         elif event.kind == "message_added" and sid == self._current_session_id:
             self._stream_text = ""
+            self._load_chat()
+        elif event.kind == "turn_error" and sid == self._current_session_id:
+            payload = dict(event.data.get("payload") or event.data)
+            payload.setdefault("turn_id", event.data.get("turn_id"))
+            self.workbench.chat.add_error_card(payload)
+        elif event.kind == "assistant_interrupted" and sid == self._current_session_id:
+            # Partial output was persisted and rendered through message_added;
+            # refresh the existing bubble badge, never insert a second message.
             self._load_chat()
         elif event.kind == "turn_started" and sid == self._current_session_id:
             self._set_busy(True)

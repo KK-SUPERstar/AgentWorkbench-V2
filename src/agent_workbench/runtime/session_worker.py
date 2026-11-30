@@ -25,8 +25,16 @@ from agent_workbench.domain.enums import (
     TurnStatus,
 )
 from agent_workbench.messaging.bus import DurableMessageBus
+from agent_workbench.providers.errors import (
+    AgentError,
+    build_catalog_error,
+    classify,
+    is_cancellation,
+)
+from agent_workbench.providers.retry import RetryExhausted, SideEffectState
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.guard import ExecutionGuard, GuardConfig
 from agent_workbench.runtime.side_effects import SIDE_EFFECT_TOOLS, SideEffectManager
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
@@ -52,6 +60,14 @@ class TurnRequest:
     root_turn_id: str | None = None
 
 
+class GuardBlockedError(Exception):
+    """Raised after the execution guard fatally blocks the current turn."""
+
+    def __init__(self, error: AgentError):
+        super().__init__(error.title_zh)
+        self.error = error
+
+
 class SessionWorker:
     """One serialized inference loop per session.
 
@@ -75,6 +91,8 @@ class SessionWorker:
         memory_context_provider: Any | None = None,
         memory_authorized_provider: Any | None = None,
         memory_record_provider: Any | None = None,
+        usage_record_provider: Any | None = None,
+        guard_settings_provider: Any | None = None,
     ):
         self.session_id = session_id
         self.repo = repo
@@ -88,6 +106,8 @@ class SessionWorker:
         self.memory_context_provider = memory_context_provider
         self.memory_authorized_provider = memory_authorized_provider
         self.memory_record_provider = memory_record_provider
+        self.usage_record_provider = usage_record_provider
+        self.guard_settings_provider = guard_settings_provider
         self._queue: asyncio.Queue[TurnRequest] = asyncio.Queue()
         self._loop_task: asyncio.Task | None = None
         self._turn_task: asyncio.Task | None = None
@@ -102,6 +122,15 @@ class SessionWorker:
         self._turn_tool_calls = 0
         self._turn_tool_names: list[str] = []
         self._budget_stop = False
+        # H1 interrupt/error state, reset per turn.
+        self._partial_text: list[str] = []
+        self._finalized_turn_ids: set[str] = set()
+        self._guard: ExecutionGuard | None = None
+        self._tool_fingerprints: dict[str, str] = {}
+        self._guard_repeat_streak = 0
+        self._guard_fatal: AgentError | None = None
+        self._current_api_key: str | None = None
+        self._current_model_config: Any | None = None
 
     @property
     def pending_count(self) -> int:
@@ -292,6 +321,8 @@ class SessionWorker:
             self._set_status(SessionStatus.FAILED.value)
             return
         api_key = self.credentials.load(model_config.credential_ref) if model_config.credential_ref else None
+        self._current_api_key = api_key
+        self._current_model_config = model_config
         if not api_key and session.adapter_type not in ("codex", "web_playwright"):
             self._append_note("模型缺少可用的 API Key，请在模型管理中重新配置。")
             self._set_connection("auth_missing")
@@ -343,6 +374,10 @@ class SessionWorker:
         self._turn_tool_calls = 0
         self._turn_tool_names = []
         self._budget_stop = False
+        self._partial_text = []
+        self._tool_fingerprints = {}
+        self._guard_repeat_streak = 0
+        self._guard_fatal = None
         self._side_effects = SideEffectManager(
             self.repo,
             self.event_bus,
@@ -399,10 +434,13 @@ class SessionWorker:
         try:
             await self._run_agent(session, model_config, api_key, turn, request)
         except asyncio.CancelledError:
-            self._finalize_cancelled(turn, request)
+            if self._guard_fatal is not None:
+                self._finalize_error(turn, request, GuardBlockedError(self._guard_fatal))
+            else:
+                self._finalize_cancelled(turn, request)
             raise
         except Exception as exc:  # noqa: BLE001
-            self._finalize_failed(turn, request, exc)
+            self._finalize_error(turn, request, exc)
         else:
             self._clear_effects()
 
@@ -451,6 +489,7 @@ class SessionWorker:
             if session.adapter_type in ("codex", "web_playwright")
             else await self.conversations.load(session.id)
         )
+        self._guard = self._build_guard(turn)
         adapter = create_adapter(
             session.adapter_type,
             session=session,
@@ -459,6 +498,8 @@ class SessionWorker:
             deps=deps,
             conversation=conversation,
             inference_semaphore=self.semaphore,
+            turn_id=turn.id,
+            side_effect_state_provider=self._read_side_effect_state,
         )
         self._adapter = adapter
         assistant_text: list[str] = []
@@ -468,6 +509,7 @@ class SessionWorker:
                 delta = str(event.data.get("text") or "")
                 if delta:
                     assistant_text.append(delta)
+                    self._partial_text.append(delta)
                     self.event_bus.emit("assistant_delta", self.session_id, turn_id=turn.id, text=delta)
             elif event.kind == "tool_call":
                 self._on_tool_call(turn, event.data)
@@ -475,6 +517,10 @@ class SessionWorker:
                 self._on_tool_result(turn, event.data)
             elif event.kind == "approval":
                 self._on_codex_approval(turn, event.data)
+            elif event.kind == "adapter_retry":
+                self.event_bus.emit("adapter_retry", self.session_id, turn_id=turn.id, **event.data)
+            elif event.kind == "failed":
+                self.event_bus.emit("failed", self.session_id, turn_id=turn.id, **event.data)
             elif event.kind == "warning":
                 message = str(event.data.get("message") or "").strip()
                 if message:
@@ -492,6 +538,8 @@ class SessionWorker:
             raise
         finally:
             self._adapter = None
+        if self._guard_fatal is not None:
+            raise GuardBlockedError(self._guard_fatal)
 
         output = await adapter.get_output()
         if not output.strip():
@@ -500,6 +548,20 @@ class SessionWorker:
             raise RuntimeError("模型运行结束但没有返回最终结果")
         usage = adapter.usage_dict() if hasattr(adapter, "usage_dict") else {}
         final_result = getattr(adapter, "result", None)
+
+        if self.usage_record_provider is not None and usage:
+            try:
+                await self.usage_record_provider(
+                    session_id=self.session_id,
+                    provider=model_config.provider,
+                    model=model_config.model_id,
+                    usage=usage,
+                    task_id=turn.task_id,
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.event_bus.emit("error", self.session_id, message=f"用量记录失败：{redact(str(exc))}")
+        if self._guard is not None:
+            self._guard.note_turn_progress(True)
 
         msg = self.repo.messages.add(
             message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
@@ -591,6 +653,15 @@ class SessionWorker:
         except Exception as exc:  # noqa: BLE001
             self.event_bus.emit("error", self.session_id, message=f"协作调度失败：{redact(str(exc))}")
 
+    def _guard_side_effect(self, tool_name: str) -> str:
+        if tool_name in {"git_status", "read_file", "list_files", "search_files"}:
+            return "read"
+        if tool_name == "run_command":
+            return "command"
+        if tool_name in {"write_file", "apply_patch"}:
+            return "write"
+        return "unknown"
+
     def _on_tool_call(self, turn: Turn, data: dict[str, Any]) -> None:
         if self._check_mid_turn_budget(turn, phase="tool_call"):
             return
@@ -600,6 +671,19 @@ class SessionWorker:
         self._turn_tool_calls += 1
         tool_name = str(data.get("tool_name") or "unknown")
         self._turn_tool_names.append(tool_name)
+
+        guard = self._guard
+        fingerprint: str | None = None
+        if guard is not None:
+            decision = guard.before_tool(
+                tool_name, args, side_effect=self._guard_side_effect(tool_name),
+            )
+            fingerprint = ExecutionGuard.tool_fingerprint(tool_name, args)
+            self._tool_fingerprints[call_id] = fingerprint
+            if not decision.allowed:
+                self._handle_guard_denied(turn, call_id, tool_name, args, decision, fingerprint)
+                return
+
         call = self.repo.tool_calls.start(
             tool_call_id=new_id("tc"),
             session_id=self.session_id,
@@ -629,6 +713,73 @@ class SessionWorker:
                 )
         self._set_status(SessionStatus.TOOL.value)
         self.event_bus.emit("tool_call", self.session_id, turn_id=turn.id, tool_call=dataclasses.asdict(call))
+
+    def _handle_guard_denied(
+        self,
+        turn: Turn,
+        call_id: str,
+        tool_name: str,
+        args: dict[str, Any],
+        decision: Any,
+        fingerprint: str,
+    ) -> None:
+        """Record a guard denial and feed it back to the model as a tool result.
+
+        The denied call never reaches a real external operation. Fatal blocks
+        (loop/step limit, or two consecutive repeat blocks) stop the turn as
+        FAILED with a catalog-sourced ToolExecution error.
+        """
+        call = self.repo.tool_calls.start(
+            tool_call_id=new_id("tc"),
+            session_id=self.session_id,
+            turn_id=turn.id,
+            call_id=call_id,
+            tool_name=tool_name,
+            args=args,
+            task_id=turn.task_id,
+        )
+        self.repo.tool_calls.finish(
+            session_id=self.session_id,
+            call_id=call_id,
+            status=ToolCallStatus.DENIED.value,
+            result_text=decision.message_zh,
+            error=decision.reason,
+        )
+        self._tool_started.pop(call_id, None)
+        if self._guard is not None:
+            self._guard.note_tool_result(fingerprint, progressed=False)
+
+        self.event_bus.emit(
+            "tool_result", self.session_id, turn_id=turn.id,
+            tool_call=dataclasses.asdict(call),
+            content={"status": "denied", "reason": decision.reason, "message_zh": decision.message_zh},
+            outcome="denied",
+        )
+
+        fatal = decision.kind in {"loop_blocked", "step_limit"}
+        if decision.kind == "repeat_blocked":
+            self._guard_repeat_streak += 1
+            if self._guard_repeat_streak >= 2:
+                fatal = True
+        else:
+            self._guard_repeat_streak = 0
+
+        if fatal:
+            model_config = self._current_model_config
+            error = build_catalog_error(
+                "ToolExecution",
+                code=f"guard_{decision.kind}",
+                message_raw=decision.message_zh,
+                provider=getattr(model_config, "provider", None),
+                model=getattr(model_config, "model_id", None),
+                session_id=self.session_id,
+                turn_id=turn.id,
+                explanation_zh=decision.message_zh,
+            )
+            self._guard_fatal = error
+            adapter = self._adapter
+            if adapter is not None:
+                asyncio.create_task(adapter.cancel())
 
     def _on_tool_result(self, turn: Turn, data: dict[str, Any]) -> None:
         call_id = str(data.get("call_id") or "")
@@ -685,6 +836,11 @@ class SessionWorker:
         if row is not None:
             from agent_workbench.storage.repositories import _tool_call  # local import keeps mapping in one place
             self.event_bus.emit("tool_result", self.session_id, turn_id=turn.id, tool_call=dataclasses.asdict(_tool_call(row)))
+        if self._guard is not None:
+            fingerprint = self._tool_fingerprints.pop(call_id, None)
+            if fingerprint is not None:
+                progressed = status == ToolCallStatus.SUCCESS.value and bool(text.strip())
+                self._guard.note_tool_result(fingerprint, progressed=progressed)
         # The next event in a Pydantic AI run is another model request. Check
         # here, not only after the whole Turn, so a tool loop cannot continue
         # indefinitely past the Task budget.
@@ -783,38 +939,150 @@ class SessionWorker:
         if request.delivery_id:
             self.bus.mark_failed(request.delivery_id, "用户停止，投递未完成")
 
-    def _finalize_failed(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
-        message = _exception_chain(exc)
-        self.repo.tool_calls.mark_running_as_cancelled(self.session_id)
-        self.repo.external_effects.mark_turn_uncertain(turn.id, f"轮次失败，外部操作结果未知：{message}")
-        self._clear_effects()
-        self.repo.turns.finish(turn.id, TurnStatus.FAILED.value, error=message)
-        self._append_note(f"本轮执行失败：{message}", turn_id=turn.id)
-        lower = message.lower()
-        self._set_connection(
-            "auth_expired"
-            if any(token in lower for token in (
-                "401", "unauthorized", "authentication", "invalid api key",
-                "login required", "login_required", "not logged in", "未登录", "登录已失效",
-            ))
-            else "disconnected"
+    def _build_guard(self, turn: Turn) -> ExecutionGuard:
+        settings: dict[str, Any] = {}
+        if self.guard_settings_provider is not None:
+            try:
+                settings = dict(self.guard_settings_provider() or {})
+            except Exception:  # noqa: BLE001
+                settings = {}
+        return ExecutionGuard(
+            self.repo.db,
+            config=GuardConfig.from_settings(settings),
+            session_id=self.session_id,
+            turn_id=turn.id,
         )
-        self._set_status(SessionStatus.FAILED.value)
+
+    def _read_side_effect_state(self) -> SideEffectState:
+        state = SideEffectState()
+        manager = self._side_effects
+        if manager is not None:
+            state.has_uncertain = manager.pending_count() > 0
+        return state
+
+    def _finalize_error(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
+        """Unified failure / interrupt finalization (H1 contract §1–§3, §7).
+
+        Kept idempotent: a duplicated finalize call for the same turn does not
+        write a second partial message or a second error row.
+        """
+        if turn.id in self._finalized_turn_ids:
+            return
+        self._finalized_turn_ids.add(turn.id)
+
+        if is_cancellation(exc):
+            self._finalize_cancelled(turn, request)
+            return
+
+        # 1. Resolve the structured error object.
+        if isinstance(exc, RetryExhausted):
+            error = exc.last_error
+        elif isinstance(exc, GuardBlockedError):
+            error = exc.error
+        else:
+            model_config = self._current_model_config
+            error = classify(
+                exc,
+                provider=getattr(model_config, "provider", None),
+                model=getattr(model_config, "model_id", None),
+                session_id=self.session_id,
+                turn_id=turn.id,
+            )
+
+        # 2. INTERRUPTED vs FAILED: partial output plus a transient/retryable
+        #    cause keeps the resumable INTERRUPTED state; everything else FAILED.
+        partial_text = "".join(self._partial_text)
+        transient = {"Connection", "Timeout", "RemoteProtocol", "IncompleteStream", "ServerError"}
+        interrupted = bool(partial_text.strip()) and (error.retryable or error.category in transient)
+        status = TurnStatus.INTERRUPTED.value if interrupted else TurnStatus.FAILED.value
+
+        # 3. Persist partial output once, before any status/error write.
+        partial_saved = False
+        partial_chars = 0
+        if partial_text.strip():
+            msg = self.repo.messages.add(
+                message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
+                role=MessageRole.ASSISTANT.value, kind=MessageKind.TEXT.value, content=partial_text,
+                metadata={
+                    "interrupted": True,
+                    "partial": True,
+                    "turn_status": status,
+                    "finish_reason": error.category,
+                    "turn_id": turn.id,
+                },
+            )
+            self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
+            self.event_bus.emit(
+                "assistant_interrupted", self.session_id, turn_id=turn.id,
+                text=partial_text, saved=True,
+            )
+            partial_saved = True
+            partial_chars = len(partial_text)
+
+        # 4. Finish the turn with a Chinese summary; raw stack stays in payload.
+        suggestion = error.suggestions_zh[0] if error.suggestions_zh else ""
+        summary = f"{error.title_zh}。{suggestion}".strip("。 ") if suggestion else error.title_zh
+        self.repo.tool_calls.mark_running_as_cancelled(self.session_id)
+        self.repo.turns.finish(turn.id, status, error=summary)
+
+        # 5. Persist the structured error and broadcast it.
+        payload = error.to_dict()
+        payload.update({
+            "turn_status": status,
+            "partial_text_saved": partial_saved,
+            "partial_chars": partial_chars,
+            "provider": error.provider,
+            "model": error.model,
+            "session_id": self.session_id,
+            "turn_id": turn.id,
+        })
+        self.repo.turn_errors.add(self.session_id, turn.id, payload)
+        self.event_bus.emit("turn_error", self.session_id, turn_id=turn.id, payload=payload)
+
+        # 6. Connection state by category (no message substring guessing).
+        if error.category in ("Authentication", "Authorization"):
+            self._set_connection("auth_expired" if self._current_api_key else "auth_missing")
+        else:
+            self._set_connection("disconnected")
+
+        # 7. Session status: INTERRUPTED stays IDLE (user may continue with a
+        #    fresh request); FAILED marks the session failed.
+        self._set_status(SessionStatus.IDLE.value if interrupted else SessionStatus.FAILED.value)
+
+        # 8. Note carries Chinese guidance only; the English chain/traceback
+        #    lives in the turn_errors payload and the error card.
+        verb = "中断" if interrupted else "执行失败"
+        self._append_note(f"本轮{verb}：{error.title_zh}。{suggestion}", turn_id=turn.id)
+
+        # 9. External effects are uncertain only when a tool actually ran.
+        tool_rows = self.repo.tool_calls.list_by_turn(turn.id)
+        if tool_rows:
+            self.repo.external_effects.mark_turn_uncertain(
+                turn.id, f"轮次{verb}，外部操作结果未知",
+            )
+        self._clear_effects()
+
+        # 10. turn_finished with the new optional diagnostic fields.
         self.event_bus.emit(
             "turn_finished", self.session_id, turn_id=turn.id,
-            status=TurnStatus.FAILED.value, error=message,
+            status=status, error=summary,
+            error_category=error.category, request_id=error.request_id,
+            retryable=error.retryable,
             collaboration_id=request.collaboration_id,
             chain_depth=turn.chain_depth, trace_id=turn.trace_id,
             correlation_id=turn.correlation_id, causation_id=turn.causation_id,
             root_turn_id=turn.root_turn_id,
         )
+
         if request.delivery_id:
-            # If any tool ran, an external side effect may have happened; mark uncertain.
-            tool_rows = self.repo.tool_calls.list_by_turn(turn.id)
             if tool_rows:
-                self.bus.mark_uncertain(request.delivery_id, message)
+                self.bus.mark_uncertain(request.delivery_id, summary)
             else:
-                self.bus.mark_failed(request.delivery_id, message)
+                self.bus.mark_failed(request.delivery_id, summary)
+
+    def _finalize_failed(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
+        """Backward-compatible wrapper over :meth:`_finalize_error`."""
+        self._finalize_error(turn, request, exc)
 
     def _clear_effects(self) -> None:
         self._tool_effects.clear()

@@ -25,6 +25,7 @@ from agent_workbench.storage.database import Database
 from agent_workbench.storage.event_log import SessionEventRepository
 from agent_workbench.storage.subscriptions import InboxRepository, SubscriptionRepository
 from agent_workbench.utils.ids import new_id
+from agent_workbench.utils.redact import redact_obj
 
 
 def _loads(value: str | None, default: Any) -> Any:
@@ -1629,6 +1630,85 @@ class ExternalEffectRepository:
         return [_external_effect(r) for r in rows]
 
 
+class TurnErrorRepository:
+    """Persistent structured errors per turn (H1 contract §3).
+
+    ``add`` receives the already-built ``AgentError.to_dict()`` merged with
+    finalization context (turn_status, partial_text_saved, ...). The payload
+    passes through ``redact_obj`` one more time before persistence; the
+    flattened columns are query-friendly copies, never a second source of
+    truth.
+    """
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def add(
+        self,
+        session_id: str | None,
+        turn_id: str | None,
+        error_dict: dict[str, Any],
+    ) -> str:
+        payload = redact_obj(dict(error_dict or {}))
+        retryable = 1 if payload.get("retryable") else 0
+        record_id = new_id("terr")
+        self.db.execute(
+            """
+            INSERT INTO turn_errors(
+                id, session_id, turn_id, category, code, http_status,
+                request_id, retryable, payload_json, created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                record_id, session_id, turn_id,
+                str(payload.get("category") or "Unknown"),
+                str(payload.get("code") or "unknown"),
+                payload.get("http_status"),
+                payload.get("request_id"),
+                retryable,
+                _dumps(payload),
+                utc_now(),
+            ),
+        )
+        return record_id
+
+    @staticmethod
+    def _row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "session_id": row["session_id"],
+            "turn_id": row["turn_id"],
+            "category": row["category"],
+            "code": row["code"],
+            "http_status": row["http_status"],
+            "request_id": row["request_id"],
+            "retryable": bool(row["retryable"]),
+            "payload": _loads(row["payload_json"], {}),
+            "created_at": row["created_at"],
+        }
+
+    def list_by_turn(self, turn_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM turn_errors WHERE turn_id=? ORDER BY created_at ASC",
+            (turn_id,),
+        )
+        return [self._row(r) for r in rows]
+
+    def latest_for_session(self, session_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM turn_errors WHERE session_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (session_id,),
+        )
+        return self._row(row) if row else None
+
+    def list_recent(self, limit: int = 200) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM turn_errors ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (max(1, int(limit)),),
+        )
+        return [self._row(r) for r in rows]
+
+
 class SettingsRepository:
     def __init__(self, db: Database):
         self.db = db
@@ -2201,3 +2281,4 @@ class Repository:
         self.inbox = InboxRepository(db)
         self.settings = SettingsRepository(db)
         self.memory = MemoryRepository(db)
+        self.turn_errors = TurnErrorRepository(db)

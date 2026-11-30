@@ -313,5 +313,9 @@ class SideEffectManager:
             idempotency_key=key, status=status, result=result, error=error,
         )
 
+    def pending_count(self) -> int:
+        """Reserved effects whose outcome has not settled yet."""
+        return len(self._pending)
+
     def clear(self) -> None:
         self._pending.clear()
