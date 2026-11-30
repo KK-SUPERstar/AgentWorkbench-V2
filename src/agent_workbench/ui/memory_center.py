@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextBlockFormat, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -106,6 +107,26 @@ def _style_list(widget: QListWidget) -> None:
     )
 
 
+def _body_edit(edit: QPlainTextEdit) -> None:
+    """阅读型正文控件：16px；行高在填文本时按 25px 固定设置。"""
+    edit.setStyleSheet("QPlainTextEdit{font-size:16px;padding:10px 12px;}")
+    font = edit.font()
+    font.setPixelSize(16)
+    edit.setFont(font)
+
+
+def _fill_body(edit: QPlainTextEdit, text: str) -> None:
+    """写入正文并把每个文本块固定到 25px 行高（24–26px 区间）。"""
+    edit.setPlainText(text)
+    fmt = QTextBlockFormat()
+    # FixedHeight = 2（QTextBlockFormat::LineHeightType）
+    fmt.setLineHeight(25.0, 2)
+    block = edit.document().firstBlock()
+    while block.isValid():
+        QTextCursor(block).setBlockFormat(fmt)
+        block = block.next()
+
+
 # ---------------------------------------------------------------------------
 # dialogs
 # ---------------------------------------------------------------------------
@@ -152,9 +173,10 @@ class EntryEditDialog(QDialog):
 
         form.addWidget(SectionLabel(t("内容", "Content")))
         self.content = QPlainTextEdit()
+        _body_edit(self.content)
         self.content.setPlaceholderText(t("记忆内容…", "Memory content…"))
         if entry and entry.get("content"):
-            self.content.setPlainText(entry["content"])
+            _fill_body(self.content, entry["content"])
         form.addWidget(self.content, 1)
 
         self.error = QLabel("")
@@ -536,6 +558,7 @@ class SpaceBrowser(QWidget):
         self.detail_meta.setStyleSheet(f"color:{colors()['text_2']};font-size:9.5px;line-height:1.6;")
         rl.addWidget(self.detail_meta)
         self.detail_content = QPlainTextEdit()
+        _body_edit(self.detail_content)
         self.detail_content.setReadOnly(True)
         rl.addWidget(self.detail_content, 1)
         self.detail_lineage = QLabel("")
@@ -713,7 +736,7 @@ class SpaceBrowser(QWidget):
             f"{t('创建', 'Created')}: {_fmt_full(entry.get('created_at'))}\n"
             f"{t('更新', 'Updated')}: {_fmt_full(entry.get('updated_at'))}"
         )
-        self.detail_content.setPlainText(entry.get("content") or "")
+        _fill_body(self.detail_content, entry.get("content") or "")
         lineage = entry.get("lineage_id")
         self.detail_lineage.setText(
             t("继承自条目", "Lineage") + f"  {lineage[:8]}" if lineage else t("原始条目", "Original entry")
@@ -911,6 +934,7 @@ class ArchivePanel(QWidget):
         self.meta.setStyleSheet(f"color:{colors()['text_2']};font-size:9.5px;line-height:1.6;")
         rl.addWidget(self.meta)
         self.content = QPlainTextEdit()
+        _body_edit(self.content)
         self.content.setReadOnly(True)
         rl.addWidget(self.content, 1)
         actions = QHBoxLayout()
@@ -1012,7 +1036,7 @@ class ArchivePanel(QWidget):
             f"{t('删除于', 'Deleted')}: {_fmt_full(entry.get('deleted_at'))}\n"
             f"{t('更新', 'Updated')}: {_fmt_full(entry.get('updated_at'))}"
         )
-        self.content.setPlainText(entry.get("content") or "")
+        _fill_body(self.content, entry.get("content") or "")
         self.restore_btn.setEnabled(True)
         self.hard_btn.setEnabled(True)
 

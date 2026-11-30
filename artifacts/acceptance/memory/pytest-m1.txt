@@ -2,7 +2,391 @@ G:\AgentWorkbench\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDe
 The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
 
   warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
-........................................................................ [ 37%]
-........................................................................ [ 74%]
-.....................................s...........                        [100%]
-192 passed, 1 skipped in 116.41s (0:01:56)
+.......F................................................................ [ 37%]
+..................................F..................................... [ 74%]
+.....................................s.......F..F                        [100%]
+================================== FAILURES ===================================
+_______________________ test_chat_scroll_after_restart ________________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-60/test_chat_scroll_after_restart0')
+
+    def test_chat_scroll_after_restart(tmp_path):
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", AGENT_WORKBENCH_DATA_DIR=str(tmp_path))
+        for phase in ("create", "reopen"):
+>           subprocess.run([sys.executable, str(Path(__file__).resolve()), phase], env=env, check=True, timeout=60)
+
+tests\test_chat_scroll.py:11: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+input = None, capture_output = False, timeout = 60, check = True
+popenargs = (['G:\\AgentWorkbench\\.venv\\Scripts\\python.exe', 'G:\\AgentWorkbench\\tests\\test_chat_scroll.py', 'create'],)
+kwargs = {'env': {'ALLUSERSPROFILE': 'C:\\ProgramData', 'AMDRMPATH': 'C:\\Program Files\\AMD\\RyzenMaster\\', 'ANDROID_HOME': 'C:\\tools\\android', 'ANDROID_SDK_ROOT': 'C:\\tools\\android', ...}}
+
+    def run(*popenargs,
+            input=None, capture_output=False, timeout=None, check=False, **kwargs):
+        """Run command with arguments and return a CompletedProcess instance.
+    
+        The returned instance will have attributes args, returncode, stdout and
+        stderr. By default, stdout and stderr are not captured, and those attributes
+        will be None. Pass stdout=PIPE and/or stderr=PIPE in order to capture them,
+        or pass capture_output=True to capture both.
+    
+        If check is True and the exit code was non-zero, it raises a
+        CalledProcessError. The CalledProcessError object will have the return code
+        in the returncode attribute, and output & stderr attributes if those streams
+        were captured.
+    
+        If timeout (seconds) is given and the process takes too long,
+         a TimeoutExpired exception will be raised.
+    
+        There is an optional argument "input", allowing you to
+        pass bytes or a string to the subprocess's stdin.  If you use this argument
+        you may not also use the Popen constructor's "stdin" argument, as
+        it will be used internally.
+    
+        By default, all communication is in bytes, and therefore any "input" should
+        be bytes, and the stdout and stderr will be bytes. If in text mode, any
+        "input" should be a string, and stdout and stderr will be strings decoded
+        according to locale encoding, or by "encoding" if set. Text mode is
+        triggered by setting any of text, encoding, errors or universal_newlines.
+    
+        The other arguments are the same as for the Popen constructor.
+        """
+        if input is not None:
+            if kwargs.get('stdin') is not None:
+                raise ValueError('stdin and input arguments may not both be used.')
+            kwargs['stdin'] = PIPE
+    
+        if capture_output:
+            if kwargs.get('stdout') is not None or kwargs.get('stderr') is not None:
+                raise ValueError('stdout and stderr arguments may not be used '
+                                 'with capture_output.')
+            kwargs['stdout'] = PIPE
+            kwargs['stderr'] = PIPE
+    
+        with Popen(*popenargs, **kwargs) as process:
+            try:
+                stdout, stderr = process.communicate(input, timeout=timeout)
+            except TimeoutExpired as exc:
+                process.kill()
+                if _mswindows:
+                    # Windows accumulates the output in a single blocking
+                    # read() call run on child threads, with the timeout
+                    # being done in a join() on those threads.  communicate()
+                    # _after_ kill() is required to collect that and add it
+                    # to the exception.
+                    exc.stdout, exc.stderr = process.communicate()
+                else:
+                    # POSIX _communicate already populated the output so
+                    # far into the TimeoutExpired exception.
+                    process.wait()
+                raise
+            except:  # Including KeyboardInterrupt, communicate handled that.
+                process.kill()
+                # We don't call process.wait() as .__exit__ does that for us.
+                raise
+            retcode = process.poll()
+            if check and retcode:
+>               raise CalledProcessError(retcode, process.args,
+                                         output=stdout, stderr=stderr)
+E               subprocess.CalledProcessError: Command '['G:\\AgentWorkbench\\.venv\\Scripts\\python.exe', 'G:\\AgentWorkbench\\tests\\test_chat_scroll.py', 'create']' returned non-zero exit status 1.
+
+C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\subprocess.py:571: CalledProcessError
+---------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 556, in _select_session
+
+    self._load_context(session)
+
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 596, in _load_context
+
+    self.workbench.composer.set_memory_context(**self._memory_context_for(session))
+
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 881, in _memory_context_for
+
+    grants = self.service.list_memory_grants(
+
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+
+Traceback (most recent call last):
+
+  File "G:\AgentWorkbench\tests\test_chat_scroll.py", line 70, in <module>
+
+    asyncio.run(exercise_windows(sys.argv[1] == "create"))
+
+  File "C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\asyncio\runners.py", line 195, in run
+
+    return runner.run(main)
+
+           ^^^^^^^^^^^^^^^^
+
+  File "C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\asyncio\runners.py", line 118, in run
+
+    return self._loop.run_until_complete(task)
+
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  File "C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\asyncio\base_events.py", line 691, in run_until_complete
+
+    return future.result()
+
+           ^^^^^^^^^^^^^^^
+
+  File "G:\AgentWorkbench\tests\test_chat_scroll.py", line 38, in exercise_windows
+
+    focus = FocusWindowV2(service, bridge, session.id)
+
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+  File "G:\AgentWorkbench\src\agent_workbench\ui\focus_window_v2.py", line 62, in __init__
+
+    self._build()
+
+  File "G:\AgentWorkbench\src\agent_workbench\ui\focus_window_v2.py", line 165, in _build
+
+    self.composer.memory_grant_requested.connect(self._on_memory_grant_requested)
+
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+AttributeError: 'FocusWindowV2' object has no attribute '_on_memory_grant_requested'
+
+________ test_delete_from_menu_closes_focus_window_and_exposes_archive ________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-60/test_delete_from_menu_closes_f0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000026D0668EC60>
+
+    @pytest.mark.asyncio
+    async def test_delete_from_menu_closes_focus_window_and_exposes_archive(tmp_path, monkeypatch):
+        from PySide6.QtCore import QTimer, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from agent_workbench.ui.bridge import UiBridge
+        from agent_workbench.ui.i18n import t
+        from agent_workbench.ui.main_window_v2 import MainWindowV2
+        from agent_workbench.ui.session_memory_archive import ArchiveDialog
+    
+        monkeypatch.setenv("AGENT_WORKBENCH_DATA_DIR", str(tmp_path))
+        app = QApplication.instance() or QApplication([])
+        service = AppService.create()
+        model = service.save_model(ModelConfig("", "Test", "custom", "", "local"))
+        session = service.create_session(name="Menu deletion", model_config_id=model.id)
+        await service.memory.write(service.memory.session_scope(session.id), "visible archive")
+        window = MainWindowV2(service, UiBridge(service.event_bus))
+        window.show()
+>       window._open_session_window(session.id)
+
+tests\test_session_deletion.py:175: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\agent_workbench\ui\main_window_v2.py:1006: in _open_session_window
+    window = FocusWindowV2(self.service, self.bridge, session_id)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src\agent_workbench\ui\focus_window_v2.py:67: in __init__
+    self.refresh()
+src\agent_workbench\ui\focus_window_v2.py:228: in refresh
+    self.composer.set_memory_context(**self._memory_context_for())
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <agent_workbench.ui.focus_window_v2.FocusWindowV2(0x26d074fae20, name="AppRoot") at 0x0000026D066340C0>
+
+    def _memory_context_for(self) -> dict:
+        sid = self.session_id
+        settings = self.service.memory_settings()
+        space = self.service.ensure_memory_space("session", owner_id=sid)
+        entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+>       grants = self.service.list_memory_grants(
+            session_id=sid, permission="read", include_revoked=False,
+        )
+E       TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+
+src\agent_workbench\ui\focus_window_v2.py:352: TypeError
+---------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 556, in _select_session
+    self._load_context(session)
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 596, in _load_context
+    self.workbench.composer.set_memory_context(**self._memory_context_for(session))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 881, in _memory_context_for
+    grants = self.service.list_memory_grants(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+_____________ test_window_switch_workspace_revokes_write_terminal _____________
+
+async_env = <agent_workbench.application.service.AppService object at 0x0000026D0AB99E80>
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-60/test_window_switch_workspace_r0')
+
+    async def test_window_switch_workspace_revokes_write_terminal(async_env, tmp_path):
+        env = async_env
+        model = _api_model(env)
+        first = tmp_path / "dir-a"
+        session = env.create_session(
+            name="会话", model_config_id=model.id, workspace_path=str(first)
+        )
+        env.authorize_session_permission(session.id, "write")
+        env.authorize_session_permission(session.id, "terminal")
+    
+        window, _, _ = _window(env)
+        _select(window, session.id)
+    
+        second = tmp_path / "dir-b"
+>       window._apply_workspace(session.id, str(second))
+
+tests\test_workspace_ui.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\agent_workbench\ui\main_window_v2.py:843: in _apply_workspace
+    if session:
+        ^^^^^^^^
+src\agent_workbench\ui\main_window_v2.py:596: in _load_context
+    )
+      
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <agent_workbench.ui.main_window_v2.MainWindowV2(0x26d2d57e0b0) at 0x0000026D0ACEB280>
+session = Session(id='sess_81e0e1b0c9b45eb2', name='会话', model_config_id='model_c413ffe267b0b431', model_snapshot={'model_config...icy={}, memory_scope='session', created_at='2026-11-30T13:15:51.036+00:00', updated_at='2026-11-30T13:15:51.408+00:00')
+
+    
+    def _memory_context_for(self, session) -> dict[str, Any]:
+        sid = session.id
+        settings = self.service.memory_settings()
+        space = self.service.ensure_memory_space("session", owner_id=sid)
+>       entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+E       TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+
+src\agent_workbench\ui\main_window_v2.py:881: TypeError
+---------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 556, in _select_session
+    self._load_chat()
+    ^^^^^^^^^^^^^^^^^^
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 596, in _load_context
+    )
+      
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 881, in _memory_context_for
+    entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+_________________ test_permission_granted_event_refreshes_ui __________________
+
+async_env = <agent_workbench.application.service.AppService object at 0x0000026D0ABEF590>
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-60/test_permission_granted_event_0')
+
+    async def test_permission_granted_event_refreshes_ui(async_env, tmp_path):
+        env = async_env
+        model = _api_model(env)
+        workspace = tmp_path / "proj"
+        session = env.create_session(
+            name="会话", model_config_id=model.id, workspace_path=str(workspace)
+        )
+    
+        window, _, bus = _window(env)
+        _select(window, session.id)
+    
+        env.authorize_session_permission(session.id, "write")
+        bus.emit("session_permission_granted", session.id, permission="write")
+        QApplication.processEvents()
+    
+        chip_text = window.workbench.composer.perm_chip.text()
+        assert ("写" in chip_text) or ("Write" in chip_text)
+        grant_rows = [
+            (window.inspector.grant_rows.itemAt(i).widget().k.text(),
+             window.inspector.grant_rows.itemAt(i).widget().v.text())
+            for i in range(window.inspector.grant_rows.count())
+        ]
+>       write_row = next(v for k, v in grant_rows if k in ("写入", "Write"))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       StopIteration
+
+tests\test_workspace_ui.py:264: StopIteration
+
+The above exception was the direct cause of the following exception:
+
+self = <Coroutine test_permission_granted_event_refreshes_ui>
+
+    def runtest(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        runner = self._request.getfixturevalue(runner_fixture_id)
+        context = contextvars.copy_context()
+        synchronized_obj = _synchronize_coroutine(
+            getattr(*self._synchronization_target_attr), runner, context
+        )
+        with MonkeyPatch.context() as c:
+            c.setattr(*self._synchronization_target_attr, synchronized_obj)
+>           super().runtest()
+
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:576: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+.venv\Lib\site-packages\pytest_asyncio\plugin.py:915: in inner
+    runner.run(coro, context=context)
+C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\asyncio\runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <ProactorEventLoop running=False closed=False debug=False>
+future = <Task finished name='Task-403' coro=<test_permission_granted_event_refreshes_ui() done, defined at G:\AgentWorkbench\tests\test_workspace_ui.py:242> exception=RuntimeError('coroutine raised StopIteration')>
+
+    def run_until_complete(self, future):
+        """Run until the Future is done.
+    
+        If the argument is a coroutine, it is wrapped in a Task.
+    
+        WARNING: It would be disastrous to call run_until_complete()
+        with the same coroutine twice -- it would wrap it in two
+        different Tasks and that can't be good.
+    
+        Return the Future's result, or raise its exception.
+        """
+        self._check_closed()
+        self._check_running()
+    
+        new_task = not futures.isfuture(future)
+        future = tasks.ensure_future(future, loop=self)
+        if new_task:
+            # An exception is raised if the future didn't complete, so there
+            # is no need to log the "destroy pending task" message
+            future._log_destroy_pending = False
+    
+        future.add_done_callback(_run_until_complete_cb)
+        try:
+            self.run_forever()
+        except:
+            if new_task and future.done() and not future.cancelled():
+                # The coroutine raised a BaseException. Consume the exception
+                # to not log a warning, the caller doesn't have access to the
+                # local task.
+                future.exception()
+            raise
+        finally:
+            future.remove_done_callback(_run_until_complete_cb)
+        if not future.done():
+            raise RuntimeError('Event loop stopped before Future completed.')
+    
+>       return future.result()
+               ^^^^^^^^^^^^^^^
+E       RuntimeError: coroutine raised StopIteration
+
+C:\Users\admin\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none\Lib\asyncio\base_events.py:691: RuntimeError
+---------------------------- Captured stderr call -----------------------------
+Traceback (most recent call last):
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 556, in _select_session
+    self._load_chat()
+    ^^^^^^^^^^^^^^^^^^
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 596, in _load_context
+    )
+      
+  File "G:\AgentWorkbench\src\agent_workbench\ui\main_window_v2.py", line 881, in _memory_context_for
+    entries = self.service.list_memory_entries(space["id"], include_deleted=False)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: AppService.list_memory_grants() got an unexpected keyword argument 'permission'
+=========================== short test summary info ===========================
+FAILED tests/test_chat_scroll.py::test_chat_scroll_after_restart - subprocess...
+FAILED tests/test_session_deletion.py::test_delete_from_menu_closes_focus_window_and_exposes_archive
+FAILED tests/test_workspace_ui.py::test_window_switch_workspace_revokes_write_terminal
+FAILED tests/test_workspace_ui.py::test_permission_granted_event_refreshes_ui
+4 failed, 188 passed, 1 skipped in 111.14s (0:01:51)
