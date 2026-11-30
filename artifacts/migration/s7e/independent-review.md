@@ -286,3 +286,36 @@ C:\Program Files\Git\cmd\git.exe bundle list-heads .snapshots\pre-gui-removal.bu
 ```
 
 验收判据：`list-heads` 中 `refs/heads/feature/flutter-migration` 等于当前 HEAD；将新 bundle 克隆到临时目录后 `git cat-file -t 10674dd` 成功。满足后即可判定 **PASS**，其余判据无需重跑。
+
+## 8.7 收口确认（回滚点补齐后）
+
+复核范围：仅回滚点这一项。判据 1–4 已在上节以第一手证据通过，本节未重跑。复核时 HEAD：`124e85f575005e13eedca018a72e7f6b28c1bf70`。
+
+| 核对项 | 第一手结果 | 判定 |
+|---|---|---|
+| `git bundle verify .snapshots\s7e-complete.bundle` | 19,843,253 B（07:30:50）；输出 `HEAD` = `124e85f…`、`The bundle records a complete history`、`… is okay` | PASS |
+| `git bundle list-heads` 与 `git rev-parse HEAD` 比对 | `refs/heads/feature/flutter-migration` = `124e85f575005e13eedca018a72e7f6b28c1bf70`，与 `rev-parse HEAD` **完全一致**；另含 `refs/tags/migration/s7e-complete` = `10674dd`、`backup/pre-gui-removal` = `ad6c274`、`backup/pre-flutter-migration` = `0a2d644` | PASS |
+| clone 到临时目录后解析提交 | `git clone` 退出码 0，克隆 HEAD = `124e85f…`；`cat-file -t` 结果：`124e85f` = commit、`bc14190` = commit、`ad6c274` = commit（另 `10674dd`/`77727f8`/`0608108` 均 = commit） | PASS |
+| 克隆内容语义 | 克隆内 `ls-tree ad6c274 src/agent_workbench/` 含 `app.py` 与 `ui`；`ls-tree 124e85f` 两者均无——两个恢复点语义正确 | PASS |
+| `08-ROLLBACK.md` 表述 | 第 12 行明写 `pre-gui-removal.bundle`「按设计只到移除前 `ad6c274`（不含 `bc14190` 之后的移除提交）」；第 13 行登记 `s7e-complete.bundle`「`refs/heads/feature/flutter-migration` 等于生成时的 HEAD；含移除后全部提交，用于整仓离线恢复」；第 67 行「**不要**把它当作最新状态的备份；最新状态看 `.snapshots/s7e-complete.bundle`」 | PASS |
+| `MIGRATION-STATE.md` 表述 | 第 31 行已并列登记三个 bundle，并分别标注「`pre-gui-removal`（19.5MB，截至移除前 `ad6c274`）」与「`s7e-complete`（19.8MB，含移除后全部提交）」 | PASS |
+
+**本节判定：PASS。** 回滚点已覆盖移除后当前状态：离线 bundle 可完整重建 `124e85f`，且同一份 bundle 内同时保留 `ad6c274`（旧 GUI 移除前，含 `ui/` 与 `app.py`）与 `bc14190`（移除提交），既可回滚移除本身，也可整仓离线恢复。远端推送失败不再构成阻塞——离线冗余已具备。
+
+遗留瑕疵（**非阻塞**，不影响放行）：
+
+1. `08-ROLLBACK.md:68` 末尾仍写「当前离线冗余为 `.snapshots/pre-gui-removal.bundle`（完整历史）」，与同文件第 67 行及实际（应为 `s7e-complete.bundle`）矛盾，属编辑遗漏。
+2. `MIGRATION-STATE.md:63/:67` 的「回滚点」段只列 `pre-gui-removal`，未同时列 `s7e-complete`（第 31 行已列，故不算误述最新备份）。
+3. 标签 `migration/s7e-complete` 指向 `10674dd`，比当前 HEAD `124e85f` 少 2 个纯文档提交；恢复时以 bundle 的 `refs/heads/feature/flutter-migration` 为准即可，建议顺手把该标签移到 `124e85f`。
+
+## 8.8 最终放行结论（2026-12-01）
+
+**PASS —— 允许放行 Flutter 正式迁移交付。**
+
+- 判据 1（移除后亲自重跑 pytest 246/1、analyze 0 error/0 warning/49 info、PrintWindow 三断言、s7d 门控 ISSUE-022）：PASS
+- 判据 2（无残留运行时 `PySide6`/`qasync`/`shiboken`/`agent_workbench.ui` 引用）：PASS
+- 判据 3（移除范围未越界，核心 11 个后端目录零删除）：PASS
+- 判据 4（回滚点覆盖移除后当前 HEAD，bundle 可 clone、可解析 `124e85f`/`bc14190`/`ad6c274`）：PASS
+- 门槛 B（文档统计与证据登记 10 处修正，抽查 7 处成立）：PASS
+
+放行后仍建议处理（不阻塞交付）：清 `src\agent_workbench\ui\` 的 16 个未跟踪 `.pyc`、清 `.venv` 中 PySide6/qasync/shiboken6 空壳目录、修正 `08-ROLLBACK.md:68` 与 `MIGRATION-STATE.md:63/:67` 的措辞、`README.md:67` 删除 `ui/` 行、网络恢复后执行 `git push -u origin feature/flutter-migration --tags`。
