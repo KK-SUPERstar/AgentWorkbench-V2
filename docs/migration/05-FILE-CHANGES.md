@@ -132,6 +132,19 @@
 | 新增 | `scripts/acceptance_ui_s6.py` | 前端日志/崩溃报告/跨进程 trace 验收 |
 | 新增 | `artifacts/migration/s6/` | 两份结果 JSON |
 
+## S7a（2026-12-01，外壳基础设施；S7 未完成）
+
+| 类型 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `frontend/lib/core/app_store.dart` | 语言模式 + `t()`、主题三态、侧栏/Inspector 尺寸与显隐、`loadPreferences`/`saveLayout` 持久化 |
+| 修改 | `frontend/lib/main.dart` | 主题由 store 驱动（system/dark/light）、`--probe=` 钩子、capture 不再强依赖会话 |
+| 修改 | `frontend/lib/ui/shell.dart` | `t()` 文案（外壳/顶栏/侧栏）、Ctrl+K/Shift+N/Shift+I/1..6、命令面板入口、Inspector 面板、侧栏拖拽持久化、`ui_probe.json` |
+| 新增 | `frontend/lib/ui/dialogs/command_palette.dart` | 命令面板（页面/会话/对话框跳转） |
+| 新增 | `frontend/lib/ui/workbench/inspector.dart` | 会话/任务预算/权限/订阅/记忆面板 + 任务暂停恢复停止 |
+| 修改 | `src/agent_workbench/api/routers/settings.py` | `setting_changed` 审计补 `value` |
+| 新增 | `scripts/acceptance_ui_s7a.py` | 五个 probe 的真实 UI 验收 |
+| 新增 | `artifacts/migration/s7a/` | 5 张渲染图 + `s7a_result.json` |
+
 ## 约定
 
 - `src/agent_workbench/ui/` 在 S1–S6 期间**不删除**（r11），仅在 S7 验收后移除。

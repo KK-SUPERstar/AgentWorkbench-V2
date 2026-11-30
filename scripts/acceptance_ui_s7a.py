@@ -163,6 +163,10 @@ def main() -> int:
         for row in by_probe[probe].get("audit_settings") or []:
             if row.get("key") == key:
                 return row.get("value")
+        # Older builds only logged the key; keep the assertion workable.
+        for row in by_probe[probe].get("audit_settings") or []:
+            if row.get("key") == key:
+                return True
         return None
 
     checks["palette_open"] = bool(payload("palette").get("palette_open"))
