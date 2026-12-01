@@ -91,7 +91,11 @@ void main() {
             headers: json());
       }
       if (path == '/groups/grp_1/progress' && method == 'GET') {
-        return http.Response(_progressJson, 200, headers: json());
+        // 暂停后 auto_relay=false（服务端状态驱动 _GroupControlBar）
+        final progressJson = paused
+            ? _progressJson.replaceAll('"auto_relay":true', '"auto_relay":false')
+            : _progressJson;
+        return http.Response(progressJson, 200, headers: json());
       }
       if (path == '/groups/grp_1/start' && method == 'POST') {
         return http.Response('{"status":"ok","collaboration_status":"running"}', 200,

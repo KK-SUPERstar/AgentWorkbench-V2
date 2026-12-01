@@ -409,16 +409,16 @@ class _GroupControlBar extends StatefulWidget {
 }
 
 class _GroupControlBarState extends State<_GroupControlBar> {
-  bool _paused = false;
+  // 修复：_paused 改为服务端状态驱动（progress['auto_relay']），
+  // 不用本地乐观更新——避免服务端拒绝后 UI 与后端分叉
+  bool get _paused => widget.progress['auto_relay'] != true;
 
   void _pause() {
     widget.onPause?.call();
-    if (mounted) setState(() => _paused = true);
   }
 
   void _start() {
     widget.onStart?.call();
-    if (mounted) setState(() => _paused = false);
   }
 
   @override
