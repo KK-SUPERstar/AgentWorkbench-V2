@@ -290,15 +290,20 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
                                 for (final key in const ['read', 'write', 'terminal', 'dangerous'])
                                   SizedBox(
                                     width: 150,
-                                    child: CheckboxListTile(
-                                      value: _permissions[key] == true,
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text(
-                                        const {'read': '读取', 'write': '写入', 'terminal': '终端', 'dangerous': '危险命令'}[key]!,
-                                        style: const TextStyle(fontSize: 10.5),
+                                    // 外层 Container 带底色会挡住 ListTile 的 Material 墨迹，
+                                    // 每帧抛一次断言；这里显式给一层透明 Material。
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: CheckboxListTile(
+                                        value: _permissions[key] == true,
+                                        dense: true,
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          const {'read': '读取', 'write': '写入', 'terminal': '终端', 'dangerous': '危险命令'}[key]!,
+                                          style: const TextStyle(fontSize: 10.5),
+                                        ),
+                                        onChanged: (value) => setState(() => _permissions[key] = value == true),
                                       ),
-                                      onChanged: (value) => setState(() => _permissions[key] = value == true),
                                     ),
                                   ),
                               ],
@@ -324,12 +329,15 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
                               ],
                             ),
                             if (_agentId.isNotEmpty)
-                              CheckboxListTile(
-                                value: _allowElevation,
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('允许本次会话提升权限（独立授权）', style: TextStyle(fontSize: 10.5)),
-                                onChanged: (value) => setState(() => _allowElevation = value == true),
+                              Material(
+                                type: MaterialType.transparency,
+                                child: CheckboxListTile(
+                                  value: _allowElevation,
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('允许本次会话提升权限（独立授权）', style: TextStyle(fontSize: 10.5)),
+                                  onChanged: (value) => setState(() => _allowElevation = value == true),
+                                ),
                               ),
                             _field('系统提示', _prompt, lines: 4),
                             if (_error != null)

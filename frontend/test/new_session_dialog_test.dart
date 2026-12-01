@@ -81,18 +81,14 @@ void main() {
     await tester.tap(find.text('API Agent'));
     await tester.pumpAndSettle();
 
-    // 已知噪声：Dropdown 菜单的 ListTile/ColoredBox 提示会成批抛出，
-    // 这里只关心「value 找不到 item」这一类致命断言。
+    // 对话框里任何未处理异常都算失败：既包括 DropdownButton 值失配，
+    // 也包括带底色 Container 压住 ListTile 墨迹这类每帧刷屏的断言。
     final failures = <String>[];
     Object? pending;
     while ((pending = tester.takeException()) != null) {
       failures.add(pending.toString());
     }
-    expect(
-      failures.where((f) => f.contains('exactly one item with') || f.contains('DropdownButton')),
-      isEmpty,
-      reason: '切换路线不得触发 DropdownButton 值失配断言',
-    );
+    expect(failures, isEmpty, reason: '切换路线期间不应有任何未处理异常');
     expect(find.textContaining('GPT-4o'), findsWidgets, reason: '模型下拉应回落到真实可选模型');
   });
 }
