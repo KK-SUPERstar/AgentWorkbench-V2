@@ -172,6 +172,7 @@ class GroupMessagePayload(BaseModel):
     sender_session_id: str
     text: str
     mention_session_ids: list[str] = Field(default_factory=list)
+    client_message_id: str | None = None
 
 
 class TaskPayload(BaseModel):
@@ -274,3 +275,14 @@ class HarnessSettingPayload(BaseModel):
 class ConnectPayload(BaseModel):
     url: str
     token: str | None = None
+
+
+class ConversationMessagePayload(BaseModel):
+    """统一消息发送载荷（R3-MSG，契约见 docs/messaging/API-CONTRACT.md）。"""
+
+    content: str
+    sender_session_id: str | None = None
+    client_message_id: str | None = None
+    mentions: list[str] = Field(default_factory=list)
+    target_session_id: str | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
