@@ -99,7 +99,7 @@
 | 编号 | 缺口 | 路由 | 阶段 |
 |---|---|---|---|
 | **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | ✅ 2026-12-01 已接入 `session_info_dialog.dart`（见 §5.8） |
-| **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | H3/H6 |
+| **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | ✅ 2026-12-01 已接入诊断面板（见 §5.9） |
 | **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | H3 |
 | **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
 | **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
@@ -232,6 +232,23 @@ Agent 归档原本在界面上「有按钮但门禁看不见」：`agent_dialog`
 测试 `frontend/test/session_info_test.dart`（8 例）：打开即两次 GET；改名发出 `PATCH name` 并回调外部刷新；
 名称未变不发请求；空名称被拒绝；记忆开关发出 `memory_enabled`；归档会话按勾选带
 `restore_subscriptions=true`；未归档会话不显示恢复按钮；读取 500 时显示错误并可从头部重试。
+
+### 5.9 R2-G8 已完成（2026-12-01）
+
+历史回放这三条都在「事后可核对」这一条线上，落点统一到会话诊断面板：
+
+| 能力 | 后端 | 落点 |
+|---|---|---|
+| 工具调用历史 | `GET /sessions/{id}/tool-calls` | 新增页签「工具调用 (N)」：工具名 / 时间 / 状态 / 耗时 / 失败原因，空态说明只读对话不产生记录 |
+| 协作信号 | `GET /sessions/{id}/signals` | 新增页签「协作信号 (N)」：对端名 / 状态 / 待投递数 / 最近事件与年龄 / stale 标记；空态说明单独会话永远是空的 |
+| trace 反查 | `GET /system/logs/trace/{id}` | 失败轮次每行带「trace 日志」按钮，打开 `TraceLogsDialog`，按分类汇总并逐条列出时间 / 分类 / 事件 / 消息 |
+
+面板从 3 页签扩到 5 页签，`_load` 用一次 `Future.wait` 并发拉五份数据；任一失败显示红色
+banner 并可重试，不静默空列表。`ApiClient` 新增 `sessionSignals` / `traceLogs` 两个确定路径方法。
+
+测试 `frontend/test/session_replay_test.dart`（7 例）：打开即拉 tool-calls 与 signals；
+工具页签渲染工具名/状态/失败原因；工具空态；信号页签渲染对端、待投递数与 stale；信号空态；
+点 trace 日志按 `t1` 反查并显示分类汇总与两条记录；trace 空态。
 
 ## 6. 门禁与验收接入
 

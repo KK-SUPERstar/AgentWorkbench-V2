@@ -180,6 +180,14 @@ final stopwatch = Stopwatch()..start();
     await post('/sessions/$id/unarchive', query: {'restore_subscriptions': restoreSubscriptions});
   }
 
+  /// 该会话作为成员在各协作里的最新信号（含投递积压与 stale 标记）。
+  Future<List<Map<String, dynamic>>> sessionSignals(String id) async =>
+      _items(await get('/sessions/$id/signals'));
+
+  /// 按 trace id 反查跨分类日志，用于从错误卡片回跳。
+  Future<Map<String, dynamic>> traceLogs(String traceId, {int limit = 200}) async =>
+      _map(await get('/system/logs/trace/$traceId', query: {'limit': limit}));
+
   Future<Map<String, dynamic>> sessionContext(String id) async =>
       _map(await get('/sessions/$id/context'));
 
