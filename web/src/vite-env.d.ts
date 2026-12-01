@@ -3,6 +3,7 @@
 interface BootstrapPayload {
   token: string
   version?: string
+  mode?: string
   backend_pid?: number
   port?: number
 }

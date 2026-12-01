@@ -27,7 +27,7 @@
 | 记忆 | `GET|POST /memory/spaces`、`GET /memory/spaces/{id}`、`POST /memory/spaces/{id}/archive|inherit`、`GET|POST|DELETE /memory/spaces/{id}/members[/{sid}]`、`GET|POST /memory/entries`、`GET /memory/entries/{id}`、`DELETE /memory/entries/{id}?hard=`、`POST /memory/entries/{id}/restore`、`GET /memory/search`、`GET|POST /memory/grants`、`DELETE /memory/grants/{id}`、`POST /memory/grants/prune`、`GET /memory/audit`、`GET|PATCH /memory/settings`、`GET /memory/archives`、`POST /memory/archives/{sid}/import`、`DELETE /memory/archives/{sid}`、`GET /memory/files`、`GET|PUT|DELETE /memory/files/{scope}`、`GET /memory/scopes` |
 | 模型/Agent/账号 | `GET|POST /models`、`GET /models/api`、`GET|PUT|DELETE /models/{id}`、`POST /models/probe`、`POST /models/ensure/codex|web`、`GET|POST /agents`、`GET|PATCH|DELETE /agents/{id}`、`POST /agents/{id}/archive|unarchive`、`GET|POST /web-accounts`、`DELETE /web-accounts/{id}`、`GET /web-accounts/{id}/busy`、`GET /codex/accounts`、`POST /codex/accounts/login|logout`、`GET /codex/accounts/login/{id}` |
 | 设置/Harness | `GET /settings`、`GET|PUT /settings/{key}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}`、`GET /harness/guard/events`、`GET|PATCH /harness/guard/settings`、`GET|PUT /harness/settings/{engine}`、`GET /harness/tools`、`GET /harness/index/{sid}` |
-| Web 传输层（本轮新增） | `GET /system/fs/dirs?path=`（只读目录浏览）、`GET /system/fs/roots`（盘符/主目录） |
+| Web 传输层（本轮新增） | `GET /system/fs/roots`（盘符/主目录）、`GET /system/fs/dirs?path=`（只读目录浏览：仅目录、绝对路径、拒绝 UNC/设备/相对路径、最多 500 项） |
 
 ## 3. WebSocket `/events`
 
@@ -82,3 +82,11 @@
 - token 由 `GET /` 注入的 `window.__AW_BOOTSTRAP__.token` 提供；开发模式用 `VITE_AW_TOKEN`。
 - Host 必须为回环地址；有 Origin 时必须同源；WS 握手同规则。
 - 前端不缓存 API Key；模型表单 Key 输入只提交，不回显。
+
+## 6. 静态托管与启动
+
+- 生产：`python -m agent_workbench.web`（或 `scripts/start-web.ps1|.cmd`）构建/校验 `web/dist` 后启动 `agent_workbench.api.server --web-dist`，仅监听 `127.0.0.1`。
+- `GET /` 返回的 HTML 在 `</head>` 前注入 `window.__AW_BOOTSTRAP__={token,version,mode:"web"}`；CSP 的 `script-src` 用该内联脚本源文本的 sha256 白名单，响应 `no-store`。
+- SPA 路由：仅当请求为 `GET/HEAD`、`Accept` 含 `text/html` 且路径属于 UI 页时返回 `index.html`；fetch/JSON 请求仍落到 REST 路由（`/groups`、`/tasks`、`/memory`、`/settings` 不被 SPA 吞掉）。
+- `/assets/*` 由静态文件服务提供并附带安全响应头。
+- 启动器将进程 token 经环境变量 `AGENT_WORKBENCH_API_TOKEN` 传给子进程；已存在实例时直接复用并输出其地址；后台日志与握手文件位于运行数据目录。

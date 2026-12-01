@@ -6,6 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from agent_workbench.api.logging_setup import trace_scope
 from agent_workbench.api.security import check_ws_token
+from agent_workbench.api.webboot import validate_local_headers
 
 router = APIRouter()
 
@@ -13,6 +14,12 @@ router = APIRouter()
 @router.websocket("/events")
 async def events(websocket: WebSocket, session_id: str | None = None, kinds: str | None = None) -> None:
     state = websocket.app.state.rt
+    if getattr(state, "web_mode", False):
+        reason = validate_local_headers(websocket.headers, tuple(state.allowed_hosts))
+        if reason:
+            state.log.write("comm", "ws_rejected", level="warn", reason=reason)
+            await websocket.close(code=4403)
+            return
     if not check_ws_token(websocket, state.token):
         state.log.write("comm", "ws_rejected", level="warn", reason="token")
         await websocket.close(code=4401)

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from agent_workbench.api.deps import get_log, get_state
 from agent_workbench.api.serializers import to_jsonable
 from agent_workbench.api.state import RuntimeState
+from agent_workbench.api.webboot import browse_dirs, browse_roots
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -75,3 +76,15 @@ async def stats(state: RuntimeState = Depends(get_state)) -> dict:
         "ws_backlog": state.hub.backlog,
         "ws_dropped": state.hub.dropped,
     }
+
+
+@router.get("/fs/roots")
+async def fs_roots() -> dict:
+    """Read-only roots for the local workspace picker (no file contents)."""
+    return {"items": browse_roots()}
+
+
+@router.get("/fs/dirs")
+async def fs_dirs(path: str = Query(default="")) -> dict:
+    """List child directories only; rejects relative, UNC and device paths."""
+    return browse_dirs(path)

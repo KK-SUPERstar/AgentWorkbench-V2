@@ -27,9 +27,25 @@
   - `web/node_modules` 等构建产物通过 `web/.gitignore` 排除，未入库。
   - Playwright 配置已就位，尚无真实业务用例（S9 交付）。
 
-## S2 — 静态托管与一键启动
+## S2 — 静态托管与一键启动（2026-12-02）
 
-（待填）
+- 后端静态托管：`api/webboot.py` 将 `web/dist` 挂到 `/assets`，仅对 HTML 导航（`Accept: text/html`）返回注入 token 的 `index.html`；`/groups`、`/tasks`、`/memory`、`/settings` 等 API 路径的 JSON 请求不受影响。生产入口 `create_app(state, web_dist=...)`，`server.py` 新增 `--web-dist`。
+- 本地安全边界：仅回环监听（`127.0.0.1`/`localhost`）；Host 白名单；有 Origin 时必须与 Host 完全同源；拒绝 `Sec-Fetch-Site: cross-site`；WS 握手同规则（4403）；CSP 用 bootstrap 脚本内容的 sha256 白名单；`X-Frame-Options: DENY`、`Cache-Control: no-store`；token 经 `AGENT_WORKBENCH_API_TOKEN` 环境变量传给子进程，不进入 argv/日志/API 响应/握手信息。
+- 只读工作区浏览：`GET /system/fs/roots`、`GET /system/fs/dirs?path=`；仅目录、仅绝对路径，拒绝 UNC/设备/相对路径，上限 500 项；需 Bearer token；已登记 `feature-parity.json`（原因：Web 专属工作区选择器，不读文件内容）。
+- 一键启动：`src/agent_workbench/web.py` + `scripts/start-web.ps1|.cmd`；前台/后台、自动开浏览器、认证健康检查、端口冲突检测、复用已有实例、`--stop` 先验证握手端口确为 AgentWorkbench 再结束进程。
+- 真实浏览器验收（端口 8876，`artifacts/web/s2-shell.png`）：
+  - `GET /` 返回 200 且注入 token；`/system/health` 认证后 ready；WS `Connected`；会话数 0；无控制台错误、无失败 API（favicon 除外）。
+  - 负例：伪造 Host 403；错误 token 401；跨源 Origin 403；错误 Origin 的 WS 握手 403。
+  - 端口占用时启动器识别并复用现有实例（退出码 0）；`--stop` 成功释放端口。
+  - Playwright `e2e/smoke.spec.ts`：1 passed（664ms）。
+- 门禁（本地实测）：
+  - `pytest -q`：501 passed / 1 skipped（299.85s，独立数据目录）。
+  - `check_boundaries.py --strict-size`：SQL 新增 0、未登记事件 0、循环依赖 0、越权状态写入 0、能力对齐 164 路由 / 缺失 0 / 已知缺口 0 / 豁免 7；**唯一失败为 `runtime/session_worker.py` 505 行 > R2 目标 500，该超限在 `main@5cbcc4d` 已存在（8664540 引入），非本阶段改动**。
+  - `npm run typecheck` / `lint` 通过；`npm run test` 16 用例通过；`npm run build`：2,372 模块，JS 563.83 kB（gzip 177.22 kB）。
+- 修复记录：首版 CSP 对完整 `<script>` 标签做哈希，浏览器按内联脚本文本校验导致 token 被拦截；改为对脚本源文本（不含标签）计算 sha256 后真实浏览器通过。
+- 已知边界 / 风险：
+  - 后台模式 Windows 下 Popen PID 与握手记录 PID 可能因 venv 重定向不同；`--stop` 以握手 PID 为准并先探测服务身份，已实测可释放端口。
+  - Git Bash 控制台将启动器中文输出显示为乱码，仅为终端编码问题，不影响服务。
 
 ## S3 — 核心基础设施与外壳
 

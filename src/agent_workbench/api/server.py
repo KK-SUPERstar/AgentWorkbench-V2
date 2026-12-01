@@ -45,6 +45,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--data-dir", default="")
     parser.add_argument("--log-dir", default="")
     parser.add_argument("--handshake", default="", help="path of backend.json written after listening")
+    parser.add_argument("--web-dist", default="", help="serve the built web SPA from this directory (local web mode)")
     parser.add_argument("--shutdown-timeout", type=float, default=10.0)
     parser.add_argument("--log-level", default="warning")
     return parser.parse_args(argv)
@@ -84,13 +85,25 @@ async def _run(args: argparse.Namespace) -> int:
 
     if args.data_dir:
         os.environ["AGENT_WORKBENCH_DATA_DIR"] = args.data_dir
+    web_dist: Path | None = None
+    if args.web_dist:
+        from agent_workbench.api.webboot import DEFAULT_ALLOWED_HOSTS
+
+        if args.host.strip("[]") not in {host.strip("[]") for host in DEFAULT_ALLOWED_HOSTS}:
+            print("web mode only listens on loopback hosts (127.0.0.1 / localhost / ::1)", file=sys.stderr)
+            return 2
+        web_dist = Path(args.web_dist).expanduser().resolve()
+        if not (web_dist / "index.html").is_file():
+            print(f"web build not found: {web_dist / 'index.html'} (run npm run build in web/)", file=sys.stderr)
+            return 2
     config.ensure_dirs()
 
     log_dir = Path(args.log_dir) if args.log_dir else config.logs_dir()
     log = LogHub(log_dir, side="backend")
-    token = args.token or new_token()
+    token = args.token or os.environ.get("AGENT_WORKBENCH_API_TOKEN", "") or new_token()
     started = time.time()
-    log.write("process", "start", pid=os.getpid(), parent_pid=args.parent_pid, host=args.host, log_dir=str(log_dir))
+    log.write("process", "start", pid=os.getpid(), parent_pid=args.parent_pid, host=args.host, log_dir=str(log_dir),
+              web_mode=bool(web_dist), web_dist=str(web_dist) if web_dist else None)
     log.write("process", "startup_phase", phase="service_create")
 
     with trace_scope():
@@ -119,7 +132,7 @@ async def _run(args: argparse.Namespace) -> int:
         await service.start()
         log.write("process", "startup_phase", phase="listening")
 
-    app = create_app(state)
+    app = create_app(state, web_dist=str(web_dist) if web_dist else None)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
