@@ -78,12 +78,17 @@ class EventHub:
             except Exception:  # noqa: BLE001
                 trace_id = None
         self._log_runtime_event(event, trace_id)
+        data = dict(event.data or {})
+        # 契约字段名（EVENT-CONTRACT.md）；前端从 data 里读 occurred_at，
+        # 只发 ts 会让状态徽标时间恒为空。ts 保留给老客户端。
+        data.setdefault("occurred_at", event.timestamp)
         payload = {
             "type": "event",
             "kind": event.kind,
             "session_id": event.session_id,
-            "data": event.data,
+            "data": data,
             "ts": event.timestamp,
+            "occurred_at": event.timestamp,
             "event_id": event.event_id,
             "seq": event.seq,
             "trace_id": trace_id,

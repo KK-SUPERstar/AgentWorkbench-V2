@@ -262,3 +262,35 @@ async def test_remove_member_cancels_queued_delivery(tmp_path, monkeypatch):
         assert repo.deliveries.get(running.id).status == "running"
     finally:
         await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_remove_member_cancelled_event_carries_message_id(tmp_path, monkeypatch):
+    """R3-MSG：取消帧必须带 message_id/conversation_id，前端才能把消息标成取消。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    fake = _FakeWorker()
+    monkeypatch.setattr(manager, "ensure_worker", lambda session_id: fake)
+    seen: list[tuple[str, dict]] = []
+    manager.event_bus.subscribe(lambda event: seen.append((event.kind, dict(event.data))))
+    try:
+        group = await _group(manager)
+        sent = await manager.send_group_message(group.id, "s0", "@S1 请回复", ["s1"])
+        assert sent["status"] == "queued"
+        assert sent["delivered"] == 1
+        message_id = sent["message_id"]
+        assert [kind for kind, _ in seen if kind == "message.cancelled"] == []
+
+        manager.remove_member(group.id, "s1")
+
+        cancelled = [data for kind, data in seen if kind == "message.cancelled"]
+        assert len(cancelled) == 1
+        assert cancelled[0]["message_id"] == message_id
+        assert cancelled[0]["conversation_id"] == f"group:{group.id}"
+        row = repo.db.query_one(
+            "SELECT status FROM conversation_messages WHERE id=?", (message_id,)
+        )
+        assert row["status"] == "cancelled"
+    finally:
+        await manager.shutdown()
