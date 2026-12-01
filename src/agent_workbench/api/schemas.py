@@ -173,6 +173,8 @@ class GroupMessagePayload(BaseModel):
     text: str
     mention_session_ids: list[str] = Field(default_factory=list)
     client_message_id: str | None = None
+    # G3：safe = 当前轮次结束后优先处理（默认）；interrupt = 立即打断当前轮次。
+    mode: str = "safe"
 
 
 class TaskPayload(BaseModel):

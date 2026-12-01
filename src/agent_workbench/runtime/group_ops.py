@@ -16,6 +16,7 @@ SessionWorker / Task 预算 / EventBus，不重建 Runtime、工具执行器、T
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from agent_workbench.domain.entities import AgentGroup
@@ -26,7 +27,14 @@ from agent_workbench.domain.enums import (
     TurnStatus,
 )
 from agent_workbench.messaging.conversations import ConversationMessage, ConversationStore
+from agent_workbench.providers.errors import is_cancellation
 from agent_workbench.utils.ids import new_id
+
+
+# 失败重试的指数退避：第 n 次重试等待 min(上限, 基数 × 2^(n-1)) 秒。
+# 单测通过 monkeypatch 置 0，避免用真实 sleep 拖慢用例。
+RETRY_BACKOFF_BASE_S = 2.0
+RETRY_BACKOFF_MAX_S = 30.0
 
 
 class GroupOpsMixin:
@@ -34,16 +42,32 @@ class GroupOpsMixin:
 
     # ---- 查询 ------------------------------------------------------------
     def _group_for_collaboration(self, collaboration_id: str | None) -> AgentGroup | None:
+        """按协作反查群组。
+
+        只缓存 ``collaboration_id -> group_id`` 的映射，群组对象每次都从仓储重读：
+        验收结论、轮次、状态都写在同一行上，缓存对象会让接力读到过期快照
+        （末位已提交 accepted 却仍然继续派活）。
+        """
         if not collaboration_id:
             return None
-        cached = getattr(self, "_group_by_collab", None)
-        if cached is None:
-            cached = {}
-            for group in self.repo.groups.list():
-                if group.collaboration_id:
-                    cached[group.collaboration_id] = group
-            self._group_by_collab = cached
-        return cached.get(collaboration_id)
+        ids = getattr(self, "_group_id_by_collab", None)
+        if ids is None or collaboration_id not in ids:
+            ids = {
+                group.collaboration_id: group.id
+                for group in self.repo.groups.list()
+                if group.collaboration_id
+            }
+            self._group_id_by_collab = ids
+        group_id = ids.get(collaboration_id)
+        if group_id is None:
+            return None
+        group = self.repo.groups.get(group_id)
+        if group is None:
+            # 群组已删除：同步清掉失效映射，避免之后一直走 miss 分支。
+            self._group_id_by_collab = {
+                key: value for key, value in ids.items() if value != group_id
+            }
+        return group
 
     def list_groups(self, *, status: str | None = None) -> list[AgentGroup]:
         return self.repo.groups.list(status=status)
@@ -108,6 +132,10 @@ class GroupOpsMixin:
             "delivery_count": delivery_count,
             "turn_count": turns,
             "max_rounds": group.max_rounds,
+            "round_no": int(getattr(group, "round_no", 0) or 0),
+            "verdict": getattr(group, "verdict", None),
+            "verdict_reason": getattr(group, "verdict_reason", None),
+            "pending_interjections": len(self.repo.groups.pending_interjections(group_id)),
             "auto_relay": bool(group.auto_relay),
             "current_speaker": current_speaker,
             "ended_reason": group.ended_reason,
@@ -226,11 +254,14 @@ class GroupOpsMixin:
             "session_id": session_id,
             "sender": sender,
             "role": role,
-            "kind": "group",
+            # 前端靠 kind 区分正文（group）/ 轮次分隔（round）/ 验收结论（verdict），
+            # role 保持旧值不变，避免老页面按 role 分支时误判。
+            "kind": (message.metadata or {}).get("kind") or "group",
             "content": message.content,
             "turn_id": message.source_turn_id,
             "created_at": message.created_at,
             "status": message.status,
+            "round_no": (message.metadata or {}).get("round"),
         }
 
     @property
@@ -313,7 +344,9 @@ class GroupOpsMixin:
                 if session is not None and not session.workspace_path:
                     session.workspace_path = workspace_path
                     self.repo.sessions.update(session)
-        self._group_by_collab = {**(getattr(self, "_group_by_collab", None) or {}), collab.id: group}
+        self._group_id_by_collab = {
+            **(getattr(self, "_group_id_by_collab", None) or {}), collab.id: group.id,
+        }
         # 初始任务由 start_collaboration 投递给发起会话（成员[0]），这里不重复入队。
         self.event_bus.emit(
             "group", None, status="created", group_id=group.id, name=group.name,
@@ -481,6 +514,7 @@ class GroupOpsMixin:
         text: str,
         mention_session_ids: list[str] | None = None,
         client_message_id: str | None = None,
+        mode: str = "safe",
     ) -> dict[str, Any]:
         group = self.repo.groups.get(group_id)
         if group is None:
@@ -533,9 +567,73 @@ class GroupOpsMixin:
             message_id=message.id, sequence=message.sequence, sender_type="user",
         )
 
-        # 用户消息优先：在发送者会话的下一安全执行边界优先处理。
-        self.ensure_worker(sender_session_id).enqueue_user(text, collaboration_id=group.collaboration_id)
+        # G3：接力运行中的人工插话不新开一条执行链，进队列等下一个安全边界。
+        running = self._running_group_speaker(group)
+        # 没有在跑的轮次、但上一棒投递还压在队列里（turn 边界空窗）：此时
+        # "立即打断"没有可打断的对象，改成排队，避免再开一条并行链。
+        mid_hop = (
+            running is None
+            and mode == "interrupt"
+            and self._has_pending_group_delivery(group)
+        )
+        if mid_hop:
+            self.event_bus.emit(
+                "group", None, status="interjection_deferred", group_id=group.id,
+                message_id=message.id, reason="no_running_turn",
+            )
+        if running is not None or mid_hop:
+            if mode != "interrupt" or mid_hop:
+                from agent_workbench.domain.entities import GroupInterjection
+                from agent_workbench.utils.ids import new_id
 
+                item = GroupInterjection(
+                    id=new_id("gij"),
+                    group_id=group.id,
+                    sender_id=sender_session_id,
+                    content=text,
+                    message_id=message.id,
+                    mention_session_ids=tuple(targets),
+                    mode="safe",
+                )
+                self.repo.groups.add_interjection(item)
+                self.event_bus.emit(
+                    "group", None, status="interjection_queued", group_id=group.id,
+                    interjection_id=item.id, message_id=message.id,
+                    running_session_id=running, mentions=targets,
+                )
+                return {
+                    "status": "queued_interjection",
+                    "interjection_id": item.id,
+                    "message_id": message.id,
+                    "sequence": message.sequence,
+                    "delivered": 0,
+                    "targets": [],
+                    "running_session_id": running,
+                    "boundary": (
+                        "当前 Agent 轮次结束后优先处理" if running is not None
+                        else "下一棒开始前优先合并"
+                    ),
+                }
+            self.workers[running].stop_current()
+            self.event_bus.emit(
+                "group", None, status="interjection_interrupt", group_id=group.id,
+                interrupted_session_id=running, message_id=message.id,
+            )
+
+        # 用户消息优先：在发送者会话的下一安全执行边界优先处理。
+        # 人类用户（role=user）不跑模型轮次，只落群组时间线并把消息派给成员；
+        # 否则会给用户会话也开一个 turn，和成员的接力 turn 形成双重派发。
+        sender_member = next(
+            (m for m in self.repo.groups.members(group.id) if m.session_id == sender_session_id),
+            None,
+        )
+        if sender_member is None or sender_member.role != "user":
+            self.ensure_worker(sender_session_id).enqueue_user(
+                text, collaboration_id=group.collaboration_id
+            )
+        # @ 临时插入：被 @ 的成员只补一次发言，完成后回到"本轮本该轮到的人"。
+        resume = self._next_speaker(group.id, sender_session_id)
+        explicit_mentions = bool(mention_session_ids)
         delivered = 0
         delivery_ids: list[str] = []
         for target in targets:
@@ -547,7 +645,11 @@ class GroupOpsMixin:
                 recipient_session_id=target,
                 body=self._group_context_header(group, sender_session_id) + text,
                 source_turn_id=None,
-                causation_id=None,
+                causation_id=(
+                    f"mention:{group.id}:{resume}"
+                    if explicit_mentions and resume and resume != target
+                    else None
+                ),
                 task_id=group.task_id,
                 chain_depth=1,
                 trace_id=f"group:{group.id}:user",
@@ -578,6 +680,7 @@ class GroupOpsMixin:
             "message_id": message.id,
             "sequence": message.sequence,
             "delivery_ids": delivery_ids,
+            "interrupted": running is not None and mode == "interrupt",
         }
 
     def _group_context_header(self, group: AgentGroup, sender_session_id: str) -> str:
@@ -608,9 +711,31 @@ class GroupOpsMixin:
         row = self.repo.turns.get(turn.id)
         if row is None or row.status != TurnStatus.COMPLETED.value:
             return
+        if turn.session_id not in self.repo.groups.member_session_ids(group.id):
+            return
+        # 人类用户（role=user）与 trigger=user 的镜像轮次不是接力的一棒：
+        # 放行会多派一次首棒，还会把用户会话的模型回复写成群组 agent 气泡。
+        if getattr(turn, "trigger", None) == "user":
+            return
+        member_role = next(
+            (m.role for m in self.repo.groups.members(group.id) if m.session_id == turn.session_id),
+            None,
+        )
+        if member_role == "user":
+            return
+
+        # 验收通过是终态：即使末位成员这一轮没有产出可公开的正文（空输出），
+        # 也必须立刻收尾，否则群组会停在 verdict=accepted 却继续挂着 active。
+        if group.verdict == "accepted":
+            self._finish_accepted(group)
+            return
         if not output.strip():
             return
-        if turn.session_id not in self.repo.groups.member_session_ids(group.id):
+        # 插话点名的"额外一棒"是旁支：正常下一棒在同一时刻已经派出去了，
+        # 这一棒只把输出写进时间线，绝不能再触发一次接力（否则同一个人跑两次、
+        # 轮次被推两次）。
+        if self._is_sidecar_mention(turn):
+            self._append_sidecar_output(group, turn, output)
             return
 
         delivered = getattr(self, "_group_delivered_turns", None)
@@ -628,9 +753,44 @@ class GroupOpsMixin:
             self._finish_group(group, "single_speaker")
             return
 
-        if group.max_rounds > 0 and collab.delivery_count >= group.max_rounds:
+        # 本轮成功完成：清掉失败计数，重试额度按"连续失败"计算。
+        if int(group.retry_count or 0):
+            group.retry_count = 0
+            self.repo.groups.update(group)
+
+        # @ 临时插入：被 @ 的成员只补一次发言，结束后回到原接力位置，
+        # 不推进轮次、不把链路改道成"被 @ 者的下一棒"。
+        resume_target = self._mention_resume_target(group, turn, current=turn.session_id)
+        if resume_target is not None:
+            target = resume_target
+            self.event_bus.emit(
+                "group", None, status="mention_return", group_id=group.id,
+                speaker_session_id=turn.session_id, resume_session_id=resume_target,
+            )
+        elif group.verdict == "accepted":
+            # G2：末位成员已提交"验收通过"→ 终止整组，不再把输出转给下一棒。
+            self._finish_accepted(group)
+            return
+
+        if group.max_rounds > 0 and int(group.round_no or 0) >= group.max_rounds:
+            # max_rounds 的语义是"轮次"，delivery_count 是"每跳投递数"，
+            # 用后者比会把 3 人组的两跳（≈0.67 轮）当成两轮直接掐断。
             self._finish_group(group, "max_rounds")
             return
+
+        # G1：从末位回到首位 = 进入下一轮。轮次在派发前自增，标题里能立刻看到。
+        if resume_target is None and self._is_new_round(group.id, turn.session_id, target):
+            group.round_no = max(0, int(group.round_no or 0)) + 1
+            group.retry_count = 0
+            # 新一轮开始，上一轮的驳回结论保留到本轮结束，便于接力头引用。
+            self.repo.groups.update(group)
+            self._append_round_system_message(group, f"第 {group.round_no} 轮开始", kind="round")
+            # 轮次完成 ≠ 任务完成：这里只报"一轮走完"，任务完成只由验收通过触发。
+            self.event_bus.emit(
+                "group.round_completed", None, group_id=group.id,
+                round_no=int(group.round_no or 0) - 1,
+                next_round=int(group.round_no or 0),
+            )
 
         # Agent 的公开输出先进入群组共享时间线，再派给下一棒。
         conversation_id = self._conversations.ensure_conversation(
@@ -654,11 +814,15 @@ class GroupOpsMixin:
             turn_id=turn.id,
         )
 
+        body = self._relay_context_header(group, turn, output)
+        pending_text, pending_items = self._drain_interjections(group)
+        if pending_text:
+            body += "\n\n" + pending_text
         delivery, reason = await self.bus.enqueue(
             collaboration_id=collab.id,
             sender_session_id=turn.session_id,
             recipient_session_id=target,
-            body=self._relay_context_header(group, turn, output),
+            body=body,
             source_turn_id=turn.id,
             causation_id=turn.id,
             task_id=turn.task_id,
@@ -673,6 +837,36 @@ class GroupOpsMixin:
                 reason=reason, target_session_id=target, message_id=message.id,
             )
             return
+        # 投递确实成功了，才把插话标记为已处理（失败时留在队列等下一次边界）。
+        self._mark_interjections_handled(pending_items)
+        # 插话里 @ 的成员：补一次临时发言，结束后仍回到 target（不改变接力位置）。
+        for mentioned in self._interjection_mentions(pending_items, exclude=turn.session_id):
+            if mentioned == target:
+                # 下一棒本来就是他，不必重复投递（同一 source_turn 会被唯一键吞掉）。
+                continue
+            await self.bus.enqueue(
+                collaboration_id=collab.id,
+                sender_session_id="system",
+                recipient_session_id=mentioned,
+                body=(
+                    f"【群组插话·点名】群组：{group.name}\n"
+                    f"群组目标：{group.objective or '（无）'}\n"
+                    f"用户在接力期间点名让你补充一次，说完即回到原接力顺序。\n\n"
+                    + pending_text
+                ),
+                source_turn_id=turn.id,
+                causation_id=f"mention-extra:{group.id}:{target}",
+                task_id=turn.task_id,
+                chain_depth=turn.chain_depth + 1,
+                trace_id=turn.trace_id or turn.id,
+                correlation_id=turn.correlation_id or turn.trace_id or turn.id,
+                message_id=message.id,
+            )
+            self.event_bus.emit(
+                "group", None, status="mention", group_id=group.id,
+                mentioned_session_id=mentioned, resume_session_id=target,
+                message_id=message.id,
+            )
         self._conversations.attach_delivery(message.id, delivery.id, target_session_id=target)
         self._conversations.update_status(message.id, "delivered")
         self.event_bus.emit(
@@ -692,18 +886,365 @@ class GroupOpsMixin:
             turn_id=turn.id, delivery_id=delivery.id,
         )
 
+    def _turn_causation(self, turn: Any) -> str:
+        delivery_id = getattr(turn, "source_delivery_id", None)
+        if not delivery_id:
+            return ""
+        delivery = self.repo.deliveries.get(delivery_id)
+        return (delivery.causation_id or "") if delivery is not None else ""
+
+    def _is_sidecar_mention(self, turn: Any) -> bool:
+        return self._turn_causation(turn).startswith("mention-extra:")
+
+    def _append_sidecar_output(self, group: AgentGroup, turn: Any, output: str) -> None:
+        """插话点名那一棒的输出：只进时间线，不派下一棒、不推进轮次。"""
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group.id, title=group.name
+        )
+        message, _ = self._conversations.append(
+            conversation_id,
+            sender_id=turn.session_id,
+            sender_type="agent",
+            content=output,
+            source_session_id=turn.session_id,
+            source_turn_id=turn.id,
+            status="created",
+            metadata={"mention_extra": True},
+        )
+        self.event_bus.emit(
+            "message.created", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence, sender_type="agent",
+            turn_id=turn.id,
+        )
+
     def _relay_context_header(self, group: AgentGroup, turn: Any, output: str) -> str:
         sender = self.repo.sessions.get(turn.session_id)
         sender_name = sender.name if sender else turn.session_id
+        round_no = int(group.round_no or 0)
         lines = [
             f"【群组接力】群组：{group.name}",
             f"群组目标：{group.objective or '（无）'}",
+            f"当前轮次：第 {round_no} 轮" if round_no else "当前轮次：第 0 轮（首轮）",
+        ]
+        if group.verdict == "rejected" and group.verdict_reason:
+            lines.append(f"上一轮验收结论：驳回 —— {group.verdict_reason}")
+        lines += [
             f"上一发言者：{sender_name}（轮次 {turn.id[:8]}）",
             "",
             "以下是上一发言者的公开输出，请在此基础上继续执行、分析、审查或回复：",
             "",
         ]
         return "\n".join(lines) + output
+
+    def _has_pending_group_delivery(self, group: AgentGroup) -> bool:
+        """群组接力链上是否还有已入队、尚未开跑的投递（turn 边界空窗判定）。"""
+        if not group.collaboration_id:
+            return False
+        for item in self.repo.deliveries.list_pending():
+            if item.collaboration_id == group.collaboration_id:
+                return True
+        return False
+
+    def _running_group_speaker(self, group: AgentGroup) -> str | None:
+        """当前有轮次在跑的成员（用于判断插话是入队还是打断）。"""
+        for session_id in self.repo.groups.member_session_ids(group.id):
+            worker = self.workers.get(session_id)
+            if worker is not None and worker.current_turn_id:
+                return session_id
+        return None
+
+    def _mention_resume_target(
+        self, group: AgentGroup, turn: Any, *, current: str,
+    ) -> str | None:
+        """@ 临时插入的轮次结束后要回到的"原接力位置"。
+
+        约定：由 `send_group_message` 的 @ 派发写入
+        ``causation_id = "mention:<group_id>:<resume_session_id>"``；
+        该轮次完成时按原位置继续，而不是按"被 @ 者的下一棒"改道。
+        """
+        delivery_id = getattr(turn, "source_delivery_id", None)
+        if not delivery_id:
+            return None
+        delivery = self.repo.deliveries.get(delivery_id)
+        if delivery is None:
+            return None
+        causation = getattr(delivery, "causation_id", None) or ""
+        if not causation.startswith("mention:"):
+            return None
+        parts = causation.split(":", 2)
+        if len(parts) < 3 or parts[1] != group.id:
+            return None
+        resume = parts[2] or None
+        if not resume or resume == current:
+            return None
+        if resume not in self.repo.groups.member_session_ids(group.id):
+            # 原位置成员已被移除：退回正常轮转，避免把链派给不存在的人。
+            return None
+        return resume
+
+    def _is_new_round(self, group_id: str, current_session_id: str, target: str) -> bool:
+        """从末位回到首位才算新一轮；成员变动后按当前顺序判定。"""
+        speakers = [m.session_id for m in self.repo.groups.members(group_id) if m.role != "user"]
+        if len(speakers) < 2 or not speakers:
+            return False
+        return speakers[0] == target and speakers[-1] == current_session_id
+
+    def _append_round_system_message(self, group: AgentGroup, text: str, *, kind: str):
+        """轮次/验收结论写进群组共享时间线（sender_type=system）。"""
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group.id, title=group.name
+        )
+        message, _ = self._conversations.append(
+            conversation_id,
+            sender_id="system",
+            sender_type="system",
+            content=text,
+            status="completed",
+            metadata={"kind": kind, "round": int(group.round_no or 0)},
+        )
+        self.event_bus.emit(
+            "message.created", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence, sender_type="system",
+        )
+        return message
+
+    def _drain_interjections(self, group: AgentGroup) -> tuple[str, list]:
+        """取出待处理插话：只组装文本，**不**标记 handled。
+
+        标记必须在投递真正成功之后做（`_mark_interjections_handled`），否则
+        协作风控拒绝入队时，用户补充的要求会被静默丢掉却显示"已处理"。
+        """
+        items = self.repo.groups.pending_interjections(group.id)
+        if not items:
+            return "", []
+        lines = ["", "【用户在接力期间补充的要求（请在本次执行中一并满足）】"]
+        for item in items:
+            lines.append(f"- {item.content}")
+        return "\n".join(lines), list(items)
+
+    def _mark_interjections_handled(self, items: list) -> None:
+        for item in items:
+            self.repo.groups.mark_interjection_handled(item.id)
+
+    def _interjection_mentions(self, items: list, *, exclude: str | None) -> list[str]:
+        """插话里被 @ 的成员（入队时存进 mention_session_ids，这里必须消费）。"""
+        seen: list[str] = []
+        for item in items:
+            for session_id in getattr(item, "mention_session_ids", ()) or ():
+                if session_id and session_id != exclude and session_id not in seen:
+                    seen.append(session_id)
+        return seen
+
+    def record_group_verdict(
+        self, group_id: str, session_id: str, accepted: bool, reason: str = "",
+    ) -> dict[str, Any]:
+        """G2：末位成员提交验收结论。只有发言顺序最后一位可以写。"""
+        group = self.repo.groups.get(group_id)
+        if group is None:
+            return {"status": "error", "error": "群组不存在"}
+        if group.status != "active":
+            return {"status": "denied", "error": f"群组状态为 {group.status}，不能提交验收"}
+        speakers = [m.session_id for m in self.repo.groups.members(group_id) if m.role != "user"]
+        if not speakers:
+            return {"status": "denied", "error": "群组没有发言成员"}
+        if session_id != speakers[-1]:
+            return {
+                "status": "denied",
+                "error": "只有发言顺序最后一位成员可以提交最终验收",
+                "expected_session_id": speakers[-1],
+            }
+        if group.verdict == "accepted":
+            return {"status": "duplicate", "verdict": "accepted"}
+
+        group.verdict = "accepted" if accepted else "rejected"
+        group.verdict_reason = (reason or "").strip()[:500] or None
+        self.repo.groups.update(group)
+        self.event_bus.emit(
+            "group", None, status="verdict", group_id=group.id,
+            accepted=bool(accepted), reason=group.verdict_reason,
+            round_no=int(group.round_no or 0), speaker_session_id=session_id,
+        )
+        return {
+            "status": "ok",
+            "verdict": group.verdict,
+            "reason": group.verdict_reason,
+            "round_no": int(group.round_no or 0),
+            "will_end": bool(accepted),
+        }
+
+    async def on_group_turn_failed(self, turn: Any, exc: BaseException) -> str | None:
+        """G5：接力中的一轮失败 → 原地重试同一发言者；额度用完才终止整组。
+
+        返回处理结果字符串（``retried`` / ``stopped`` / ``skipped:<why>``），
+        便于事件日志与测试断言；任何情况下都不把失败轮次当成"完成"往下传。
+        """
+        group = self._group_for_collaboration(getattr(turn, "collaboration_id", None))
+        if group is None:
+            return "skipped:no_group"
+        if not group.auto_relay or group.status != "active":
+            return "skipped:inactive"
+        if is_cancellation(exc):
+            # 用户停止/暂停导致的取消不是异常，重试它等于违背用户意图。
+            return "skipped:cancelled"
+        row = self.repo.turns.get(turn.id)
+        if row is None or row.status not in (
+            TurnStatus.FAILED.value, TurnStatus.INTERRUPTED.value,
+        ):
+            return "skipped:not_failed"
+        members = self.repo.groups.member_session_ids(group.id)
+        if turn.session_id not in members:
+            return "skipped:not_member"
+        collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
+        if collab is None or collab.status != CollaborationStatus.RUNNING.value:
+            return "skipped:collab_closed"
+        if group.verdict == "accepted":
+            # 末位成员先提交了"验收通过"、随后这一轮才报错：验收结论优先，
+            # 补一次收尾即可，不要让失败重试把已验收的群组再拉起来。
+            self._finish_accepted(group)
+            return "stopped:accepted"
+
+        limit = max(0, int(group.retry_limit or 0))
+        used = max(0, int(group.retry_count or 0))
+        sender = self.repo.sessions.get(turn.session_id)
+        speaker = sender.name if sender else turn.session_id
+        if used >= limit:
+            self._append_round_system_message(
+                group,
+                f"{speaker} 连续失败 {used} 次（上限 {limit}），停止接力，请人工处理",
+                kind="retry",
+            )
+            self._finish_group(group, "retry_exhausted", status="stopped")
+            return "stopped"
+
+        group.retry_count = used + 1
+        self.repo.groups.update(group)
+        message = self._append_round_system_message(
+            group,
+            f"{speaker} 本轮执行失败，第 {group.retry_count}/{limit} 次重试",
+            kind="retry",
+        )
+        error_text = str(exc).strip().splitlines()[0][:300] if str(exc).strip() else "未知错误"
+        body = (
+            f"【群组接力·重试】群组：{group.name}\n"
+            f"群组目标：{group.objective or '（无）'}\n"
+            f"当前轮次：第 {int(group.round_no or 0)} 轮\n"
+            f"你上一次执行失败：{error_text}\n"
+            "请重新完成你这一棒的任务；完成后照常交给你后面的成员。"
+        )
+        # 指数退避：给上游限流/瞬时故障留恢复窗口，避免失败即重试的死循环。
+        delay = min(
+            RETRY_BACKOFF_MAX_S,
+            RETRY_BACKOFF_BASE_S * (2 ** max(0, group.retry_count - 1)),
+        )
+        if delay > 0:
+            self.event_bus.emit(
+                "group", None, status="retry_backoff", group_id=group.id,
+                speaker_session_id=turn.session_id, attempt=group.retry_count,
+                delay_s=delay,
+            )
+            await asyncio.sleep(delay)
+            # 退避期间用户可能已经停止/暂停：不再投递。
+            fresh = self.repo.groups.get(group.id)
+            if fresh is None or not fresh.auto_relay or fresh.status != "active":
+                return "skipped:interrupted_backoff"
+            collab = self.repo.collaborations.get(fresh.collaboration_id or "")
+            if collab is None or collab.status != CollaborationStatus.RUNNING.value:
+                return "skipped:interrupted_backoff"
+        delivery, reason = await self.bus.enqueue(
+            collaboration_id=collab.id,
+            sender_session_id="system",
+            recipient_session_id=turn.session_id,
+            body=body,
+            source_turn_id=turn.id,
+            causation_id=f"retry:{turn.id}:{group.retry_count}",
+            task_id=turn.task_id,
+            chain_depth=turn.chain_depth + 1,
+            trace_id=turn.trace_id or turn.id,
+            correlation_id=turn.correlation_id or turn.trace_id or turn.id,
+            message_id=message.id,
+        )
+        if delivery is None:
+            self.event_bus.emit(
+                "group", None, status="retry_skipped", group_id=group.id,
+                reason=reason, target_session_id=turn.session_id,
+            )
+            return f"skipped:{reason}"
+        self.event_bus.emit(
+            "group", None, status="retry", group_id=group.id,
+            speaker_session_id=turn.session_id, attempt=group.retry_count,
+            limit=limit, delivery_id=delivery.id,
+        )
+        return "retried"
+
+    async def recover_active_groups(self) -> list[str]:
+        """启动恢复：active 群组若没有在跑的轮次也没有 pending 投递，重新接上一棒。"""
+        recovered: list[str] = []
+        for group in self.repo.groups.list(status="active"):
+            if not group.auto_relay or not group.collaboration_id:
+                continue
+            collab = self.repo.collaborations.get(group.collaboration_id)
+            if collab is None or collab.status != CollaborationStatus.RUNNING.value:
+                continue
+            members = [m.session_id for m in self.repo.groups.members(group.id) if m.role != "user"]
+            if not members:
+                continue
+            if any(
+                self.workers.get(sid) is not None and self.workers[sid].current_turn_id
+                for sid in members
+            ):
+                continue
+            if any(self.repo.deliveries.pending_count(sid) for sid in members):
+                # 已有 queued/claimed 的投递：把它们唤醒即可，绝不另投一棒。
+                for sid in members:
+                    if self.repo.deliveries.pending_count(sid):
+                        self.ensure_worker(sid).wake_delivery()
+                continue
+            # 恢复要接在"最后一棒之后"，否则崩溃在 A→B 之间会把 A 重跑一遍。
+            last_speaker = self._last_completed_speaker(collab.id)
+            target = self._next_speaker(group.id, last_speaker)
+            if target is None:
+                continue
+            causation = f"recover:{group.id}:{int(group.round_no or 0)}:{target}"
+            if self._delivery_exists(collab.id, causation):
+                continue
+            body = (
+                f"【群组恢复】群组：{group.name}\n"
+                f"群组目标：{group.objective or '（无）'}\n"
+                f"当前轮次：第 {int(group.round_no or 0)} 轮\n"
+                "上一次执行被进程中断，系统已恢复编排。请从你的职责继续执行；"
+                "如果你不是末位成员，完成后照常交接。\n"
+            )
+            delivery, reason = await self.bus.enqueue(
+                collaboration_id=collab.id,
+                sender_session_id="system",
+                recipient_session_id=target,
+                body=body,
+                source_turn_id=None,
+                causation_id=causation,
+                task_id=group.task_id,
+                chain_depth=0,
+                trace_id=f"group:{group.id}:recover",
+                correlation_id=f"group:{group.id}",
+            )
+            if delivery is None:
+                self.event_bus.emit(
+                    "group", None, status="recover_skipped", group_id=group.id, reason=reason,
+                )
+                continue
+            recovered.append(group.id)
+            self.event_bus.emit(
+                "group", None, status="recovered", group_id=group.id,
+                target_session_id=target, delivery_id=delivery.id,
+            )
+        return recovered
+
+    def _last_completed_speaker(self, collaboration_id: str) -> str | None:
+        """协作里最后一棒成功完成的发言者（用于崩溃恢复定位下一棒）。"""
+        return self.repo.turns.last_completed_speaker(collaboration_id)
+
+    def _delivery_exists(self, collaboration_id: str, causation_id: str) -> bool:
+        """恢复去重：同一 causation 的投递已存在就不再投（重启幂等）。"""
+        return self.repo.deliveries.exists_causation(collaboration_id, causation_id)
 
     def _next_speaker(self, group_id: str, current_session_id: str | None) -> str | None:
         """确定性轮转：发言顺序中当前发言者的下一个非 user 成员；回绕；单发言者返回 None。"""
@@ -721,6 +1262,28 @@ class GroupOpsMixin:
         return speakers[0]
 
     # ---- 控制 ------------------------------------------------------------
+
+    def _finish_accepted(self, group: AgentGroup) -> None:
+        """验收通过的统一收尾（正常完成 / 空输出 / 失败后补偿三条路径共用）。
+
+        幂等：群组已是终态时不再写第二轮结论消息，避免完成事件重复触发
+        在时间线里留下重复的"验收通过"分隔条。
+        """
+        fresh = self.repo.groups.get(group.id)
+        if fresh is not None and fresh.status != "active":
+            return
+        self._append_round_system_message(
+            group, f"验收通过：{group.verdict_reason or '末位成员判定任务完成'}", kind="verdict"
+        )
+        # 终态必须彻底：只关 signal 不够，协作与任务会一直显示 running，
+        # 已入队的投递也还在跑（宣称"accepted 即停止派活"在这一层不成立）。
+        if group.collaboration_id:
+            self.stop_collaboration(group.collaboration_id, "群组验收通过")
+        self._finish_group(group, "accepted")
+        self.event_bus.emit(
+            "group.task_completed", None, group_id=group.id,
+            verdict="accepted", round_no=int(group.round_no or 0),
+        )
 
     def _finish_group(self, group: AgentGroup, reason: str, *, status: str = "ended") -> None:
         """统一收尾（三条结束路径共用）：写 status + ended_reason、关协作
@@ -765,6 +1328,9 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
+        if group.status in ("ended", "stopped", "archived"):
+            # 终态守卫：否则 pause 后 resume 会把已结束的群组复活。
+            raise ValueError(f"群组状态为 {group.status}，不能暂停")
         group.auto_relay = False
         group.status = "paused"
         self.repo.groups.update(group)
@@ -776,6 +1342,8 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
+        if group.status in ("ended", "stopped", "archived"):
+            raise ValueError(f"群组状态为 {group.status}，不能恢复")
         if group.collaboration_id:
             await self.resume_collaboration(group.collaboration_id)
         group.auto_relay = True

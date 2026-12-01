@@ -56,6 +56,11 @@ SocketState _socketState = SocketState.disconnected;
   final Map<String, Map<String, dynamic>> _groupProgressCache = {};
   String? _groupDraft = '';
   List<String> _groupMentions = const [];
+  /// 插话模式：safe = 入队等下一棒（默认，不破坏执行链）；
+  /// interrupt = 立刻打断当前发言者。
+  String _groupInterjectMode = 'safe';
+  /// 群组发送后的一次性提示（插话已排队/已打断），随下一次发送更新。
+  String? _groupNotice;
 
   ApiClient? get api => _api;
 
@@ -96,6 +101,22 @@ SocketState _socketState = SocketState.disconnected;
   Map<String, dynamic>? groupProgressOf(String id) => _groupProgressCache[id];
   String? get groupDraft => _groupDraft;
   List<String> get groupMentions => _groupMentions;
+  String get groupInterjectMode => _groupInterjectMode;
+  String? get groupNotice => _groupNotice;
+
+  /// 切换插话模式；只影响后续发送，不打断正在跑的轮次。
+  void setGroupInterjectMode(String mode) {
+    if (mode != 'safe' && mode != 'interrupt') return;
+    if (_groupInterjectMode == mode) return;
+    _groupInterjectMode = mode;
+    notifyListeners();
+  }
+
+  void clearGroupNotice() {
+    if (_groupNotice == null) return;
+    _groupNotice = null;
+    notifyListeners();
+  }
 
   String get search => _search;
   String get filter => _filter;
@@ -666,7 +687,12 @@ void setPage(int value) {
     }
   }
 
-  Future<void> sendGroupMessage(String groupId, String text, {List<String> mentions = const []}) async {
+  Future<void> sendGroupMessage(
+    String groupId,
+    String text, {
+    List<String> mentions = const [],
+    String mode = 'safe',
+  }) async {
     final api = _api;
     if (api == null || text.trim().isEmpty) return;
     // 修复：群组发言者用群组内的 user 会话，不用全局 selectedId
@@ -681,12 +707,29 @@ void setPage(int value) {
     );
     final senderId = userMember.sessionId;
     try {
-      final result = await api.sendGroupMessage(groupId, senderId, text, mentionSessionIds: mentions);
+      final result = await api.sendGroupMessage(
+        groupId,
+        senderId,
+        text,
+        mentionSessionIds: mentions,
+        mode: mode,
+      );
       if (result['status'] == 'denied' || result['status'] == 'error') {
       _lastError = (result['error'] ?? '发送失败').toString();
       notifyListeners();
       return;
     }
+      // 执行中插话：后端入队，等下一棒派发时并入输入。给出明确反馈，
+      // 避免用户以为消息丢了而重复发送。
+      if (result['status'] == 'queued_interjection') {
+        _groupNotice = mode == 'interrupt'
+            ? '已中断当前发言者，消息将在其停止后进入接力'
+            : '当前发言者正在执行，消息已排队，将在下一棒派发时并入';
+        notifyListeners();
+      } else if (result['interrupted'] == true) {
+        _groupNotice = '已打断当前发言者，消息已投递给下一棒';
+        notifyListeners();
+      }
       _groupDraft = '';
       _groupMentions = const [];
       await loadGroupMessages(groupId);
@@ -893,8 +936,10 @@ void setPage(int value) {
       _workspacePromptSession = sessionId;
       _workspacePromptSeq += 1;
     }
-    if (kind == 'group') {
+    if (kind == 'group' || kind.startsWith('group.')) {
       // 群组状态迁移（创建/接力/暂停/归档/删除/消息）：刷新群组列表与当前群组消息流。
+      // `group.round_completed` / `group.task_completed` 是独立事件名，必须一起处理，
+      // 否则验收通过后徽标会停在"待验收"，界面和后端状态对不上。
       // 去重语义：loadGroupMessages 是全量替换（按 message id 覆盖），重复事件
       // 不会产生重复消息；断线重连走 _afterSocketReconnect 的补拉。
       unawaited(refreshGroups());

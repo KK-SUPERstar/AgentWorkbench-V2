@@ -305,3 +305,49 @@ class _KvRow extends StatelessWidget {
     );
   }
 }
+
+/// 群组时间线的横向分隔条：轮次开始（第 N 轮）、验收通过/驳回、失败重试。
+/// 只承载系统态信息，不参与消息气泡布局，避免和 Agent 输出混淆。
+class TimelineDivider extends StatelessWidget {
+  const TimelineDivider({super.key, required this.label, this.tone = 'neutral'});
+
+  final String label;
+  final String tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final color = switch (tone) {
+      'success' => colors.success,
+      'danger' => colors.danger,
+      'warning' => colors.warning,
+      _ => colors.text3,
+    };
+    final icon = switch (tone) {
+      'success' => Icons.check_circle_outline,
+      'danger' => Icons.error_outline,
+      'warning' => Icons.restart_alt,
+      _ => Icons.timeline,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: color.withValues(alpha: 0.35), height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 12, color: color),
+                const SizedBox(width: 4),
+                Text(label, style: TextStyle(fontSize: 10.5, color: color)),
+              ],
+            ),
+          ),
+          Expanded(child: Divider(color: color.withValues(alpha: 0.35), height: 1)),
+        ],
+      ),
+    );
+  }
+}

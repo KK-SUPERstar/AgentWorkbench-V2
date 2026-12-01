@@ -358,6 +358,7 @@ class SessionWorker:
             raise
         except Exception as exc:  # noqa: BLE001
             self._finalize_error(turn, request, exc)
+            self._schedule_group_failure(turn, exc)
         else:
             self._clear_effects()
 
@@ -418,6 +419,37 @@ class SessionWorker:
     def _finalize_failed(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
         """Backward-compatible wrapper over :meth:`_finalize_error`."""
         self._lifecycle.finalize_failed(turn, request, exc)
+
+    def _schedule_group_failure(self, turn: Turn, exc: BaseException) -> None:
+        """把失败轮次交给群组控制器决定"重试还是终止"。
+
+        turn 收尾是同步路径，而重投递是 async（同一个 Session 不能重入执行），
+        因此挂一个后台任务；任务异常只记录事件，不允许反向影响 turn 状态。
+        """
+        hook = getattr(self.manager, "on_group_turn_failed", None)
+        if hook is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(hook(turn, exc))
+        pending = getattr(self.manager, "_group_retry_tasks", None)
+        if pending is None:
+            pending = set()
+            self.manager._group_retry_tasks = pending
+        pending.add(task)
+        task.add_done_callback(pending.discard)
+        task.add_done_callback(self._log_group_retry_failure)
+
+    def _log_group_retry_failure(self, task: asyncio.Task) -> None:
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            self.event_bus.emit(
+                "error", self.session_id, message=f"群组失败重试调度失败：{redact(str(exc))}"
+            )
 
     def _clear_effects(self) -> None:
         self._tool_effects.clear()

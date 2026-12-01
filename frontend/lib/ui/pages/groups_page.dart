@@ -292,6 +292,8 @@ String _endedReasonLabel(String? reason) {
     'user_stop' || '用户停止群组' || '群组删除' => '用户停止',
     'single_speaker' => '单发言者结束',
     'max_rounds' => '达到最大轮次',
+    'accepted' => '验收通过结束',
+    'retry_exhausted' => '连续失败已停止',
     _ => reason,
   };
 }
@@ -417,6 +419,8 @@ class _GroupStatusBar extends StatefulWidget {
 class _GroupStatusBarState extends State<_GroupStatusBar> {
   GroupModel? _lastGroup;
   Map<String, dynamic>? _lastProgress;
+  String? _lastMode;
+  Widget? _cached;
 
   @override
   Widget build(BuildContext context) {
@@ -425,13 +429,19 @@ class _GroupStatusBarState extends State<_GroupStatusBar> {
     if (group == null || group.id != widget.groupId) {
       return const SizedBox.shrink();
     }
-    // 只在群组元数据变化时重建（名字/状态/进度），不随消息流式重建
-    if (group == _lastGroup && store.groupProgressOf(widget.groupId) == _lastProgress) {
-      return const SizedBox.shrink();
+    // 只在群组元数据 / 进度 / 插话模式变化时重建，不随消息流式重建。
+    // 未变化时返回上次构建的同一棵子树：既避免 AXTree churn，
+    // 也不会像早期实现那样把状态条整个变成空白。
+    if (group == _lastGroup &&
+        store.groupProgressOf(widget.groupId) == _lastProgress &&
+        store.groupInterjectMode == _lastMode) {
+      return _cached ?? const SizedBox.shrink();
     }
     _lastGroup = group;
     _lastProgress = store.groupProgressOf(widget.groupId);
-    return _buildStatusBar(context, store, group);
+    _lastMode = store.groupInterjectMode;
+    _cached = _buildStatusBar(context, store, group);
+    return _cached!;
   }
 
   Widget _buildStatusBar(BuildContext context, AppStore store, GroupModel group) {
@@ -514,17 +524,104 @@ class _GroupStatusBarState extends State<_GroupStatusBar> {
             style: TextStyle(fontSize: 11, color: colors.text2),
           ),
           const SizedBox(height: 6),
-          Text(
-            '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == (progress['current_speaker'] as String? ?? members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId), orElse: () => members.first).name}'
-            ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
-            ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
-            '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
-            style: TextStyle(fontSize: 10, color: colors.text3),
-          ),
+          _statusLine(store, group, members, progress),
+          const SizedBox(height: 4),
+          _roundLine(store, group, progress),
         ],
       ),
     );
   }
+
+  /// 第一行：当前发言者 / 轮次 / 暂停 / 结束原因。
+  Widget _statusLine(
+    AppStore store,
+    GroupModel group,
+    List<GroupMemberModel> members,
+    Map<String, dynamic> progress,
+  ) {
+    final colors = Palette.of(context);
+    final speakerId = progress['current_speaker'] as String?;
+    final speaker = members.firstWhere(
+      (m) => m.sessionId == (speakerId ?? ''),
+      orElse: () => members.firstWhere((m) => m.role != 'user', orElse: () => members.first),
+    );
+    final round = progress['round_no'];
+    return Text(
+      '${store.t('当前发言', 'Speaking')}：${speaker.name}'
+      ' · ${store.t('轮次', 'Round')}：${round is int ? round : 0}'
+      '${group.maxRounds == 0 ? '' : ' (≤${group.maxRounds})'}'
+      '${group.status == 'paused' ? ' · ${store.t('已暂停', 'Paused')}' : ''}'
+      '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
+      style: TextStyle(fontSize: 10, color: colors.text3),
+    );
+  }
+
+  /// 第二行：验收结论 + 排队插话 + 插话模式开关。
+  /// 验收只由末位成员通过 report_verdict 工具提交，这里只读展示，不提供人工按钮。
+  Widget _roundLine(AppStore store, GroupModel group, Map<String, dynamic> progress) {
+    final colors = Palette.of(context);
+    final verdict = progress['verdict'] as String?;
+    final reason = (progress['verdict_reason'] as String? ?? '').trim();
+    final pending = progress['pending_interjections'];
+    final pendingCount = pending is int ? pending : 0;
+    final active = group.status == 'active';
+    return Row(
+      children: [
+        if (verdict == 'accepted')
+          _badge(store.t('验收通过', 'Accepted'), colors.success)
+        else if (verdict == 'rejected')
+          _badge(store.t('上轮驳回', 'Rejected'), colors.danger)
+        else
+          _badge(store.t('待验收', 'Pending verdict'), colors.text3),
+        if (verdict == 'rejected' && reason.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              reason,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: colors.danger),
+            ),
+          ),
+        ] else
+          const Spacer(),
+        if (pendingCount > 0) ...[
+          _badge('${store.t('排队插话', 'Queued')} $pendingCount', colors.warning),
+          const SizedBox(width: 6),
+        ],
+        if (active)
+          TextButton(
+            onPressed: () => store.setGroupInterjectMode(
+              store.groupInterjectMode == 'safe' ? 'interrupt' : 'safe',
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(0, 24),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              store.groupInterjectMode == 'safe'
+                  ? store.t('插话：排队等下一棒', 'Interject: queue')
+                  : store.t('插话：立即打断', 'Interject: interrupt'),
+              style: TextStyle(
+                fontSize: 10,
+                color: store.groupInterjectMode == 'safe' ? colors.text3 : colors.warning,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _badge(String text, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+        ),
+        child: Text(text, style: TextStyle(fontSize: 9.5, color: color)),
+      );
 }
 
 /// 群组消息区：消息流 + Composer + 成员条——只监听消息/流式变化
@@ -542,6 +639,7 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
   List<Map<String, dynamic>> _messages = const [];
   Map<String, dynamic>? _lastProgress;
   List<GroupMemberModel> _lastMembers = const [];
+  String? _lastNotice;
 
   @override
   void initState() {
@@ -565,13 +663,16 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
     if (group == null || group.id != widget.groupId) return;
     final progress = store.groupProgressOf(widget.groupId);
     final messages = store.groupMessages(widget.groupId);
+    final notice = store.groupNotice;
     // 只在消息或进度变化时重建（流式 delta 不触发全量重建）
-    if (messages == _messages && progress == _lastProgress && group.members == _lastMembers) {
+    if (messages == _messages && progress == _lastProgress &&
+        group.members == _lastMembers && notice == _lastNotice) {
       return;
     }
     _messages = messages;
     _lastProgress = progress;
     _lastMembers = group.members;
+    _lastNotice = notice;
     setState(() {});
   }
 
@@ -599,23 +700,15 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
             members: members,
             title: group.name,
             subtitle:
-                '${progress['delivery_count'] ?? 0} 轮接力'
-                '${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
+                '${store.t('第', 'Round')} ${progress['round_no'] is int ? progress['round_no'] : 0} ${store.t('轮', '')}'
+                ' · ${progress['delivery_count'] ?? 0} ${store.t('次交接', 'relays')}'
+                '${group.maxRounds == 0 ? '' : ' · ${store.t('上限', 'cap')} ${group.maxRounds}'}'
+                '${progress['verdict'] == 'rejected' && (progress['verdict_reason'] as String? ?? '').isNotEmpty ? ' · ${store.t('上轮驳回', 'Rejected')}：${progress['verdict_reason']}' : ''}'
                 '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
             groupProgress: progress,
             items: [
-              for (final m in messages)
-                TimelineItem(
-                  kind: TimelineItemKind.message,
-                  at: (m['created_at'] as String? ?? ''),
-                  message: MessageModel(
-                    id: m['id'] as String? ?? '',
-                    role: (m['role'] as String?) ?? 'agent',
-                    kind: (m['kind'] as String?) ?? 'text',
-                    content: (m['content'] as String?) ?? '',
-                    createdAt: (m['created_at'] as String?) ?? '',
-                  ),
-                ),
+              for (final item in _timelineItems(messages))
+                item,
               if (live != null && live.running && live.text.trim().isNotEmpty)
                 TimelineItem(
                   kind: TimelineItemKind.message,
@@ -630,7 +723,12 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
                 ),
             ],
             onSend: (text) {
-              store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
+              store.sendGroupMessage(
+                group.id,
+                text,
+                mentions: store.groupMentions,
+                mode: store.groupInterjectMode,
+              );
             },
             onStartGroup: () => store.startGroup(group.id),
             onPauseGroup: () => store.pauseGroup(group.id),
@@ -638,6 +736,30 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
             onStopGroup: () => store.stopGroup(group.id),
           ),
         ),
+        if ((store.groupNotice ?? '').isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            color: colors.warning.withValues(alpha: 0.10),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, size: 13, color: colors.warning),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    store.groupNotice!,
+                    style: TextStyle(fontSize: 10.5, color: colors.text2),
+                  ),
+                ),
+                IconButton(
+                  tooltip: store.t('知道了', 'Dismiss'),
+                  onPressed: store.clearGroupNotice,
+                  icon: Icon(Icons.close, size: 13, color: colors.text3),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
         Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           color: colors.surface,
@@ -671,6 +793,47 @@ class _GroupMessageAreaState extends State<_GroupMessageArea> {
         ),
       ],
     );
+  }
+
+  /// 群组共享时间线 → TimelineItem。
+  /// 系统消息（轮次开始 / 验收结论 / 失败重试）渲染为分隔条，而不是 Agent 气泡：
+  /// 它们是编排状态，不是某个成员的发言内容。
+  List<TimelineItem> _timelineItems(List<Map<String, dynamic>> messages) {
+    final items = <TimelineItem>[];
+    for (final m in messages) {
+      final at = (m['created_at'] as String? ?? '');
+      final kind = (m['kind'] as String?) ?? 'group';
+      switch (kind) {
+        case 'round':
+        case 'verdict':
+        case 'retry':
+          final text = (m['content'] as String? ?? '');
+          final tone = switch (kind) {
+            'verdict' => text.startsWith('验收通过') ? 'success' : 'danger',
+            'retry' => 'warning',
+            _ => 'neutral',
+          };
+          items.add(TimelineItem(
+            kind: TimelineItemKind.divider,
+            at: at,
+            dividerLabel: text,
+            dividerTone: tone,
+          ));
+        default:
+          items.add(TimelineItem(
+            kind: TimelineItemKind.message,
+            at: at,
+            message: MessageModel(
+              id: m['id'] as String? ?? '',
+              role: (m['role'] as String?) ?? 'agent',
+              kind: 'text',
+              content: (m['content'] as String?) ?? '',
+              createdAt: at,
+            ),
+          ));
+      }
+    }
+    return items;
   }
 
   Widget _memberChip({

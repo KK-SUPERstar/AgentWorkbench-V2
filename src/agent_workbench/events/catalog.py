@@ -142,6 +142,11 @@ _SPECS: tuple[EventSpec, ...] = (
           summary="消息投递被取消（成员移除/停止）"),
     _spec("message.retrying", "messaging", owner="api/conversations",
           summary="失败投递被人工重试"),
+    # ---- 群组编排 ----（轮次完成 ≠ 任务完成，两者必须可区分）
+    _spec("group.round_completed", "collaboration", owner="runtime/group_ops",
+          summary="群组一轮接力跑完但未验收通过，轮次 +1 后回到首位"),
+    _spec("group.task_completed", "collaboration", owner="runtime/group_ops",
+          summary="群组任务终态（验收通过/停止/失败），整组不再派活"),
     # ---- 任务 / 订阅 ----
     _spec("task", "task", critical=True, owner="runtime/manager", recovery="source_of_truth",
           summary="任务状态迁移"),

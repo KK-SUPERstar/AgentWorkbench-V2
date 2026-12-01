@@ -115,6 +115,16 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         for sub in self.repo.subscriptions.list(enabled_only=True):
             self.subscriptions.backfill(sub.id)
         await self.scan_pending()
+        # G4：active 群组若因进程中断停在半路，重建下一棒（幂等键写在 causation_id）。
+        try:
+            recovered_groups = await self.recover_active_groups()
+            if recovered_groups:
+                self.event_bus.emit(
+                    "runtime", None, status="groups_recovered",
+                    group_ids=recovered_groups,
+                )
+        except Exception as exc:  # noqa: BLE001
+            self.event_bus.emit("error", None, message=f"群组恢复失败：{redact(str(exc))}")
         self._watchdog_task = asyncio.create_task(self._watchdog_loop(), name="runtime-idle-watchdog")
 
     async def scan_pending(self) -> list[str]:

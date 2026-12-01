@@ -844,6 +844,33 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE deliveries ADD COLUMN message_id TEXT;
         CREATE INDEX IF NOT EXISTS idx_deliveries_message ON deliveries(message_id);
     """),
+    (
+        15,
+        """
+        -- G1/G2/G3：群组自动运行（轮次 / 验收 / 插话）。
+        -- 只加列和一张新表，不改既有列语义，旧群组默认 round_no=0、verdict=NULL（=待验收）。
+        ALTER TABLE agent_groups ADD COLUMN round_no INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE agent_groups ADD COLUMN verdict TEXT;
+        ALTER TABLE agent_groups ADD COLUMN verdict_reason TEXT;
+        ALTER TABLE agent_groups ADD COLUMN retry_limit INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE agent_groups ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;
+
+        -- 人工插话队列：不打断正在执行的轮次，在下一个安全边界统一处理。
+        CREATE TABLE IF NOT EXISTS group_interjections (
+            id TEXT PRIMARY KEY,
+            group_id TEXT NOT NULL,
+            message_id TEXT,
+            sender_id TEXT NOT NULL,
+            content TEXT NOT NULL,
+            mention_session_ids TEXT NOT NULL DEFAULT '[]',
+            mode TEXT NOT NULL DEFAULT 'safe',
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL,
+            handled_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_group_interjections_pending
+            ON group_interjections(group_id, status, created_at);
+    """),
 ]
 
 

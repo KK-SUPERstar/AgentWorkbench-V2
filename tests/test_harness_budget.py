@@ -28,22 +28,28 @@ def _usage_dict(
     }
 
 
-def test_migration_is_version_14_and_idempotent(repo):
-    assert current_version(repo.db) == 14
-    assert max(v for v, _ in MIGRATIONS) == 14
+def test_migration_is_version_15_and_idempotent(repo):
+    assert current_version(repo.db) == 15
+    assert max(v for v, _ in MIGRATIONS) == 15
     # Re-applying does not bump the version or duplicate tables.
     result = apply_migrations(repo.db)
     assert result.applied == []
-    assert current_version(repo.db) == 14
+    assert current_version(repo.db) == 15
     for table in (
         "harness_budget_usage", "harness_guard_events",
         "harness_checkpoints", "harness_settings", "turn_errors",
-        "agent_groups", "group_members",
+        "agent_groups", "group_members", "group_interjections",
     ):
         row = repo.db.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,),
         )
         assert row is not None, table
+    # G1/G2：轮次与验收列必须随迁移就位。
+    columns = {
+        row["name"] for row in repo.db.query("PRAGMA table_info(agent_groups)")
+    }
+    for column in ("round_no", "verdict", "verdict_reason", "retry_limit", "retry_count"):
+        assert column in columns, column
 
 
 def test_record_usage_summary_matches_exact_totals(repo):
@@ -172,15 +178,15 @@ def test_upgrade_from_version_10_preserves_data_and_is_idempotent(tmp_path):
 
     result = apply_migrations(db)
     assert result.from_version == 10
-    assert result.to_version == 14
-    assert result.applied == [11, 12, 13, 14]
+    assert result.to_version == 15
+    assert result.applied == [11, 12, 13, 14, 15]
 
     # Legacy data still present.
     row = db.query_one("SELECT id, ciphertext FROM secrets WHERE id=?", ("sec-legacy",))
     assert row is not None and bytes(row["ciphertext"]) == b"blob"
 
-    # New tables exist and the schema version is 14.
-    assert current_version(db) == 14
+    # New tables exist and the schema version is the latest.
+    assert current_version(db) == 15
     for table in (
         "harness_budget_usage", "harness_guard_events",
         "harness_checkpoints", "harness_settings", "turn_errors",
@@ -193,4 +199,4 @@ def test_upgrade_from_version_10_preserves_data_and_is_idempotent(tmp_path):
     # Re-applying migrations is a no-op.
     second = apply_migrations(db)
     assert second.applied == []
-    assert current_version(db) == 14
+    assert current_version(db) == 15

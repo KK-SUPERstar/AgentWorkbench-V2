@@ -78,6 +78,7 @@ def build_agent(
         session=session,
         workspace=workspace,
         collaboration_mode=collaboration_mode,
+        group_mode=deps.group_verdict is not None,
     )
     tools = [registry.callable_for(spec.name) for spec in specs]
 
@@ -106,8 +107,24 @@ def build_agent(
             "Do not poll get_peer_status in a loop. Only those targets are authorized. "
             "Do not invent messages or claim a peer replied.\n"
         )
-    if deps.memory_context.strip():
-        instructions += (
+    if deps.group_verdict is not None:
+        if deps.group_is_last_speaker:
+            instructions += (
+                "\n<group-verdict>\n"
+                "你是本群组发言顺序的最后一位，负责最终验收。完成本轮工作后必须调用 "
+                "report_verdict 提交结论：任务真正达标用 accepted=true；未达标用 "
+                "accepted=false，并在 reason 里写清楚下一轮需要修复什么（会原样传回给"
+                "第一位成员）。不要用普通文本代替这个工具调用。\n"
+                "</group-verdict>\n"
+            )
+        else:
+            instructions += (
+                "\n<group-verdict>\n"
+                "你不是末位成员，不要调用 report_verdict。完成后把本轮结果作为公开输出"
+                "交给下一位成员即可。\n"
+                "</group-verdict>\n"
+            )
+    if deps.memory_context.strip():        instructions += (
             "\n<project-and-shared-memory>\n"
             f"{deps.memory_context.strip()}\n"
             "</project-and-shared-memory>\n"

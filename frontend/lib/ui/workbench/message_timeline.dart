@@ -18,6 +18,8 @@ class TimelineItem {
     this.test,
     this.progress,
     this.unified,
+    this.dividerLabel,
+    this.dividerTone = 'neutral',
   });
 
   final TimelineItemKind kind;
@@ -28,9 +30,13 @@ class TimelineItem {
   final TestResultData? test;
   final ProgressData? progress;
   final UnifiedMessage? unified;
+  /// 分隔条文案：只有 [TimelineItemKind.divider] 使用（群组轮次/验收/重试）。
+  final String? dividerLabel;
+  /// 分隔条语气：neutral / success / danger / warning。
+  final String dividerTone;
 }
 
-enum TimelineItemKind { message, tool, diff, test, progress }
+enum TimelineItemKind { message, tool, diff, test, progress, divider }
 
 class ToolEventData {
   const ToolEventData({
@@ -319,6 +325,10 @@ class _MessageTimelineState extends State<MessageTimeline> {
                   running: item.progress!.running,
                   status: item.progress!.status,
                   chainDepth: item.progress!.chainDepth,
+                ),
+              TimelineItemKind.divider => TimelineDivider(
+                  label: item.dividerLabel ?? '',
+                  tone: item.dividerTone,
                 ),
             };
           },
