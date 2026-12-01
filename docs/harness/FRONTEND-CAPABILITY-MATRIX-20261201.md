@@ -90,9 +90,29 @@
 
 判定：`R2-G1` 阻止 R2.6 冻结；`R2-G2…R2-G6` 属存量缺口，按表中阶段处理，**不得**在 R2.4/R2.5 的等价重构提交里顺手夹带。
 
+### 5.1 门禁接管后的全量缺口（R2-G7…R2-G11）
+
+`scripts/check_feature_parity.py` 上线后，人工清单不再是唯一来源：脚本静态扫出 139 条路由，
+其中 33 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
+`R2-G1…R2-G6` 与上文一一对应；本次新增登记：
+
+| 编号 | 缺口 | 路由 | 阶段 |
+|---|---|---|---|
+| **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | H3 |
+| **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | H3/H6 |
+| **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | H3 |
+| **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
+| **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
+
+`max_known_gaps = 33` 是冻结值：缺口只减不增，新增必须同时改上限并在评审里说明理由
+（`tests/test_feature_parity_gate.py::test_known_gap_growth_fails` 锁住了这条）。
+
 ## 6. 门禁与验收接入
 
 1. 每阶段验收报告必须附本矩阵的更新版（只增不改历史行，用"变更"列标注）。
 2. 冻结前检查：本阶段新增/变更能力中 `无入口` 数量必须为 0；存量 `无入口` 按 §3 的归属阶段处理。
 3. `flutter analyze` 0 error/0 warning、`flutter test` 全绿、F13 全绿是 F15 的前置。
 4. 真实运行验收：每补一个入口，必须有"真实后端 + 真实桌面"的一次操作证据（事件序列或截图 + 对应事件 id）。
+5. **自动化门禁（2026-12-01 起）**：`python scripts/check_boundaries.py` 内含第 5 条规则
+   （前后端能力对齐），CI 亦单独跑 `scripts/check_feature_parity.py`；两者的负例复核脚本为
+   `scripts/verify_parity_gate_negatives.py`。
