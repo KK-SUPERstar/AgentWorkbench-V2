@@ -135,6 +135,13 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         store: store,
         sessionId: session.id,
       ),
+      onSend: (text) async {
+        await store.sendMessage(session.id, text);
+        unawaited(store.loadSessionMetrics(session.id));
+      },
+      onPermission: (permission, grant) =>
+          store.setPermission(session.id, permission, grant),
+      onWorkspace: (path) => _workspaceDialog(session.id, path),
       errorCard: _lastError == null
           ? null
           : ChatErrorCard(
@@ -158,7 +165,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       ),
       readAdvice: store.readAdviceFor(session.id),
       onDismissReadAdvice: () => store.dismissReadAdvice(session.id),
-      onWorkspace: (path) => _workspaceDialog(session.id, path),
     );
   }
 
