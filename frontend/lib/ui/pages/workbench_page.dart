@@ -158,7 +158,50 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       ),
       readAdvice: store.readAdviceFor(session.id),
       onDismissReadAdvice: () => store.dismissReadAdvice(session.id),
+      onWorkspace: (path) => _workspaceDialog(session.id, path),
     );
+  }
+
+  Future<void> _workspaceDialog(String sessionId, String? current) async {
+    final controller = TextEditingController(text: current ?? '');
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('绑定工作目录'),
+        content: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('输入本机绝对路径；切换目录会撤销写入/终端授权。留空表示解除绑定。',
+                  style: TextStyle(fontSize: 11)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: controller,
+                style: const TextStyle(fontSize: 12),
+                decoration: const InputDecoration(hintText: r'例如 G:\work\project'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, ''),
+              child: const Text('解除绑定')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('应用'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    await store.setWorkspace(sessionId, result.isEmpty ? null : result, reason: 'composer');
   }
 }
 
