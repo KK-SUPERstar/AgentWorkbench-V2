@@ -203,10 +203,58 @@ final stopwatch = Stopwatch()..start();
   Future<Map<String, dynamic>> sessionMetrics(String id) async =>
       _map(await get('/sessions/$id/metrics'));
 
-  Future<List<MessageModel>> messages(String id, {int limit = 500}) async {
-    final data = await get('/sessions/$id/messages', query: {'limit': limit});
+  Future<List<MessageModel>> messages(
+    String id, {
+    int limit = 500,
+    String? before,
+    bool tail = false,
+  }) async {
+    final query = <String, Object?>{'limit': limit};
+    if (before != null && before.isNotEmpty) query['before'] = before;
+    if (tail) query['tail'] = true;
+    final data = await get('/sessions/$id/messages', query: query);
     return _items(data).map(MessageModel.fromJson).toList();
   }
+
+  /// 统一消息：按 conversation_id 发送（Direct 为 `direct:<session_id>`）。
+  Future<Map<String, dynamic>> sendUnifiedMessage(
+    String conversationId,
+    String content, {
+    String? senderSessionId,
+    String? clientMessageId,
+  }) async {
+    final data = await post('/conversations/$conversationId/messages', body: {
+      'content': content,
+      'sender_session_id': ?senderSessionId,
+      'client_message_id': ?clientMessageId,
+    });
+    return _map(data);
+  }
+
+  /// 统一消息：按 conversation_id 拉一页（cursor 为上一页返回的 next_before）。
+  Future<Map<String, dynamic>> unifiedMessages(
+    String conversationId, {
+    int limit = 50,
+    int? before,
+  }) async {
+    final data = await get(
+      '/conversations/$conversationId/messages',
+      query: {'limit': limit, 'before': ?before},
+    );
+    return _map(data);
+  }
+
+  /// 统一消息详情（含关联投递）。
+  Future<Map<String, dynamic>> messageDetail(String messageId) async =>
+      _map(await get('/messages/$messageId'));
+
+  /// 某条消息的投递列表。
+  Future<List<Map<String, dynamic>>> messageDeliveries(String messageId) async =>
+      _items(await get('/messages/$messageId/deliveries'));
+
+  /// 重试某条消息下失败/不确定的投递。
+  Future<Map<String, dynamic>> retryMessage(String messageId) async =>
+      _map(await post('/messages/$messageId/retry'));
 
   Future<List<ToolCallModel>> toolCalls(String id) async {
     final data = await get('/sessions/$id/tool-calls');

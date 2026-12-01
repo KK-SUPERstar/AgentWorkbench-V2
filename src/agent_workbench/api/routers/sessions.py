@@ -196,12 +196,27 @@ async def messages(
     session_id: str,
     limit: int = Query(default=500, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
+    before: str | None = Query(default=None),
+    tail: bool = Query(default=False),
     service: AppService = Depends(get_service),
 ) -> dict:
     rows = list(service.messages(session_id))
     total = len(rows)
-    window = rows[offset: offset + limit]
-    return {"items": to_jsonable(window), "total": total}
+    if before:
+        # 游标分页：返回严格早于 before 的最近 limit 条（前端向上翻页用）。
+        index = next((i for i, row in enumerate(rows) if getattr(row, "id", None) == before), None)
+        if index is None:
+            window = []
+        else:
+            window = rows[max(0, index - limit): index]
+    elif tail:
+        # 首屏只要最近一段，避免一次性拉全量把内存和渲染都拖垮。
+        window = rows[-limit:]
+    else:
+        window = rows[offset: offset + limit]
+    return {"items": to_jsonable(window), "total": total, "has_more": bool(
+        before and next((i for i, row in enumerate(rows) if getattr(row, "id", None) == before), 0) > limit
+    )}
 
 
 @router.get("/sessions/{session_id}/tool-calls")

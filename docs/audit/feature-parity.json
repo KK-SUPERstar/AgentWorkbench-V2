@@ -513,7 +513,8 @@
    "method": "POST",
    "path": "/sessions/{}/messages",
    "kind": "user_action",
-   "ui": "frontend/lib/ui/pages/workbench_page.dart"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "sendUnifiedMessage"
   },
   {
    "method": "GET",
@@ -937,36 +938,32 @@
    "method": "POST",
    "path": "/conversations/{}/messages",
    "kind": "user_action",
-   "gap": "R3-MSG", "stage": "R3",
-   "gap_reason": "统一消息发送接口，前端接入由 A 线 feature/message-frontend 完成"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "sendUnifiedMessage"
   },
   {
    "method": "GET",
    "path": "/conversations/{}/messages",
    "kind": "status",
-   "gap": "R3-MSG", "stage": "R3",
-   "gap_reason": "统一消息游标分页接口，前端接入由 A 线 feature/message-frontend 完成"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
   },
   {
    "method": "GET",
    "path": "/messages/{}",
    "kind": "status",
-   "gap": "R3-MSG", "stage": "R3",
-   "gap_reason": "统一消息详情接口，前端接入由 A 线 feature/message-frontend 完成"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
   },
   {
    "method": "GET",
    "path": "/messages/{}/deliveries",
    "kind": "status",
-   "gap": "R3-MSG", "stage": "R3",
-   "gap_reason": "投递状态查询接口，前端接入由 A 线 feature/message-frontend 完成"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
   },
   {
    "method": "POST",
    "path": "/messages/{}/retry",
    "kind": "user_action",
-   "gap": "R3-MSG", "stage": "R3",
-   "gap_reason": "投递重试接口，前端接入由 A 线 feature/message-frontend 完成"
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
   },
   {
    "method": "POST",
@@ -1112,10 +1109,5 @@
   }
  ],
  "known_gaps": [
-  {"method": "POST", "path": "/conversations/{}/messages", "gap": "R3-MSG", "stage": "R3"},
-  {"method": "GET", "path": "/conversations/{}/messages", "gap": "R3-MSG", "stage": "R3"},
-  {"method": "GET", "path": "/messages/{}", "gap": "R3-MSG", "stage": "R3"},
-  {"method": "GET", "path": "/messages/{}/deliveries", "gap": "R3-MSG", "stage": "R3"},
-  {"method": "POST", "path": "/messages/{}/retry", "gap": "R3-MSG", "stage": "R3"}
  ]
 }

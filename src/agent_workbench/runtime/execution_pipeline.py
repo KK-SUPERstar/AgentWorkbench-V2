@@ -347,7 +347,7 @@ class ExecutionPipeline:
             role=MessageRole.ASSISTANT.value, kind=MessageKind.TEXT.value, content=output,
             metadata={"usage": usage},
         )
-        self.lifecycle.finish_completed(turn, usage)
+        self.lifecycle.finish_completed(turn, usage, output_message_id=msg.id)
         if final_result is not None:
             try:
                 await self.conversations.save(final_result)

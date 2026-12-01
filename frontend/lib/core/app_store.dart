@@ -457,17 +457,31 @@ void setPage(int value) {
   }
 
   // ---- actions ---------------------------------------------------------
-  Future<void> sendMessage(String id, String text) async {
+  Future<void> sendMessage(String id, String text) => sendUnifiedMessage(id, text);
+
+  Future<void> sendUnifiedMessage(String id, String text) async {
     final api = _api;
     if (api == null || text.trim().isEmpty) return;
     final live = _live.putIfAbsent(id, () => LiveTurn(sessionId: id));
     live.reset();
     notifyListeners();
     try {
-      await api.sendMessage(id, text);
+      // 走统一消息入口（契约 §API-CONTRACT）：后端按 conversation_id 分派，
+      // Direct 会话内部仍复用既有 send_message，行为不变但前端不再绕过统一层。
+      await api.sendUnifiedMessage('direct:$id', text);
+    } on ApiException catch (error) {
+      // 统一入口不存在（旧后端 404/405/501）时退回会话消息接口。
+      // 只在这类"请求未被执行"的状态下回退，避免重复投递。
+      if (const {404, 405, 501}.contains(error.status)) {
+        await api.sendMessage(id, text);
+        return;
+      }
+      live.running = false;
+      _lastError = '${error.message}（trace ${error.traceId}）';
+      notifyListeners();
     } catch (error) {
       live.running = false;
-      _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+      _lastError = '$error';
       notifyListeners();
     }
   }

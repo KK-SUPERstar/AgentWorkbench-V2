@@ -95,11 +95,14 @@ class MessageRenderer extends StatelessWidget {
     required this.message,
     required this.isUser,
     this.unified,
+    this.onOpen,
   });
 
   final MessageModel message;
   final bool isUser;
   final UnifiedMessage? unified;
+  /// 点开消息详情（统一消息 DTO + 投递列表 + 失败重试）。
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -109,8 +112,11 @@ class MessageRenderer extends StatelessWidget {
     final showStatus = unified != null &&
         unified!.status != MessageStatus.unknown &&
         unified!.status != MessageStatus.created;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+    return InkWell(
+      onTap: onOpen,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: isUser ? colors.surface2 : Colors.transparent,
@@ -146,6 +152,7 @@ class MessageRenderer extends StatelessWidget {
           const SizedBox(height: 4),
           MarkdownText(content, fontSize: 14.5),
         ],
+      ),
       ),
     );
   }
@@ -199,6 +206,7 @@ class MessageTimeline extends StatefulWidget {
     this.emptyDetail = '输入内容后，消息经 REST 发到 Python Runtime',
     this.onLoadMore,
     this.loadingMore = false,
+    this.onOpenMessage,
   });
 
   final List<TimelineItem> items;
@@ -206,6 +214,8 @@ class MessageTimeline extends StatefulWidget {
   final String emptyDetail;
   final Future<void> Function()? onLoadMore;
   final bool loadingMore;
+  /// 消息详情入口（统一消息 DTO / 投递 / 重试）。
+  final ValueChanged<MessageModel>? onOpenMessage;
 
   @override
   State<MessageTimeline> createState() => _MessageTimelineState();
@@ -299,6 +309,9 @@ class _MessageTimelineState extends State<MessageTimeline> {
                   message: item.message!,
                   isUser: item.message!.role == 'user',
                   unified: item.unified,
+                  onOpen: widget.onOpenMessage == null || item.message!.id == 'live'
+                      ? null
+                      : () => widget.onOpenMessage!(item.message!),
                 ),
               TimelineItemKind.tool => ToolEventCard(
                   kind: 'tool',
