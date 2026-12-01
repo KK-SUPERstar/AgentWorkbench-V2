@@ -76,9 +76,22 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
     }
   }
 
+  /// 路线占位模型（web-browser / codex-app-server）不在 `/models/api` 列表里，
+  /// 一旦作为 DropdownButton 的 value 却没有对应 item，Flutter 会直接断言崩溃。
+  /// 切换路线时把不是当前可选模型的 id 归位。
+  void _settleModelId() {
+    if (_modelId.isEmpty) return;
+    final known = _models.any((m) => m['id']?.toString() == _modelId);
+    if (known) return;
+    _modelId = _models.isEmpty ? '' : _models.first['id']?.toString() ?? '';
+  }
+
   Future<void> _selectRoute(String route) async {
     if (route == 'a2a') return;
-    setState(() => _route = route);
+    setState(() {
+      _route = route;
+      _settleModelId();
+    });
     final api = widget.store.api;
     if (api == null) return;
     try {
@@ -149,6 +162,9 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     final agentRoutes = _agentId.isEmpty ? _route : (_agentById(_agentId)?['adapter_type']?.toString() ?? _route);
+    final modelValue = _models.any((m) => m['id']?.toString() == _modelId) ? _modelId : null;
+    final webAccountValue =
+        _webAccounts.any((a) => a['id']?.toString() == _webAccountId) ? _webAccountId : null;
     return Dialog(
       child: SizedBox(
         width: 900,
@@ -201,7 +217,8 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
                             _field('会话名称', _name),
                             if (_agents.isNotEmpty) ...[
                               DropdownButtonFormField<String>(
-                                initialValue: _agentId.isEmpty ? null : _agentId,
+                                initialValue:
+                                    _agents.any((a) => a['id']?.toString() == _agentId) ? _agentId : null,
                                 decoration: const InputDecoration(labelText: 'Agent 配置（可选）', isDense: true),
                                 items: [
                                   const DropdownMenuItem(value: '', child: Text('不使用配置（直接选模型）', style: TextStyle(fontSize: 11))),
@@ -222,14 +239,17 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
                                     for (final key in _permissions.keys) {
                                       _permissions[key] = p[key] == true;
                                     }
+                                  } else {
+                                    _route = 'pydantic_ai';
                                   }
+                                  _settleModelId();
                                 }),
                               ),
                               const SizedBox(height: 8),
                             ],
                             if (agentRoutes == 'pydantic_ai' && _agentId.isEmpty)
                               DropdownButtonFormField<String>(
-                                initialValue: _modelId.isEmpty ? null : _modelId,
+                                initialValue: modelValue,
                                 decoration: const InputDecoration(labelText: '模型', isDense: true),
                                 items: [
                                   for (final model in _models)
@@ -243,7 +263,7 @@ class _NewSessionDialogState extends State<NewSessionDialog> {
                               ),
                             if (agentRoutes == 'web_playwright') ...[
                               DropdownButtonFormField<String>(
-                                initialValue: _webAccountId.isEmpty ? null : _webAccountId,
+                                initialValue: webAccountValue,
                                 decoration: const InputDecoration(labelText: 'Web 账号', isDense: true),
                                 items: [
                                   for (final account in _webAccounts)
