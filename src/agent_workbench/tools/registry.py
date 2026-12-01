@@ -1,0 +1,248 @@
+"""Single registry for Agent-facing tools.
+
+Before this module existed, ``runtime/agent_builder.py`` appended tool
+functions by hand and encoded each tool's permission gate inline. That made
+it impossible to answer "which tools exist, what do they cost, which
+permission do they need" without reading the builder. The registry keeps one
+declarative record per tool and lets the builder assemble from it.
+
+The registry is intentionally small: it does not replace pydantic-ai's tool
+schema generation, and it does not own execution. It records metadata, applies
+a uniform timeout / concurrency guard, and answers capability queries.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import inspect
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from agent_workbench.config import DEFAULT_MAX_PARALLEL_TOOLS, DEFAULT_TOOL_TIMEOUT
+
+# A single process-wide cap. Tool calls from different sessions compete for it,
+# which is the point: without it, N sessions x M parallel tools can saturate the
+# disk and SQLite writer at once.
+_TOOL_SEMAPHORE = asyncio.Semaphore(max(1, DEFAULT_MAX_PARALLEL_TOOLS))
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """Everything the system needs to know about one Agent-facing tool."""
+
+    name: str
+    func: Callable[..., Any]
+    permission: str | None = None
+    side_effect: bool = False
+    cacheable: bool = False
+    timeout_s: float | None = None
+    parallel_safe: bool = True
+    requires_collaboration: bool = False
+    capability: str = "workspace"
+    summary: str = ""
+
+    @property
+    def description(self) -> str:
+        return self.summary or (inspect.getdoc(self.func) or "").splitlines()[0]
+
+    def build_callable(self) -> Callable[..., Any]:
+        """Return the callable pydantic-ai should receive.
+
+        The wrapper applies the process-wide concurrency cap and, when the spec
+        declares one, a hard timeout. ``functools.wraps`` preserves the name,
+        docstring and signature so pydantic-ai still derives the right schema.
+        """
+        func = self.func
+        timeout_s = self.timeout_s
+        semaphore = _TOOL_SEMAPHORE if self.parallel_safe else None
+
+        if not inspect.iscoroutinefunction(func):
+            return func
+
+        @functools.wraps(func)
+        async def guarded(*args: Any, **kwargs: Any) -> Any:
+            if semaphore is None:
+                return await func(*args, **kwargs)
+            async with semaphore:
+                if timeout_s is None:
+                    return await func(*args, **kwargs)
+                return await asyncio.wait_for(func(*args, **kwargs), timeout=timeout_s)
+
+        return guarded
+
+
+class ToolRegistry:
+    def __init__(self) -> None:
+        self._specs: dict[str, ToolSpec] = {}
+        self._wrapped: dict[str, Callable[..., Any]] = {}
+
+    def register(self, spec: ToolSpec) -> ToolSpec:
+        if spec.name in self._specs:
+            raise ValueError(f"duplicate tool name: {spec.name}")
+        self._specs[spec.name] = spec
+        self._wrapped[spec.name] = spec.build_callable()
+        return spec
+
+    def get(self, name: str) -> ToolSpec:
+        return self._specs[name]
+
+    def all(self) -> list[ToolSpec]:
+        return list(self._specs.values())
+
+    def names(self) -> list[str]:
+        return list(self._specs)
+
+    def callable_for(self, name: str) -> Callable[..., Any]:
+        return self._wrapped[name]
+
+    def for_session(
+        self,
+        *,
+        session: Any,
+        workspace: Path | None,
+        collaboration_mode: str | None,
+    ) -> list[ToolSpec]:
+        """Resolve the specs a session may use, mirroring the old inline gates."""
+        selected: list[ToolSpec] = []
+        for spec in self._specs.values():
+            if spec.requires_collaboration and collaboration_mode != "active":
+                continue
+            if spec.permission is not None:
+                if workspace is None:
+                    continue
+                if not session.permissions.get(spec.permission, False):
+                    continue
+            if not tool_allowed(session, spec.name):
+                continue
+            selected.append(spec)
+        return selected
+
+    def describe(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": spec.name,
+                "summary": spec.description,
+                "permission": spec.permission,
+                "side_effect": spec.side_effect,
+                "cacheable": spec.cacheable,
+                "timeout_s": spec.timeout_s,
+                "parallel_safe": spec.parallel_safe,
+                "capability": spec.capability,
+            }
+            for spec in self._specs.values()
+        ]
+
+
+def tool_allowed(session: Any, name: str) -> bool:
+    """Honour the session-level allow/deny list.
+
+    Kept as a module function because both the builder (for capability-provided
+    file tools) and the registry need the identical rule.
+    """
+    policy = getattr(session, "tool_policy", None) or {}
+    allowed = {str(item) for item in (policy.get("allow") or [])}
+    denied = {str(item) for item in (policy.get("deny") or [])}
+    if name in denied:
+        return False
+    return not allowed or name in allowed
+
+
+def register_all(registry: ToolRegistry, specs: Iterable[ToolSpec]) -> ToolRegistry:
+    for spec in specs:
+        registry.register(spec)
+    return registry
+
+
+def build_default_registry() -> ToolRegistry:
+    """The production registry.
+
+    Imports are local so that importing this module never pulls in the whole
+    tool stack (the same reason ``agent_builder`` imports lazily elsewhere).
+    """
+    from agent_workbench.tools import file_tools
+    from agent_workbench.tools.collaboration_tools import (
+        finish_collaboration,
+        get_peer_status,
+        list_peers,
+        send_message,
+    )
+    from agent_workbench.tools.workspace_tools import (
+        apply_patch,
+        git_status,
+        run_command,
+        write_file,
+    )
+
+    registry = ToolRegistry()
+    register_all(registry, [
+        ToolSpec(
+            name="git_status", func=git_status, permission="read",
+            capability="workspace",
+            summary="Show git status for the session workspace.",
+        ),
+        ToolSpec(
+            name="run_command", func=run_command, permission="terminal",
+            side_effect=True, timeout_s=None,
+            capability="terminal",
+            summary="Run a shell command in the workspace.",
+        ),
+        ToolSpec(
+            name="write_file", func=write_file, permission="write",
+            side_effect=True, cacheable=True, capability="workspace",
+            summary="Write UTF-8 text to a file.",
+        ),
+        ToolSpec(
+            name="apply_patch", func=apply_patch, permission="write",
+            side_effect=True, cacheable=True, capability="workspace",
+            summary="Apply a unified diff to a file.",
+        ),
+        ToolSpec(
+            name="search_code", func=file_tools.search_code, permission="read",
+            timeout_s=DEFAULT_TOOL_TIMEOUT, capability="file_intelligence",
+            summary="Full-text search over the workspace code index.",
+        ),
+        ToolSpec(
+            name="read_symbol", func=file_tools.read_symbol, permission="read",
+            timeout_s=DEFAULT_TOOL_TIMEOUT, capability="file_intelligence",
+            summary="Read one function or class by name, with duplicate-read hints.",
+        ),
+        ToolSpec(
+            name="index_status", func=file_tools.index_status, permission="read",
+            timeout_s=DEFAULT_TOOL_TIMEOUT, capability="file_intelligence",
+            summary="Report code index size, coverage and freshness.",
+        ),
+        ToolSpec(
+            name="list_peers", func=list_peers, requires_collaboration=True,
+            capability="collaboration",
+            summary="List authorized collaboration targets.",
+        ),
+        ToolSpec(
+            name="get_peer_status", func=get_peer_status,
+            requires_collaboration=True, capability="collaboration",
+            summary="Read-only status snapshot of a peer session.",
+        ),
+        ToolSpec(
+            name="send_message", func=send_message, requires_collaboration=True,
+            side_effect=True, capability="collaboration",
+            summary="Hand a message to a peer session.",
+        ),
+        ToolSpec(
+            name="finish_collaboration", func=finish_collaboration,
+            requires_collaboration=True, side_effect=True,
+            capability="collaboration",
+            summary="Close the active collaboration.",
+        ),
+    ])
+    return registry
+
+
+_REGISTRY: ToolRegistry | None = None
+
+
+def default_registry() -> ToolRegistry:
+    global _REGISTRY
+    if _REGISTRY is None:
+        _REGISTRY = build_default_registry()
+    return _REGISTRY

@@ -37,6 +37,15 @@ def memory_dir() -> Path:
     return data_dir() / "memory"
 
 
+def index_dir() -> Path:
+    """Root for code-index databases.
+
+    Deliberately outside the project workspace: an index is derived state and
+    must never appear in the user's repository or in git.
+    """
+    return data_dir() / "index"
+
+
 def db_path() -> Path:
     return data_dir() / "workbench.db"
 
@@ -51,6 +60,11 @@ def ensure_dirs() -> None:
 
 
 DEFAULT_MAX_CONCURRENT_INFERENCE = 2
+DEFAULT_MAX_PARALLEL_TOOLS = int(os.environ.get("AGENT_WORKBENCH_MAX_PARALLEL_TOOLS", "4"))
+DEFAULT_TOOL_TIMEOUT = 60.0
+DEFAULT_INDEX_MAX_FILES = 20_000
+DEFAULT_INDEX_MAX_FILE_BYTES = 512_000
+DEFAULT_INDEX_REFRESH_SECONDS = 2.0
 DEFAULT_MAX_DELIVERIES = 20
 DEFAULT_COMMAND_TIMEOUT = 120
 DEFAULT_MAX_TOOL_OUTPUT_CHARS = 20_000
