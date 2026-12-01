@@ -43,7 +43,6 @@ from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
 from agent_workbench.storage.repositories import Repository
-from agent_workbench.tools.registry import default_registry
 from agent_workbench.utils.ids import new_id
 
 
@@ -73,6 +72,11 @@ class AppService:
 
         self.deletions = SessionDeletionService(self)
         self.supervisor = SupervisorService(self)
+        # R2: domain services. Skeleton in R2.1 — real wiring, bodies still here
+        # except the harness reads that already moved.
+        from agent_workbench.application.services import build_services
+
+        self.services = build_services(repo=repo, runtime=runtime, event_bus=event_bus)
 
     @classmethod
     def create(cls) -> "AppService":
@@ -1730,56 +1734,15 @@ class AppService:
             (engine, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), utc_now()),
         )
 
-    # ---- H2 tool capability surface --------------------------------------
+    # ---- H2 tool capability surface (moved to HarnessService in R2.1) -----
 
     def harness_tool_capabilities(self) -> dict[str, Any]:
-        """Registered tools and sources, with executability kept explicit.
-
-        The UI must never present a registered-but-unavailable source as a
-        working switch, so counts are computed separately and every row keeps
-        its own ``executable`` flag and ``boundary`` text.
-        """
-        registry = default_registry()
-        tools = registry.describe()
-        sources = [dataclasses.asdict(source) for source in registry.sources()]
-        executable = [tool for tool in tools if tool["executable"]]
-        return {
-            "items": tools,
-            "sources": sources,
-            "counts": {
-                "registered": len(tools),
-                "executable": len(executable),
-                "local_executable": sum(1 for tool in executable if tool["source"] == "local"),
-                "sources": len(sources),
-                "unavailable_sources": sum(1 for source in sources if not source["executable"]),
-            },
-        }
+        """Delegates to :class:`HarnessService`; signature frozen."""
+        return self.services.harness.harness_tool_capabilities()
 
     def harness_index_status(self, session_id: str) -> dict[str, Any]:
-        """Index coverage plus live build state for one session's workspace."""
-        from agent_workbench.tools.file_index import index_for
-
-        session = self.repo.sessions.get(session_id)
-        if session is None:
-            raise KeyError(f"session not found: {session_id}")
-        workspace = session.workspace_path
-        if not workspace:
-            return {
-                "available": False,
-                "reason": "workspace_not_set",
-                "session_id": session_id,
-                "index": None,
-                "build": None,
-            }
-        index = index_for(workspace)
-        status = index.status()
-        return {
-            "available": True,
-            "session_id": session_id,
-            "workspace": workspace,
-            "index": status,
-            "build": self.runtime.index_builder.state_for(workspace),
-        }
+        """Delegates to :class:`HarnessService`; signature frozen."""
+        return self.services.harness.harness_index_status(session_id)
 
     # ---- H1 turn errors (read-only facade; names/signatures are frozen) ---
 
@@ -1834,4 +1797,5 @@ class AppService:
         return [self.repo.turn_errors._row(r) for r in rows]
 
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
-        return self.repo.turn_errors.latest_for_session(session_id)
+        """Delegates to :class:`HarnessService`; signature frozen."""
+        return self.services.harness.latest_turn_error(session_id)
