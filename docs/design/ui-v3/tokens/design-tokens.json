@@ -1,0 +1,431 @@
+{
+  "meta": {
+    "name": "AgentWorkbench V3",
+    "version": "0.1.0",
+    "status": "design-spec",
+    "defaultDensity": "standard",
+    "defaultTheme": "light",
+    "defaultFontScale": 1.0,
+    "fontScale": {
+      "min": 0.9,
+      "max": 1.3,
+      "step": 0.05,
+      "default": 1.0
+    },
+    "description": "V3 全局字体、组件尺寸与显示密度的唯一事实来源。页面不得硬编码字号、行高、控件高度、图标尺寸和间距。"
+  },
+  "font": {
+    "family": {
+      "sans": [
+        "Inter",
+        "Source Han Sans SC",
+        "Noto Sans SC",
+        "Microsoft YaHei UI",
+        "Segoe UI",
+        "sans-serif"
+      ],
+      "cjk": [
+        "Source Han Sans SC",
+        "Noto Sans SC",
+        "Microsoft YaHei UI",
+        "sans-serif"
+      ],
+      "mono": [
+        "Cascadia Code",
+        "JetBrains Mono",
+        "Consolas",
+        "monospace"
+      ]
+    },
+    "weight": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700
+    },
+    "size": {
+      "12": "12px",
+      "13": "13px",
+      "14": "14px",
+      "15": "15px",
+      "16": "16px",
+      "18": "18px",
+      "20": "20px",
+      "24": "24px",
+      "28": "28px",
+      "32": "32px"
+    },
+    "lineHeight": {
+      "16": "16px",
+      "20": "20px",
+      "22": "22px",
+      "24": "24px",
+      "26": "26px",
+      "28": "28px",
+      "32": "32px",
+      "36": "36px",
+      "38": "38px",
+      "42": "42px",
+      "48": "48px"
+    },
+    "tracking": {
+      "normal": "0",
+      "tight": "-0.01em"
+    },
+    "numeric": {
+      "tabular": "tabular-nums"
+    }
+  },
+  "type": {
+    "brand": {
+      "size": "{font.size.28}",
+      "lineHeight": "{font.lineHeight.38}",
+      "weight": "{font.weight.semibold}",
+      "tracking": "{font.tracking.tight}",
+      "usage": "品牌名、欢迎页主标题"
+    },
+    "pageTitle": {
+      "size": "{font.size.24}",
+      "lineHeight": "{font.lineHeight.32}",
+      "weight": "{font.weight.semibold}",
+      "tracking": "{font.tracking.tight}",
+      "usage": "页面标题、独立窗口标题"
+    },
+    "sectionTitle": {
+      "size": "{font.size.20}",
+      "lineHeight": "{font.lineHeight.28}",
+      "weight": "{font.weight.semibold}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "区块标题、面板标题"
+    },
+    "conversationTitle": {
+      "size": "{font.size.20}",
+      "lineHeight": "{font.lineHeight.28}",
+      "weight": "{font.weight.semibold}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "会话标题、协作空间标题"
+    },
+    "nav": {
+      "size": "{font.size.15}",
+      "lineHeight": "{font.lineHeight.22}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "一级导航、二级导航"
+    },
+    "sessionTitle": {
+      "size": "{font.size.16}",
+      "lineHeight": "{font.lineHeight.24}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "会话列表主行、Agent 名称"
+    },
+    "body": {
+      "size": "{font.size.16}",
+      "lineHeight": "{font.lineHeight.26}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "普通正文、说明、卡片正文"
+    },
+    "chat": {
+      "size": "{font.size.16}",
+      "lineHeight": "{font.lineHeight.28}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "聊天正文、Markdown 段落、消息流"
+    },
+    "input": {
+      "size": "{font.size.16}",
+      "lineHeight": "{font.lineHeight.26}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "聊天输入框、表单输入框、搜索框"
+    },
+    "button": {
+      "size": "{font.size.15}",
+      "lineHeight": "{font.lineHeight.20}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "按钮、菜单项、工具栏操作"
+    },
+    "label": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.20}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "表单标签、字段名、表头"
+    },
+    "secondary": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.22}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "辅助说明、时间、来源、状态描述"
+    },
+    "caption": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.20}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "列表次要信息、卡片脚注"
+    },
+    "micro": {
+      "size": "{font.size.12}",
+      "lineHeight": "{font.lineHeight.16}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "仅限计数徽标、角标；不得用于说明文字"
+    },
+    "code": {
+      "size": "{font.size.13}",
+      "lineHeight": "{font.lineHeight.20}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "代码、日志、工具参数、终端输出"
+    },
+    "metric": {
+      "size": "{font.size.28}",
+      "lineHeight": "{font.lineHeight.36}",
+      "weight": "{font.weight.semibold}",
+      "tracking": "{font.tracking.tight}",
+      "usage": "运行指标、KPI、统计数字"
+    },
+    "tableHeader": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.20}",
+      "weight": "{font.weight.medium}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "表格表头"
+    },
+    "tableCell": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.22}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "表格单元格"
+    },
+    "tool": {
+      "size": "{font.size.14}",
+      "lineHeight": "{font.lineHeight.22}",
+      "weight": "{font.weight.regular}",
+      "tracking": "{font.tracking.normal}",
+      "usage": "工具调用卡片、事件条目"
+    }
+  },
+  "space": {
+    "0": "0px",
+    "1": "2px",
+    "2": "4px",
+    "3": "6px",
+    "4": "8px",
+    "5": "10px",
+    "6": "12px",
+    "7": "16px",
+    "8": "20px",
+    "9": "24px",
+    "10": "32px",
+    "11": "40px",
+    "12": "48px",
+    "13": "64px"
+  },
+  "radius": {
+    "xs": "4px",
+    "sm": "6px",
+    "md": "8px",
+    "lg": "10px",
+    "xl": "12px",
+    "2xl": "16px",
+    "full": "999px"
+  },
+  "border": {
+    "width": "1px",
+    "focusWidth": "2px",
+    "focusOffset": "2px"
+  },
+  "density": {
+    "compact": {
+      "gap.xs": "{space.2}",
+      "gap.sm": "{space.3}",
+      "gap.md": "{space.5}",
+      "gap.lg": "{space.7}",
+      "gap.xl": "{space.9}",
+      "page.padding": "{space.7}",
+      "card.padding": "{space.6}",
+      "card.gap": "{space.5}",
+      "button.height": "30px",
+      "button.paddingX": "{space.6}",
+      "button.paddingY": "{space.2}",
+      "input.height": "34px",
+      "input.paddingX": "{space.6}",
+      "input.paddingY": "{space.3}",
+      "list.rowHeight": "36px",
+      "list.paddingX": "{space.5}",
+      "list.gap": "{space.1}",
+      "icon.size": "16px",
+      "iconButton.size": "28px",
+      "chat.messageGap": "{space.6}",
+      "chat.bubblePaddingX": "{space.6}",
+      "chat.bubblePaddingY": "{space.4}",
+      "topbar.height": "48px",
+      "sidebar.width": "260px",
+      "composer.minHeight": "48px",
+      "toolbar.height": "32px",
+      "table.rowHeight": "36px",
+      "table.cellPaddingX": "{space.5}",
+      "table.cellPaddingY": "{space.3}",
+      "modal.padding": "{space.7}",
+      "toast.height": "36px"
+    },
+    "standard": {
+      "gap.xs": "{space.2}",
+      "gap.sm": "{space.4}",
+      "gap.md": "{space.6}",
+      "gap.lg": "{space.8}",
+      "gap.xl": "{space.10}",
+      "page.padding": "{space.9}",
+      "card.padding": "{space.7}",
+      "card.gap": "{space.6}",
+      "button.height": "36px",
+      "button.paddingX": "{space.7}",
+      "button.paddingY": "{space.3}",
+      "input.height": "40px",
+      "input.paddingX": "{space.7}",
+      "input.paddingY": "{space.3}",
+      "list.rowHeight": "44px",
+      "list.paddingX": "{space.6}",
+      "list.gap": "{space.2}",
+      "icon.size": "20px",
+      "iconButton.size": "36px",
+      "chat.messageGap": "{space.7}",
+      "chat.bubblePaddingX": "{space.7}",
+      "chat.bubblePaddingY": "{space.5}",
+      "topbar.height": "56px",
+      "sidebar.width": "280px",
+      "composer.minHeight": "56px",
+      "toolbar.height": "40px",
+      "table.rowHeight": "44px",
+      "table.cellPaddingX": "{space.6}",
+      "table.cellPaddingY": "{space.4}",
+      "modal.padding": "{space.9}",
+      "toast.height": "40px"
+    },
+    "comfortable": {
+      "gap.xs": "{space.3}",
+      "gap.sm": "{space.5}",
+      "gap.md": "{space.7}",
+      "gap.lg": "{space.9}",
+      "gap.xl": "{space.10}",
+      "page.padding": "{space.10}",
+      "card.padding": "{space.8}",
+      "card.gap": "{space.7}",
+      "button.height": "42px",
+      "button.paddingX": "{space.8}",
+      "button.paddingY": "{space.4}",
+      "input.height": "48px",
+      "input.paddingX": "{space.8}",
+      "input.paddingY": "{space.5}",
+      "list.rowHeight": "52px",
+      "list.paddingX": "{space.7}",
+      "list.gap": "{space.3}",
+      "icon.size": "24px",
+      "iconButton.size": "44px",
+      "chat.messageGap": "{space.8}",
+      "chat.bubblePaddingX": "{space.7}",
+      "chat.bubblePaddingY": "{space.6}",
+      "topbar.height": "64px",
+      "sidebar.width": "300px",
+      "composer.minHeight": "64px",
+      "toolbar.height": "48px",
+      "table.rowHeight": "52px",
+      "table.cellPaddingX": "{space.7}",
+      "table.cellPaddingY": "{space.6}",
+      "modal.padding": "{space.10}",
+      "toast.height": "44px"
+    }
+  },
+  "component": {
+    "button": {
+      "height": "{density.button.height}",
+      "minWidth": "64px",
+      "paddingX": "{density.button.paddingX}",
+      "paddingY": "{density.button.paddingY}",
+      "gap": "{density.gap.sm}",
+      "radius": "{radius.md}"
+    },
+    "input": {
+      "height": "{density.input.height}",
+      "paddingX": "{density.input.paddingX}",
+      "paddingY": "{density.input.paddingY}",
+      "radius": "{radius.md}"
+    },
+    "list": {
+      "rowHeight": "{density.list.rowHeight}",
+      "paddingX": "{density.list.paddingX}",
+      "gap": "{density.list.gap}",
+      "iconSize": "{density.icon.size}",
+      "radius": "{radius.md}"
+    },
+    "icon": {
+      "size": "{density.icon.size}",
+      "buttonSize": "{density.iconButton.size}",
+      "strokeWidth": "1.75"
+    },
+    "chat": {
+      "maxWidth": "880px",
+      "bubbleMaxWidth": "720px",
+      "messageGap": "{density.chat.messageGap}",
+      "bubblePaddingX": "{density.chat.bubblePaddingX}",
+      "bubblePaddingY": "{density.chat.bubblePaddingY}",
+      "metaGap": "{space.2}",
+      "radius": "{radius.xl}"
+    },
+    "topbar": {
+      "height": "{density.topbar.height}",
+      "paddingX": "{density.page.padding}"
+    },
+    "sidebar": {
+      "width": "{density.sidebar.width}",
+      "minWidth": "240px",
+      "maxWidth": "320px"
+    },
+    "composer": {
+      "minHeight": "{density.composer.minHeight}",
+      "maxHeight": "168px",
+      "padding": "{density.gap.md}",
+      "radius": "{radius.xl}"
+    },
+    "toolbar": {
+      "height": "{density.toolbar.height}",
+      "gap": "{density.gap.sm}"
+    },
+    "table": {
+      "rowHeight": "{density.table.rowHeight}",
+      "cellPaddingX": "{density.table.cellPaddingX}",
+      "cellPaddingY": "{density.table.cellPaddingY}",
+      "headerHeight": "{density.table.rowHeight}"
+    },
+    "modal": {
+      "padding": "{density.modal.padding}",
+      "radius": "{radius.2xl}",
+      "maxWidth": "720px"
+    },
+    "toast": {
+      "height": "{density.toast.height}",
+      "paddingX": "{density.gap.md}",
+      "radius": "{radius.md}"
+    },
+    "focus": {
+      "width": "{border.focusWidth}",
+      "offset": "{border.focusOffset}",
+      "radius": "{radius.sm}"
+    }
+  },
+  "layout": {
+    "window.minWidth": "1024px",
+    "window.minHeight": "720px",
+    "content.maxWidth": "960px",
+    "chat.maxWidth": "{component.chat.maxWidth}",
+    "inspector.width": "400px",
+    "split.gap": "{border.width}",
+    "page.padding": "{density.page.padding}"
+  }
+}
