@@ -685,9 +685,7 @@
    "method": "GET",
    "path": "/system/crash",
    "kind": "status",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "gap_reason": "崩溃日志无诊断页"
+   "ui": "frontend/lib/ui/dialogs/system_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -709,9 +707,7 @@
    "method": "GET",
    "path": "/system/info",
    "kind": "status",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "gap_reason": "系统信息页未接入"
+   "ui": "frontend/lib/ui/dialogs/system_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -736,9 +732,7 @@
    "method": "GET",
    "path": "/system/stats",
    "kind": "status",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "gap_reason": "系统统计接口未接入任何页面，运行指标不可见"
+   "ui": "frontend/lib/ui/dialogs/system_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -953,27 +947,5 @@
    "reason": "inspector 用一个 action 变量复用三个任务控制接口"
   }
  ],
- "known_gaps": [
-  {
-   "method": "GET",
-   "path": "/system/crash",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "reason": "崩溃日志无诊断页"
-  },
-  {
-   "method": "GET",
-   "path": "/system/info",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "reason": "系统信息页未接入"
-  },
-  {
-   "method": "GET",
-   "path": "/system/stats",
-   "gap": "R2-G11",
-   "stage": "H6",
-   "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  }
- ]
+ "known_gaps": []
 }

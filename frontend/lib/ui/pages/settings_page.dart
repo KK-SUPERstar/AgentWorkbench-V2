@@ -7,6 +7,7 @@ import '../../core/models.dart';
 import '../dialogs/accounts_dialog.dart';
 import '../dialogs/agent_dialog.dart';
 import '../dialogs/model_dialog.dart';
+import '../dialogs/system_diagnostics_dialog.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -507,9 +508,18 @@ class _SettingsPageState extends State<SettingsPage> {
           Text('端口：${widget.store.supervisor.port}', style: TextStyle(fontSize: 11, color: colors.text2)),
           Text('stderr 缓存：${widget.store.supervisor.stderrTail.length} 条', style: TextStyle(fontSize: 10, color: colors.text3)),
           const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => widget.store.restartBackend(),
-            child: const Text('重启后端', style: TextStyle(fontSize: 11)),
+          Row(
+            children: [
+              OutlinedButton(
+                onPressed: () => widget.store.restartBackend(),
+                child: const Text('重启后端', style: TextStyle(fontSize: 11)),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => showSystemDiagnostics(context, store: widget.store),
+                child: const Text('系统诊断', style: TextStyle(fontSize: 11)),
+              ),
+            ],
           ),
         ]),
       ],

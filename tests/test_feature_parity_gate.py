@@ -447,6 +447,35 @@ def test_report_lists_exemptions_for_audit():
     result = _run()
     assert result.returncode == 0, result.stdout
     assert "-- EXEMPTION" in result.stdout
-    assert "-- KNOWN GAP" in result.stdout
-    first = json.loads(MANIFEST.read_text(encoding="utf-8"))["known_gaps"][0]
-    assert first["path"] in result.stdout, "人读摘要必须列出白名单里的每一条缺口"
+
+    gaps = json.loads(MANIFEST.read_text(encoding="utf-8"))["known_gaps"]
+    # 白名单被真的读进报告：数量必须与清单一致（清空后应为 0 / 0）。
+    assert f"known gaps: {len(gaps)} detected / {len(gaps)} registered" in result.stdout
+    for item in gaps:
+        assert item["path"] in result.stdout, "人读摘要必须列出白名单里的每一条缺口"
+    # 空清单不该打出空的 KNOWN GAP 段落。
+    if not gaps:
+        assert "-- KNOWN GAP" not in result.stdout
+
+
+def test_empty_whitelist_still_rejects_new_gap(tmp_path: Path):
+    """白名单清零后，把一条已接入路由降级成"缺口"必须立刻 FAIL。
+
+    缺口只由 manifest 显式 `gap` 字段声明，所以"新增缺口"的真实形状是
+    把一条本来有 UI 绑定的路由改写成 gap 登记。这条用例防的是
+    "白名单空了所以没东西可比，于是门禁形同虚设"。
+    """
+    root = _copy_tree(tmp_path)
+
+    def degrade_one_route(payload):
+        payload["known_gaps"] = []
+        victim = next(item for item in payload["routes"] if item.get("ui") and not item.get("via"))
+        victim.pop("ui")
+        victim["gap"] = "R2-G99"
+        victim["stage"] = "H3"
+        victim["gap_reason"] = "负例：人为把已接入路由降级为缺口"
+
+    _patch_manifest(root, degrade_one_route)
+    report = _evaluate(root)
+    assert not report.passed
+    assert any("new capability gap" in item for item in report.violations), report.violations
