@@ -168,6 +168,18 @@ final stopwatch = Stopwatch()..start();
   Future<SessionModel> session(String id) async =>
       SessionModel.fromJson(_map(await get('/sessions/$id')));
 
+  /// 会话可变字段的统一入口（名称、记忆开关、系统提示词、权限覆盖）。
+  /// 后端 `SessionPatch` 用 `exclude_unset`，所以只传真正要改的键。
+  Future<Map<String, dynamic>> updateSession(String id, Map<String, dynamic> changes) async =>
+      _map(await patch('/sessions/$id', body: changes));
+
+  Future<Map<String, dynamic>> sessionPermissions(String id) async =>
+      _map(await get('/sessions/$id/permissions'));
+
+  Future<void> unarchiveSession(String id, {bool restoreSubscriptions = false}) async {
+    await post('/sessions/$id/unarchive', query: {'restore_subscriptions': restoreSubscriptions});
+  }
+
   Future<Map<String, dynamic>> sessionContext(String id) async =>
       _map(await get('/sessions/$id/context'));
 

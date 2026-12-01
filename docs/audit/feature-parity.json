@@ -460,17 +460,13 @@
    "method": "GET",
    "path": "/sessions/{}",
    "kind": "status",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "gap_reason": "单会话详情接口无调用方，列表数据代替"
+   "ui": "frontend/lib/ui/dialogs/session_info_dialog.dart"
   },
   {
    "method": "PATCH",
    "path": "/sessions/{}",
    "kind": "user_action",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "gap_reason": "会话重命名/更新接口无入口，标题只能由后端生成"
+   "ui": "frontend/lib/ui/dialogs/session_info_dialog.dart"
   },
   {
    "method": "POST",
@@ -537,9 +533,7 @@
    "method": "GET",
    "path": "/sessions/{}/permissions",
    "kind": "status",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "gap_reason": "会话权限查看无入口，用户看不到已授予的权限"
+   "ui": "frontend/lib/ui/dialogs/session_info_dialog.dart"
   },
   {
    "method": "POST",
@@ -606,9 +600,7 @@
    "method": "POST",
    "path": "/sessions/{}/unarchive",
    "kind": "user_action",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "gap_reason": "会话恢复归档无入口"
+   "ui": "frontend/lib/ui/dialogs/session_info_dialog.dart"
   },
   {
    "method": "POST",
@@ -1028,34 +1020,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "reason": "单会话详情接口无调用方，列表数据代替"
-  },
-  {
-   "method": "PATCH",
-   "path": "/sessions/{}",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "reason": "会话重命名/更新接口无入口，标题只能由后端生成"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/permissions",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "reason": "会话权限查看无入口，用户看不到已授予的权限"
-  },
-  {
-   "method": "POST",
-   "path": "/sessions/{}/unarchive",
-   "gap": "R2-G7",
-   "stage": "H3",
-   "reason": "会话恢复归档无入口"
   },
   {
    "method": "GET",
