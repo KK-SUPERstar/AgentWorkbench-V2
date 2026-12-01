@@ -38,6 +38,18 @@ bool SessionWindowsEnabled() {
          wcscmp(value, L"1") == 0;
 }
 
+// ISSUE-024: the Windows accessibility bridge inside flutter_windows.dll
+// crashes with a null dereference (0xC0000005, read at 0x48) in
+// AccessibilityBridge::CreateRemoveReparentedNodesUpdate whenever a UIA client
+// (screen reader, automation, desktop assistant) is attached and a semantics
+// update arrives. AW_DISABLE_UIA=1 stops exposing a UIA/MSAA provider so the
+// failure can be isolated and temporarily worked around.
+bool UiaDisabled() {
+  wchar_t value[8] = {};
+  return ::GetEnvironmentVariableW(L"AW_DISABLE_UIA", value, 8) > 0 &&
+         wcscmp(value, L"1") == 0;
+}
+
 std::wstring ToWide(const std::string& value) {
   if (value.empty()) {
     return std::wstring();
@@ -228,6 +240,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Must run before Flutter sees the message: once the engine answers
+  // WM_GETOBJECT the UIA bridge builds a semantics tree and every later
+  // semantics update can hit the ISSUE-024 null dereference.
+  if (UiaDisabled() && message == WM_GETOBJECT) {
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
