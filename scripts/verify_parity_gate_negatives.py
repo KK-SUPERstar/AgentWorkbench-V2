@@ -142,18 +142,26 @@ CASES = [
     ),
     (
         "fixed gap reappears via whitelist deletion",
-        lambda root: _patch(
-            root,
-            lambda payload: payload.update(
-                {
-                    "known_gaps": [
-                        item for item in payload["known_gaps"] if item["path"] != "/recovery/{}/effects"
-                    ]
-                }
+        lambda root: (
+            _inject_route(
+                root, '@router.get("/audit-fixed")\nasync def audit_fixed() -> dict:\n    return {}\n'
+            ),
+            _patch(
+                root,
+                lambda payload: payload["routes"].append(
+                    {
+                        "method": "GET",
+                        "path": "/audit-fixed",
+                        "kind": "status",
+                        "gap": "R2-G96",
+                        "stage": "H3",
+                        "gap_reason": "审计用：缺口又回来了，但白名单已经清理",
+                    }
+                ),
             ),
         ),
         1,
-        "new capability gap: GET /recovery/{}/effects",
+        "new capability gap: GET /audit-fixed",
     ),
     (
         "stale whitelist entry",

@@ -49,6 +49,14 @@ SocketState _socketState = SocketState.disconnected;
   String? _memoryFocusSpaceId;
 
   ApiClient? get api => _api;
+
+  /// 仅测试使用：把 ApiClient 指向一个真实 HTTP 端点，避免 widget 测试只能验证
+  /// 「方法存在」而验证不到「点了按钮真的发了请求」。
+  @visibleForTesting
+  void attachApi(ApiClient client) {
+    _api = client;
+    notifyListeners();
+  }
   List<SessionModel> get sessions => _sessions;
   String? get selectedId => _selectedId;
   SessionModel? get selectedSession {

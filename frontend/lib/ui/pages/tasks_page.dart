@@ -30,6 +30,7 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
   List<Map<String, dynamic>> _uncertain = const [];
   List<Map<String, dynamic>> _verifications = const [];
   List<Map<String, dynamic>> _actions = const [];
+  List<Map<String, dynamic>> _effects = const [];
   String? _selectedDeliveryId;
   bool _force = false;
 
@@ -152,9 +153,17 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
       verifications = await api.pendingVerifications();
     } catch (_) {}
     var actions = <Map<String, dynamic>>[];
-    if (_selectedDeliveryId != null && uncertain.any((d) => d['id'] == _selectedDeliveryId)) {
+    var effects = <Map<String, dynamic>>[];
+    // 首屏时 _selectedDeliveryId 还没落定；用局部 id 加载，否则第一次进来
+    // 既看不到处置历史，也看不到副作用明细。
+    final selectedId = _selectedDeliveryId ??
+        (uncertain.isEmpty ? null : uncertain.first['id']?.toString());
+    if (selectedId != null && uncertain.any((d) => d['id'] == selectedId)) {
       try {
-        actions = await api.recoveryActions(_selectedDeliveryId!);
+        actions = await api.recoveryActions(selectedId);
+      } catch (_) {}
+      try {
+        effects = await api.recoveryEffects(selectedId);
       } catch (_) {}
     }
     if (!mounted) return;
@@ -163,9 +172,8 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
       _uncertain = uncertain;
       _verifications = verifications;
       _actions = actions;
-      if (_selectedDeliveryId == null && uncertain.isNotEmpty) {
-        _selectedDeliveryId = uncertain.first['id']?.toString();
-      }
+      _effects = effects;
+      _selectedDeliveryId = selectedId;
     });
   }
 
@@ -232,7 +240,7 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     final id = _selectedDeliveryId;
     if (api == null || id == null || _busy) return;
     if (action == 'requeue') {
-      final confirmed = await _confirm('重新排队投递', '这会再次投递消息并可能触发模型调用，外部副作用需已人工确认。');
+      final confirmed = await _confirm('重新排队投递', _requeueWarning());
       if (!confirmed) return;
     }
     setState(() => _busy = true);
@@ -265,8 +273,78 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     }
   }
 
-  Future<bool> _confirm(String title, String detail) async {
-    final result = await showDialog<bool>(
+  /// 已结束的副作用状态；其余（started/uncertain/requeued）都要人工确认。
+  static const _settledEffectStates = {'completed', 'failed', 'denied', 'discarded'};
+
+  String _requeueWarning() {
+    if (_effects.isEmpty) {
+      return '没有记录到外部副作用。重新投递会再次触发模型调用。';
+    }
+    final risky = _effects
+        .where((effect) => !_settledEffectStates.contains('${effect['status']}'))
+        .map((effect) => '${effect['tool_name'] ?? '?'}(${effect['status'] ?? '?'})')
+        .toList();
+    if (risky.isEmpty) {
+      return '共 ${_effects.length} 条外部副作用记录，均已结束。重新投递会再次触发模型调用；'
+          '写操作按幂等键复用，非写操作仍可能重复执行。';
+    }
+    return '共 ${_effects.length} 条外部副作用记录，其中 ${risky.length} 条未完成或状态未知：'
+        '${risky.join('、')}。请先到外部系统核实，再决定是否重投。';
+  }
+
+  Widget _effectsBlock(AppColors colors) {
+    final risky = _effects
+        .where((effect) => !_settledEffectStates.contains('${effect['status']}'))
+        .length;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: risky > 0 ? colors.danger : colors.lineSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '外部副作用（${_effects.length}）',
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2),
+          ),
+          if (_effects.isEmpty)
+            Text(
+              '无记录：该投递没有留下外部写操作',
+              style: TextStyle(fontSize: 9.5, color: colors.text3),
+            )
+          else
+            ..._effects.take(5).map((effect) {
+              final status = '${effect['status'] ?? '?'}';
+              final settled = _settledEffectStates.contains(status);
+              return Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  '${effect['tool_name'] ?? '?'} · $status · ${effect['policy'] ?? '?'}'
+                  '${effect['error'] != null ? ' · ${effect['error']}' : ''}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9, color: settled ? colors.text3 : colors.danger),
+                ),
+              );
+            }),
+          if (risky > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '$risky 条未完成/未知：重投前需人工确认外部状态',
+                style: TextStyle(fontSize: 9, color: colors.danger),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _confirm(String title, String detail) async {    final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title, style: const TextStyle(fontSize: 14)),
@@ -683,6 +761,7 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
                 },
               ),
             ),
+            _effectsBlock(colors),
             CheckboxListTile(
               value: _force,
               dense: true,

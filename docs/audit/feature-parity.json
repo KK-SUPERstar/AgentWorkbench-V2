@@ -446,9 +446,7 @@
    "method": "GET",
    "path": "/recovery/{}/effects",
    "kind": "status",
-   "gap": "R2-G1",
-   "stage": "R2.6",
-   "gap_reason": "uncertain 裁决缺副作用明细，用户点重试/放弃时看不到已执行的外部操作"
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
   },
   {
    "method": "POST",
@@ -1022,13 +1020,6 @@
   }
  ],
  "known_gaps": [
-  {
-   "method": "GET",
-   "path": "/recovery/{}/effects",
-   "gap": "R2-G1",
-   "stage": "R2.6",
-   "reason": "uncertain 裁决缺副作用明细，用户点重试/放弃时看不到已执行的外部操作"
-  },
   {
    "method": "GET",
    "path": "/harness/budget/{}/{}",
