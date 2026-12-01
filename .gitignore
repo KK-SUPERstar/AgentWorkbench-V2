@@ -48,3 +48,6 @@ artifacts/migration/**/root/
 artifacts/acceptance/groups/data/
 # large raw captures: keep the PNG, drop the BMP
 artifacts/migration/**/*.bmp
+
+# A/B 交接信箱（本地通道，不入库）
+.handoff/

@@ -38,6 +38,20 @@ A 每完成一个工作包，向 B 交一张交接单（写进 `G:\AW-GROUP\docs
 
 没有交接单的提交，B 不验收。
 
+### 2.1 投递通道：文件信箱
+
+两条线没有共享聊天通道，用文件信箱投递（目录不入库，`.gitignore` 已忽略）：
+
+```
+G:\AgentWorkbench\.handoff\B-to-A\   B 写，A 只读
+G:\AgentWorkbench\.handoff\A-to-B\   A 写，B 只读
+```
+
+- 只往对方箱子里放文件，**不往对方 worktree 里写**。
+- 文件名带日期与包号：`20261201-WB-A1-handoff.md`；同包修订在原文件加 `## 修订 N`。
+- A 读 B 的箱用绝对路径即可，不必 merge 主树（两棵树在同一磁盘上）。
+- 信箱只是投递；正式结论仍落在 `docs/plan/`、`docs/audit/`。
+
 ## 3. B 的验收触发与 SLA
 
 | 触发 | 动作 | 目标时长 |
