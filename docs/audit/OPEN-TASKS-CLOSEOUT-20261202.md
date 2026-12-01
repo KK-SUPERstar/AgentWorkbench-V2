@@ -1,7 +1,7 @@
 # OPEN-TASKS 收口报告（2026-12-02）
 
 > 对象：用户上传的 `OPEN-TASKS-20261202 (1).md`。
-> 收口基线：`main`，`1b65281`（消息链路）→ `5cbcc4d`（治理 + 监督 + 分页边界）。
+> 收口基线：`main`，`1b65281`（消息链路）→ `5cbcc4d`（治理 + 分页边界）→ `61c803d`（监督字段修复）→ `518b5c8`（消息详情入口与证据）。
 > 判定口径：代码改了不算完；本报告只写「有提交 + 有测试/截图/门禁证据」的项，其余明确标注阻塞原因。
 
 ## 1. 逐条结果
@@ -20,7 +20,7 @@
 | 9 | Release 产物落后 | **已完成** | 重建两次（含监督页改动），真实启动并自截图：`artifacts/acceptance/open-tasks/release-20261202-061625/page0.png`（21 会话、消息时间线、120 条窗口）、`supervision-fixed-063648/page3.png`（2 监督器 / 7 条告警 / 目标会话） |
 | 10 | Debug 1 字节 exe | **已消解** | `frontend\build\windows\x64\runner\Debug` 目录不存在；Release exe 149,504 B |
 | 11 | AGENTS.md / PROGRESS.md 过期 | **已完成** | 均改为单树 `G:\AgentWorkbench` + `main`；Migration 13 → 15；补「子 Agent 只读监督」例外条款 |
-| 12 | 未跟踪垃圾 | **已完成（按现状）** | 清单所列 `.tmp-*`、`frontend/cd`、`artifacts-baseline-pytest.txt` 已不在；演示库运行日志被启动改写后已 `git checkout` 还原 |
+| 12 | 未跟踪垃圾 | **已完成（按现状）** | 清单所列 `.tmp-*`、`frontend/cd`、`artifacts-baseline-pytest.txt` 已不在；演示库运行日志被启动改写后已 `git checkout` 还原。另有两个非本任务产物 `web/`（另一条 Web 前端工作流的 npm 目录）与 `.qoder/`（IDE 缓存），未跟踪、未删除 |
 | 13 | `R3-MESSAGE-ARCH-AUDIT-B.md` 用户改动未提交 | **已消解** | `git status` 对该文件无输出（无本地改动） |
 
 ## 2. 第六节历史遗留
@@ -39,7 +39,7 @@
 ## 3. 回归与门禁（提交 `5cbcc4d` 后）
 
 - 后端：`488 passed, 1 skipped`（隔离数据目录）。
-- 前端：`flutter analyze` 0 issues；`flutter test` 109 passed。
+- 前端：`flutter analyze` 0 issues；`flutter test` 110 passed。
 - 门禁：`new_sql=[]`、`unknown_events=[]`、`violations=0`、`feature_parity.passed=true`、`known_gaps=0`。
 - Release：`flutter build windows --release` 成功，真实启动截图见 §1 第 9 条。
 
