@@ -82,7 +82,7 @@
 | 缺口 | 路由 | 影响（按四要素判断） | 优先级 | 归属 |
 |---|---|---|---|---|
 | **R2-G1** uncertain 裁决缺少副作用明细 | `GET /recovery/{id}/effects` | 与 G1 同源，本次复核再次确认前端零调用：用户点"重试/放弃"时看不到已经执行的外部操作 | **P0** | ✅ 2026-12-01 已接入 `tasks_page.dart`（见 §5.2） |
-| **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | H3 执行保障区（与 G3 同批） |
+| **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | ✅ 2026-12-01 已接入 `session_diagnostics_dialog.dart`（见 §5.3） |
 | **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | H3 预算区（与 G4 同批） |
 | **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | H4（与 G7 同批） |
 | **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | H3 会话中心 |
@@ -93,7 +93,7 @@
 ### 5.1 门禁接管后的全量缺口（R2-G7…R2-G11）
 
 `scripts/check_feature_parity.py` 上线后，人工清单不再是唯一来源：脚本静态扫出 139 条路由，
-其中 32 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
+其中 29 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
 `R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
 | 编号 | 缺口 | 路由 | 阶段 |
@@ -123,6 +123,20 @@
 URL 拼接、请求体、状态码分支、JSON 解码全部走生产方式，只有 socket 不真的打开。
 顺带修掉一个既有 bug：首屏 `_selectedDeliveryId` 在 `setState` 之后才落定，导致首次进入
 actions 永远为空。
+
+### 5.3 R2-G2 已完成（2026-12-01）
+
+执行事件、失败轮次、待消费投递三样数据原本只能从 WebSocket 实时流里看，页面一关就没了。
+现在工作台头部有「会话诊断」入口，三个页签分别对应三个接口：
+
+| 页签 | 后端 | 展示 |
+|---|---|---|
+| 事件回放 | `GET /sessions/{id}/events` | `kind` · 相对时间 · `tool_name`/`status` · payload 摘要（最多 3 个键，单值截断） |
+| 错误 | `GET /sessions/{id}/errors` | 最近一次失败高亮（分类/错误码/HTTP 状态/是否可重试/轮次）+ 历史列表 |
+| 待处理 | `GET /sessions/{id}/pending` | 真实计数，并写明「0 只说明队列清空，不代表会话空闲」 |
+
+测试 `frontend/test/session_diagnostics_test.dart`（5 例）：打开面板即断言三个请求各发一次；
+切页签看到真实字段；点「重新读取」请求数变 2；后端 500 时显示错误与重试按钮，不静默空列表。
 
 ## 6. 门禁与验收接入
 

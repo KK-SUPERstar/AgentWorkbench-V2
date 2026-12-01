@@ -7,6 +7,7 @@ import '../../core/live_turn.dart';
 import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../dialogs/session_diagnostics_dialog.dart';
 import '../workbench/composer.dart';
 import '../workbench/error_card.dart';
 import '../workbench/markdown_text.dart';
@@ -214,6 +215,12 @@ setState(() {});
           memoryAuthorized: memoryAuthorized,
           permissions: permissions,
           onOpenWindow: _sessionWindows ? () => _openIndependentWindow(session) : null,
+          onOpenDiagnostics: () => showSessionDiagnostics(
+            context,
+            store: store,
+            sessionId: session.id,
+            sessionName: session.name,
+          ),
         ),
         if (_error != null)
           Padding(
@@ -289,6 +296,7 @@ class _Header extends StatelessWidget {
     required this.session,
     required this.memoryAuthorized,
     required this.permissions,
+    required this.onOpenDiagnostics,
     this.onOpenWindow,
   });
 
@@ -296,6 +304,7 @@ class _Header extends StatelessWidget {
   final bool memoryAuthorized;
   final Map<String, bool> permissions;
   final VoidCallback? onOpenWindow;
+  final VoidCallback onOpenDiagnostics;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +347,18 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Pill(label: memoryAuthorized ? '记忆可读' : '记忆未授权', tone: memoryAuthorized ? Tone.live : Tone.idle),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: '会话诊断：事件回放 / 失败轮次 / 待处理投递',
+            child: IconButton(
+              onPressed: onOpenDiagnostics,
+              iconSize: 15,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              icon: Icon(Icons.monitor_heart_outlined, color: colors.text3),
+            ),
+          ),
           if (onOpenWindow != null) ...[
             const SizedBox(width: 6),
             Tooltip(

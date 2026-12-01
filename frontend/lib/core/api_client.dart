@@ -26,15 +26,15 @@ class ApiClient {
   ApiClient({
     required this.baseUrl,
     required this.token,
-    http.Client Function()? clientFactory,
-  }) : _clientFactory = clientFactory;
+    this.clientFactory,
+  });
 
   final String baseUrl;
   final String token;
 
   /// 测试可以注入 `MockClient`：请求仍走完整的 URL 拼接、头、解码与错误分支，
   /// 只是不真的开 socket。生产路径保持 `http.Client()`。
-  final http.Client Function()? _clientFactory;
+  final http.Client Function()? clientFactory;
 
   final _random = Random.secure();
 
@@ -79,7 +79,7 @@ final stopwatch = Stopwatch()..start();
       'method': method,
       'path': path,
     });
-    final client = _clientFactory?.call() ?? http.Client();
+    final client = clientFactory?.call() ?? http.Client();
     try {
       final request = http.Request(method, _uri(path, query))..headers.addAll(headers);
       if (payload != null) request.body = payload;
@@ -180,6 +180,21 @@ final stopwatch = Stopwatch()..start();
     final data = await get('/sessions/$id/tool-calls');
     return _items(data).map(ToolCallModel.fromJson).toList();
   }
+
+  /// 执行事件的历史回放。页面重开时 WebSocket 累积的流已经丢了，只能靠这个接口补。
+  Future<List<Map<String, dynamic>>> sessionEvents(String id, {String? kind, int limit = 200}) async =>
+      _items(await get('/sessions/$id/events', query: {'kind': kind, 'limit': limit}));
+
+  /// Runtime 里还没被消费的投递数。和「正在执行」不是一回事。
+  Future<int> sessionPending(String id) async {
+    final data = _map(await get('/sessions/$id/pending'));
+    final value = data['pending'];
+    return value is num ? value.toInt() : 0;
+  }
+
+  /// 该会话按时间倒序的失败轮次，`latest` 是最近一条。
+  Future<Map<String, dynamic>> sessionErrors(String id, {int limit = 50}) async =>
+      _map(await get('/sessions/$id/errors', query: {'limit': limit}));
 
   Future<void> sendMessage(String id, String text) =>
       post('/sessions/$id/messages', body: {'text': text});
