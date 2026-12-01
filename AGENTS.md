@@ -3,7 +3,7 @@
 ## 0. 当前阶段
 
 - 阶段：P0–P9 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201` → `920360e`）；R3 群组会话与统一消息（R3-MSG 一期）已入库，前端已复核并完成统一消息接入。
-- 工作树与分支（**单树，2026-12-02 起**）：`G:\AgentWorkbench`，分支 `main`；`G:\AW-GROUP` 双线已结束，不再使用。
+- 工作树与分支（截至 2026-12-02）：验收线为 `main`；主树 `G:\AgentWorkbench` 可能被 Web 迁移线切到 `feature/web-frontend`（有未提交改动时不要切换/清理）；需在 `main` 写入时用独立 worktree。已有 `G:\AW-LEGACY-IA`（`verify/flutter-legacy-ia-20261202`）、`G:\AW-UIA`（detached）为历史 worktree，不动。
 - 当前虚拟环境：`G:\AgentWorkbench\.venv`（Python 3.12.16）。
 - 运行数据：`%LOCALAPPDATA%\AgentWorkbench`（不要提交）。
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 外部副作用幂等边界；见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P1.md`。

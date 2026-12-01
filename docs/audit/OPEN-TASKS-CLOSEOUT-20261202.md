@@ -48,3 +48,12 @@
 1. 消息详情弹层：已有真实启动截图 `artifacts/acceptance/open-tasks/message-detail-final/page0.png`（真实 message_id / status / 投递 0）+ widget 测试 `frontend/test/message_detail_dialog_test.dart`（点击按钮后真实打 `GET /messages/{}` 与 `/deliveries`）。截图由 `--probe=message-detail` 启动钩子自动打开弹层，不是鼠标点击，点击语义由 widget 测试覆盖。
 2. 闪退根因未消：引擎无法升级，只有首屏减量与游标分页降低触发概率；长会话仍可能概率性崩溃。
 3. 删除监督器配置时归档会话只有代码审阅，没有专门单测；告警跳转与 severity 计数已有 widget 测试 `frontend/test/supervision_alert_jump_test.dart`。
+
+## 5. 监督终验（只读监督 Agent，R3）
+
+- 结论：**PASS（功能红线全绿）**。`git show 61c803d` / `git show 518b5c8` 内容核对无误；消息详情弹层的「点击 → 真实 API → 弹层」证据链成立；监督页字段修复截图与测试齐备；`main` 回归 488 passed / 110 passed / analyze 0 / 门禁全绿。
+- 未修但已记录（不构成本清单红线）：
+  1. `frontend/test/unified_message_test.dart` 的 `fromString` 用例未覆盖 `'failed'`（代码已映射，缺断言）。
+  2. `PROGRESS.md` 第 241、253 行仍写「告警跳转、删除配置归档监督会话待补」，与 `61c803d` 事实不符；`AGENTS.md` 未提现有 worktree（`AW-LEGACY-IA`、`AW-UIA`）。
+  3. `/conversations/direct:*` 分页上限 2000 条的截断隐患未处理（当前 UI 首屏 120 条 + 游标翻页，不触发）。
+- 工作树归属：收口完成后主树 `G:\AgentWorkbench` 已由 Web 迁移工作流切到 `feature/web-frontend`（其后端改动未提交）；`main` 未被占用，本报告与 `main` 提交均未触碰该工作流的文件。后续如需在 `main` 继续，先用独立 worktree，避免与其抢写。
