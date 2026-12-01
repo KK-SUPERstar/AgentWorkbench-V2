@@ -190,8 +190,7 @@ void main() {
     expect(history.where((r) => r.url.path == '/groups/grp_1/pause'), hasLength(1));
   });
 
-  testWidgets('新建群组走真实 POST /groups 并带上成员与会话角色', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+  testWidgets('新建群组走真实 POST /groups 并带上成员与会话角色', (tester) async {    tester.view.physicalSize = const Size(1400, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -223,5 +222,83 @@ void main() {
     expect(created.first.body, contains('新接力群'));
     expect(created.first.body, contains('"user"'));
     expect(created.first.body, contains('"speaker"'));
+  });
+
+  testWidgets('列表加载失败显示错误与重试，重试后恢复渲染（不伪装成空列表）',
+      (tester) async {
+    // 首次 GET /groups 返回 500 → 失败三态；点重试后返回 200 → 列表渲染
+    final failing = MockClient((request) async {
+      if (request.url.path == '/groups' && request.method == 'GET') {
+        return http.Response(
+          '{"error":{"code":"internal","message":"boom"}}',
+          500,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+    });
+    final failApi = ApiClient(
+        baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => failing);
+    final failStore = AppStore(supervisor: BackendSupervisor());
+    failStore.attachApi(failApi);
+    await failStore.setLanguage('zh');
+    await failStore.refreshGroups();
+
+    expect(failStore.groupsLoadFailed, isTrue,
+        reason: '失败必须标记为 failed，不得渲染成空列表');
+    expect(failStore.groups, isEmpty);
+
+    await tester.pumpWidget(host(GroupsPage(store: failStore)));
+    await tester.pumpAndSettle();
+    expect(find.text('群组加载失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    // 重试：这次返回空列表 200 → 失败态解除
+    failing.close();
+    final okClient = MockClient((request) async =>
+        http.Response('[]', 200, headers: {'content-type': 'application/json'}));
+    failStore.attachApi(ApiClient(
+        baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => okClient));
+    await failStore.refreshGroups();
+    expect(failStore.groupsLoadFailed, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('群组加载失败'), findsNothing);
+  });
+
+  testWidgets('group WS 事件驱动 store 刷新（真实事件帧 → 重新 GET）',
+      (tester) async {
+    await tester.pumpWidget(host(GroupsPage(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('接力群'));
+    await tester.pumpAndSettle();
+
+    final before = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+    expect(before, greaterThan(0));
+
+    // 注入一条真实形态的 group 事件帧（relay：A → B）
+    store.debugDeliverSocketEvent({
+      'type': 'event',
+      'kind': 'group',
+      'session_id': null,
+      'data': {
+        'status': 'relay',
+        'group_id': 'grp_1',
+        'from_session_id': 's_a',
+        'to_session_id': 's_b',
+        'turn_id': 'turn_x',
+      },
+    });
+    await tester.pumpAndSettle();
+
+    // store 被事件驱动：重新 GET /groups + 当前群组消息流
+    final after = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+    expect(after, greaterThan(before),
+        reason: 'group 事件必须驱动 store 增量刷新，不靠轮询');
+    expect(history.where((r) => r.url.path == '/groups/grp_1/messages').length,
+        greaterThan(1));
   });
 }
