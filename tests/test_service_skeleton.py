@@ -175,3 +175,96 @@ def test_harness_index_status_without_workspace(repo):
     assert payload["reason"] == "workspace_not_set"
     assert payload["index"] is None and payload["build"] is None
 
+
+
+# ---- R2.2 batch 1: Model domain ---------------------------------------------
+
+def _facade(repo):
+    return AppService(
+        repo=repo,
+        credentials=SimpleNamespace(),
+        conversations=SimpleNamespace(),
+        event_bus=EventBus(),
+        runtime=_runtime_stub(),
+        memory=SimpleNamespace(),
+    )
+
+
+def test_facade_delegates_model_writes_and_reads(repo):
+    service = _facade(repo)
+    calls: list[str] = []
+    model = service.services.model
+    model.list_models = lambda **kw: calls.append(f"list:{kw}") or []
+    model.list_api_models = lambda **kw: calls.append(f"api:{kw}") or []
+    model.get_model = lambda mid: calls.append(f"get:{mid}") or None
+    model.save_model = lambda cfg, key=None: calls.append(f"save:{cfg.id}:{key}") or cfg
+    model.delete_model = lambda mid: calls.append(f"delete:{mid}")
+    model.ensure_codex_model = lambda: calls.append("codex") or None
+    model.ensure_web_model = lambda: calls.append("web") or None
+
+    assert service.list_models() == []
+    assert service.list_api_models(enabled_only=False) == []
+    assert service.get_model("m1") is None
+    cfg = ModelConfig(id="m2", display_name="M2", provider="deepseek", base_url="", model_id="deepseek-v4-pro")
+    assert service.save_model(cfg, "sk-1").id == "m2"
+    service.delete_model("m2")
+    service.ensure_codex_model()
+    service.ensure_web_model()
+
+    assert calls == [
+        "list:{'enabled_only': False}",
+        "api:{'enabled_only': False}",
+        "get:m1",
+        "save:m2:sk-1",
+        "delete:m2",
+        "codex",
+        "web",
+    ]
+
+
+def test_facade_and_service_share_route_constants(repo):
+    service = _facade(repo)
+
+    assert service.services.model.CODEX_MODEL_ID == service.CODEX_MODEL_ID == "codex-app-server"
+    assert service.services.model.WEB_MODEL_ID == service.WEB_MODEL_ID == "web-browser"
+    assert service.ROUTE_PLACEHOLDER_PROVIDERS == {"codex", "web"}
+
+
+def test_list_api_models_hides_route_placeholders(repo):
+    repo.models.create(ModelConfig(
+        id="api-1", display_name="API", provider="deepseek",
+        base_url="https://api.deepseek.com", model_id="deepseek-v4-pro",
+    ))
+    repo.models.create(ModelConfig(
+        id="native-1", display_name="Native", provider="codex",
+        base_url="", model_id="codex", capabilities={"route": "native"},
+    ))
+    model = ModelService(repo=repo, credentials=SimpleNamespace())
+
+    ids = [item.id for item in model.list_api_models()]
+
+    assert ids == ["api-1"]
+    assert {item.id for item in model.list_models()} == {"api-1", "native-1"}
+
+
+def test_ensure_route_models_are_idempotent(repo):
+    model = ModelService(repo=repo, credentials=SimpleNamespace())
+
+    codex = model.ensure_codex_model()
+    web = model.ensure_web_model()
+
+    assert codex.id == "codex-app-server" and codex.timeout_s == 3600.0
+    assert web.id == "web-browser" and web.timeout_s == 600.0
+    assert model.ensure_codex_model() is not None
+    assert len(model.list_models()) == 2
+    # 占位行绝不能出现在 API 模型里
+    assert model.list_api_models() == []
+
+
+def test_build_services_passes_credentials_to_model(repo):
+    sentinel = SimpleNamespace(name="creds")
+
+    services = build_services(repo=repo, credentials=sentinel)
+
+    assert services.model.credentials is sentinel
+
