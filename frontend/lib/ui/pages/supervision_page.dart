@@ -579,9 +579,19 @@ class _SupervisionPageState extends State<SupervisionPage> {
                                 itemBuilder: (context, index) {
                                   final alert = _visibleAlerts[index];
                                   final level = alert['level']?.toString() ?? 'info';
+                                  final targetSession = alert['session_id']?.toString();
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
-                                    child: SurfaceCard(
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(8),
+                                      // 告警跳转：双击/单击都落到目标会话的工作台。
+                                      onTap: targetSession == null || targetSession.isEmpty
+                                          ? null
+                                          : () async {
+                                              widget.store.setPage(0);
+                                              await widget.store.selectSession(targetSession);
+                                            },
+                                      child: SurfaceCard(
                                       raised: true,
                                       padding: const EdgeInsets.all(10),
                                       child: Column(
@@ -623,6 +633,7 @@ class _SupervisionPageState extends State<SupervisionPage> {
                                             ),
                                         ],
                                       ),
+                                    ),
                                     ),
                                   );
                                 },

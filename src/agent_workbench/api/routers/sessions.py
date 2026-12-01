@@ -206,17 +206,20 @@ async def messages(
         # 游标分页：返回严格早于 before 的最近 limit 条（前端向上翻页用）。
         index = next((i for i, row in enumerate(rows) if getattr(row, "id", None) == before), None)
         if index is None:
-            window = []
+            window: list = []
+            has_more = False
         else:
             window = rows[max(0, index - limit): index]
+            # index == limit 时窗口正好覆盖 [0, limit)，没有更早的，不能报 has_more。
+            has_more = index > limit
     elif tail:
         # 首屏只要最近一段，避免一次性拉全量把内存和渲染都拖垮。
         window = rows[-limit:]
+        has_more = total > limit
     else:
         window = rows[offset: offset + limit]
-    return {"items": to_jsonable(window), "total": total, "has_more": bool(
-        before and next((i for i, row in enumerate(rows) if getattr(row, "id", None) == before), 0) > limit
-    )}
+        has_more = offset + limit < total
+    return {"items": to_jsonable(window), "total": total, "has_more": has_more}
 
 
 @router.get("/sessions/{session_id}/tool-calls")

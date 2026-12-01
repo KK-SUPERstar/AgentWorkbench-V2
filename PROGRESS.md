@@ -4,10 +4,11 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201`）；R3 双线并行进行中（A 产品功能 / B 工程治理与验收）**
-- 工作树（2026-12-01 起双线）：验收主线 `G:\AgentWorkbench` + `feature/flutter-migration`（B，只验收不写功能）；功能开发线 `G:\AW-GROUP` + `feature/group-collaboration`（A，独占写入）。规则见 `docs/plan/PARALLEL-DEV-PROTOCOL.md`
-- 当前分支：`feature/flutter-migration`（**不是 `main`**；本节的"main"是历史记录，见下方 R2 章节）
-- 最近更新：2026-12-01
+- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201`）；R3 群组会话 + 统一消息 R3-MSG 一期已入库**
+- 工作树（2026-12-02 起单树）：`G:\AgentWorkbench` + `main`；`G:\AW-GROUP` 双线已结束
+- 当前分支：`main`
+- 最近更新：2026-12-02
+- 最近提交：以 `git log -1` 为准；工作树 `src/`、`frontend/`、`tests/`、`docs/` 应为 clean，仅 `artifacts/` 为未跟踪证据
 - 最近提交：以 `git log -1` 为准（R2.6 联合验收）；R2 冻结后工作树 `src/`、`frontend/`、`tests/`、`docs/` 应为 clean，仅 `artifacts/` 与 `.tmp-*` 为未跟踪证据
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/WEB-AGENT.md`）
 - 运行方式：**Flutter 外壳**（`frontend/`，Windows Release 已真实运行，见 `docs/audit/R2.6-ACCEPTANCE.md`）；Qt GUI（`start-gui.cmd`）是迁移前历史，安装包与安装向导开发仍暂停

@@ -2,15 +2,13 @@
 
 ## 0. 当前阶段
 
-- 阶段：P0–P9 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201` → `920360e`）；R3 双线进行中（群组会话已入库，前端已复核修复）。
-- 工作树与分支（**双线并行，2026-12-01 起**）：
-  - 验收主线：`G:\AgentWorkbench`，分支 `feature/flutter-migration`，**只做验收与治理，不写功能代码**。
-  - 功能开发线：`G:\AW-GROUP`（独立 worktree），分支 `feature/group-collaboration`，由 Agent A 独占写入。
+- 阶段：P0–P9 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201` → `920360e`）；R3 群组会话与统一消息（R3-MSG 一期）已入库，前端已复核并完成统一消息接入。
+- 工作树与分支（**单树，2026-12-02 起**）：`G:\AgentWorkbench`，分支 `main`；`G:\AW-GROUP` 双线已结束，不再使用。
 - 当前虚拟环境：`G:\AgentWorkbench\.venv`（Python 3.12.16）。
 - 运行数据：`%LOCALAPPDATA%\AgentWorkbench`（不要提交）。
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 外部副作用幂等边界；见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P1.md`。
 - 边界：V1.0 只验收 API Agent；Web Agent 仅完成机制 P0，不得显示为可用；Supervisor 冻结。
-- 数据库：真实库已迁移到 Migration 13（群组表）；迁移前备份在 `.acceptance/workbench_pre_migration5.db`（不要提交）。
+- 数据库：真实库已迁移到 Migration 15（群组轮次/验收/插话）；迁移前备份在 `.acceptance/workbench_pre_migration5.db`（不要提交）。
 
 任何接手者先读：
 
@@ -22,9 +20,9 @@
 
 ## 1. 不可违反的纪律
 
-- 由主 Agent 独立完成开发，禁止创建子 Agent/Organizer。
-- **一棵树只能有一个写入者**（2026-12-01 修订，覆盖旧条款「只在 `G:\AgentWorkbench`、`main` 分支开发；不创建额外 worktree」）。
-  - 功能开发只在 `G:\AW-GROUP` + `feature/group-collaboration`；验收主线 `G:\AgentWorkbench` 不得写入功能代码。
+- 由主 Agent 独立完成开发，禁止创建子 Agent/Organizer。唯一例外：用户显式要求派子 Agent 做只读监督时，监督者不得改源码、不得提交、不得跑真实模型。
+- **一棵树只能有一个写入者**（2026-12-02 修订为单树，覆盖旧的双线条款）。
+  - 开发与验收都在 `G:\AgentWorkbench` + `main`；`G:\AW-GROUP` 双线已于 2026-12-02 结束，不再是开发树。
   - 原因：R2.6 验收时两边同时写主树，同一 commit 连跑三次得到 3 / 6 / 11 个不同失败，只能靠 `git archive` 快照才验出真结论。
   - 验收一律在**提交快照**上跑，不在活的开发树上跑；禁止在别人正在写的树里 `checkout` / `stash` / 移动文件。
 - 优先复用成熟开源 SDK 与官方模块；能直接复用 Pydantic AI Core / Harness 的，禁止重复造轮子。

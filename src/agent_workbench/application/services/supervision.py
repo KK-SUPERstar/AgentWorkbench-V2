@@ -41,7 +41,17 @@ class SupervisionService(ServiceBase):
         return self.supervisor.update_supervisor(supervisor_id, **changes)
 
     def delete_supervisor(self, supervisor_id: str) -> None:
+        # 删除配置时把它名下的监督会话一起归档：会话仍在但不再出现在活跃列表，
+        # 历史消息保留，避免"监督器没了、会话还挂着"的半状态。
+        config = next(
+            (item for item in self.supervisor.list_supervisors()
+             if item.get("id") == supervisor_id),
+            None,
+        )
         self.supervisor.delete_supervisor(supervisor_id)
+        session_id = (config or {}).get("session_id")
+        if session_id:
+            self.repo.sessions.set_archived(str(session_id), True)
 
     def supervisor_alerts(self, supervisor_id: str | None = None, limit: int = 100):
         return self.supervisor.alerts(supervisor_id=supervisor_id, limit=limit)
