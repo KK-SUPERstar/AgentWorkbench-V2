@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/app_paths.dart';
 import '../core/app_store.dart';
@@ -90,7 +90,7 @@ class _ShellState extends State<Shell> {
       file.parent.createSync(recursive: true);
       final tree = WidgetsBinding.instance.rootElement?.toStringDeep() ?? '';
       final view = WidgetsBinding.instance.platformDispatcher.views.first;
-      final renderObject = WidgetsBinding.instance.renderViewElement?.renderObject;
+      final renderObject = WidgetsBinding.instance.rootElement?.renderObject;
       file.writeAsStringSync(jsonEncode({
         'ready': true,
         'at': DateTime.now().toUtc().toIso8601String(),

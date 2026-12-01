@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
@@ -113,7 +113,7 @@ class SectionHeader extends StatelessWidget {
           ),
         ] else
           const Spacer(),
-        if (trailing != null) trailing!,
+        ?trailing,
       ],
     );
   }

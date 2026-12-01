@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Design tokens carried over from the Qt shell so the migration keeps the
 /// same visual language (dark canvas, lime accent, 13px baseline).

@@ -54,7 +54,7 @@ class EventSocket {
       path: '/events',
       queryParameters: {
         'token': token,
-        if (_sessionFilter != null) 'session_id': _sessionFilter!,
+        'session_id': ?_sessionFilter,
       },
     );
     try {

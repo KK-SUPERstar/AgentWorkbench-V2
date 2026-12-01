@@ -468,7 +468,7 @@ void setPage(int value) {
         'space_id': spaceId,
         'permission': permission,
         'mode': mode,
-        if (ttlSeconds != null) 'ttl_seconds': ttlSeconds,
+        'ttl_seconds': ?ttlSeconds,
       });
       await loadContext(sessionId);
     } catch (error) {

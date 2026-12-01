@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_store.dart';
 import '../theme.dart';
@@ -254,7 +254,7 @@ class _SystemDiagnosticsDialogState extends State<SystemDiagnosticsDialog> {
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: _crashes.length,
-      separatorBuilder: (_, __) => Divider(height: 16, color: colors.lineSoft),
+      separatorBuilder: (_, _) => Divider(height: 16, color: colors.lineSoft),
       itemBuilder: (context, index) {
         final row = _crashes[index];
         final event = '${row['event'] ?? '-'}';

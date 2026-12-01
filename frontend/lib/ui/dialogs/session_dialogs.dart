@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_store.dart';
 import '../theme.dart';
@@ -41,22 +41,30 @@ class _SessionDeleteDialogState extends State<SessionDeleteDialog> {
               style: TextStyle(fontSize: 10.5, color: colors.text3, height: 1.5),
             ),
             const SizedBox(height: 10),
-            for (final option in const [
-              ('keep', '删除并保留记忆'),
-              ('purge_session_only', '只删除本会话专属记忆'),
-              ('purge_all', '删除本会话记忆并归档'),
-            ])
-              RadioListTile<String>(
-                value: option.$1,
-                groupValue: _mode,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(option.$2, style: const TextStyle(fontSize: 11.5)),
-                onChanged: (value) => setState(() {
-                  _mode = value ?? 'keep';
-                  _confirmed = false;
-                }),
+            RadioGroup<String>(
+              groupValue: _mode,
+              onChanged: (value) => setState(() {
+                _mode = value ?? 'keep';
+                _confirmed = false;
+              }),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final option in const [
+                    ('keep', '删除并保留记忆'),
+                    ('purge_session_only', '只删除本会话专属记忆'),
+                    ('purge_all', '删除本会话记忆并归档'),
+                  ])
+                    RadioListTile<String>(
+                      value: option.$1,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(option.$2, style: const TextStyle(fontSize: 11.5)),
+                    ),
+                ],
               ),
+            ),
             if (_mode != 'keep') ...[
               const SizedBox(height: 4),
               Container(
