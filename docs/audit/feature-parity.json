@@ -32,9 +32,7 @@
    "method": "GET",
    "path": "/agents/{}",
    "kind": "status",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "gap_reason": "Agent 详情无独立视图，列表字段即全部"
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
   },
   {
    "method": "PATCH",
@@ -46,17 +44,13 @@
    "method": "POST",
    "path": "/agents/{}/archive",
    "kind": "configuration",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "gap_reason": "Agent 只能建/改/删，不能归档"
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
   },
   {
    "method": "POST",
    "path": "/agents/{}/unarchive",
    "kind": "configuration",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "gap_reason": "Agent 归档后无法恢复"
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
   },
   {
    "method": "GET",
@@ -894,9 +888,7 @@
    "method": "GET",
    "path": "/web-accounts/{}/busy",
    "kind": "status",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "gap_reason": "账号占用状态不预先提示"
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
   }
  ],
  "exemptions": [],
@@ -986,14 +978,6 @@
  ],
  "dynamic_calls": [
   {
-   "call": "POST /agents/{}/{}",
-   "routes": [
-    "/agents/{}/archive",
-    "/agents/{}/unarchive"
-   ],
-   "reason": "agent_dialog 用三元表达式在归档/取消归档之间切换，静态解析只有一段可确定"
-  },
-  {
    "call": "POST /tasks/{}/{}",
    "routes": [
     "/tasks/{}/cancel",
@@ -1052,34 +1036,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/agents/{}",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "reason": "Agent 详情无独立视图，列表字段即全部"
-  },
-  {
-   "method": "POST",
-   "path": "/agents/{}/archive",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "reason": "Agent 只能建/改/删，不能归档"
-  },
-  {
-   "method": "POST",
-   "path": "/agents/{}/unarchive",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "reason": "Agent 归档后无法恢复"
-  },
-  {
-   "method": "GET",
-   "path": "/web-accounts/{}/busy",
-   "gap": "R2-G5",
-   "stage": "H3",
-   "reason": "账号占用状态不预先提示"
   },
   {
    "method": "POST",

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../../core/app_store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -19,6 +21,7 @@ class _AgentManagerDialogState extends State<AgentManagerDialog> {
   List<Map<String, dynamic>> _agents = const [];
   List<Map<String, dynamic>> _models = const [];
   String? _selectedId;
+  Map<String, dynamic>? _detail;
   String? _error;
   bool _busy = false;
 
@@ -44,6 +47,8 @@ class _AgentManagerDialogState extends State<AgentManagerDialog> {
           _selectedId = agentRows.isEmpty ? null : agentRows.first['id']?.toString();
         }
       });
+      final id = _selectedId;
+      if (id != null) unawaited(_loadDetail(id));
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
@@ -84,13 +89,46 @@ class _AgentManagerDialogState extends State<AgentManagerDialog> {
     if (api == null) return;
     setState(() => _busy = true);
     try {
-      await api.post('/agents/${agent['id']}/${restore ? 'unarchive' : 'archive'}');
+      final id = agent['id'].toString();
+      if (restore) {
+        await api.unarchiveAgent(id);
+      } else {
+        await api.archiveAgent(id);
+      }
       await _load();
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// 详情只补列表里没有的东西（创建/更新时间、完整归档状态），
+  /// 表单字段仍以列表为准，避免两处数据打架。
+  Future<void> _loadDetail(String id) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    Map<String, dynamic>? detail;
+    try {
+      detail = await api.agent(id);
+    } catch (_) {
+      detail = null;
+    }
+    if (!mounted || _selectedId != id) return;
+    setState(() => _detail = detail);
+  }
+
+  void _select(String id) {
+    setState(() {
+      _selectedId = id;
+      _detail = null;
+    });
+    unawaited(_loadDetail(id));
+  }
+
+  String _stamp(String key) {
+    final text = relativeTime(_detail?[key]?.toString());
+    return text.isEmpty ? '—' : text;
   }
 
   Future<void> _delete(Map<String, dynamic> agent) async {
@@ -177,7 +215,7 @@ class _AgentManagerDialogState extends State<AgentManagerDialog> {
                               final id = agent['id']?.toString() ?? '';
                               final active = id == _selectedId;
                               return GestureDetector(
-                                onTap: () => setState(() => _selectedId = id),
+                                onTap: () => _select(id),
                                 child: Container(
                                   margin: const EdgeInsets.only(bottom: 5),
                                   padding: const EdgeInsets.all(10),
@@ -226,6 +264,8 @@ class _AgentManagerDialogState extends State<AgentManagerDialog> {
                                   _kv(colors, '模型', selected['model_config_id']?.toString() ?? '—'),
                                   _kv(colors, '默认目录', selected['default_workspace']?.toString() ?? '—'),
                                   _kv(colors, '记忆作用域', selected['memory_scope']?.toString() ?? '—'),
+                                  _kv(colors, '创建', _stamp('created_at')),
+                                  _kv(colors, '更新', _stamp('updated_at')),
                                   _kv(colors, '权限',
                                       (selected['permissions'] as Map?)?.entries
                                               .where((e) => e.value == true)

@@ -125,13 +125,7 @@ CASES = [
         lambda root: _patch(
             root,
             lambda payload: (
-                payload.update(
-                    {
-                        "known_gaps": [
-                            item for item in payload["known_gaps"] if item["path"] != "/web-accounts/{}/busy"
-                        ]
-                    }
-                ),
+                payload.update({"known_gaps": payload["known_gaps"][1:]}),
                 _entry(payload, "GET", "/tasks").update(
                     {"gap": "R2-G98", "stage": "H3", "gap_reason": "审计用：用新缺口顶替旧登记"}
                 ),
