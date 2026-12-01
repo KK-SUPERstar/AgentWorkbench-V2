@@ -147,6 +147,16 @@ class MessageRenderer extends StatelessWidget {
               const Spacer(),
               Text(_shortTime(message.createdAt ?? ''),
                   style: TextStyle(fontSize: 9.5, color: colors.text3)),
+              if (onOpen != null)
+                // 正文是可选中文本（会吃点击），详情入口必须用独立按钮。
+                IconButton(
+                  onPressed: onOpen,
+                  tooltip: '查看消息详情',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                  icon: Icon(Icons.info_outline, size: 13, color: colors.text3),
+                ),
             ],
           ),
           const SizedBox(height: 4),

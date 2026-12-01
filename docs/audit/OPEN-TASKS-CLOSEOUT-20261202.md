@@ -39,12 +39,12 @@
 ## 3. 回归与门禁（提交 `5cbcc4d` 后）
 
 - 后端：`488 passed, 1 skipped`（隔离数据目录）。
-- 前端：`flutter analyze` 0 issues；`flutter test` 108 passed。
+- 前端：`flutter analyze` 0 issues；`flutter test` 109 passed。
 - 门禁：`new_sql=[]`、`unknown_events=[]`、`violations=0`、`feature_parity.passed=true`、`known_gaps=0`。
 - Release：`flutter build windows --release` 成功，真实启动截图见 §1 第 9 条。
 
 ## 4. 残余风险
 
-1. 消息详情弹层（`GET /messages/{}`、`/deliveries`、`/retry`）只有真实渲染页 + 静态门禁 + 单测支撑，**没有做「点击消息打开弹层」的真机点击截图**；按验收红线，这一条只能算「已接 UI」，不能算「点击语义已验收」。
+1. 消息详情弹层：已有真实启动截图 `artifacts/acceptance/open-tasks/message-detail-final/page0.png`（真实 message_id / status / 投递 0）+ widget 测试 `frontend/test/message_detail_dialog_test.dart`（点击按钮后真实打 `GET /messages/{}` 与 `/deliveries`）。截图由 `--probe=message-detail` 启动钩子自动打开弹层，不是鼠标点击，点击语义由 widget 测试覆盖。
 2. 闪退根因未消：引擎无法升级，只有首屏减量与游标分页降低触发概率；长会话仍可能概率性崩溃。
 3. 删除监督器配置时归档会话只有代码审阅，没有专门单测；告警跳转与 severity 计数已有 widget 测试 `frontend/test/supervision_alert_jump_test.dart`。
