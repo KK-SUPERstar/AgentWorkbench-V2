@@ -9,27 +9,12 @@ from pydantic_ai_harness import FileSystem, SummarizingCompaction, TieredCompact
 from agent_workbench.config import DEFAULT_MAX_READ_CHARS
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.providers.factory import build_model, model_settings
-from agent_workbench.tools.collaboration_tools import (
-    finish_collaboration,
-    get_peer_status,
-    list_peers,
-    send_message,
-)
 from agent_workbench.tools.context import SessionDeps
-from agent_workbench.tools.workspace_tools import apply_patch, git_status, run_command, write_file
+from agent_workbench.tools.registry import default_registry, tool_allowed
 
 
 def _read_tools() -> list[str]:
     return ["read_file", "list_files", "search_files"]
-
-
-def _tool_allowed(session: Session, name: str) -> bool:
-    policy = session.tool_policy or {}
-    allowed = {str(item) for item in (policy.get("allow") or [])}
-    denied = {str(item) for item in (policy.get("deny") or [])}
-    if name in denied:
-        return False
-    return not allowed or name in allowed
 
 
 def build_agent(
@@ -40,12 +25,11 @@ def build_agent(
 ) -> Agent[SessionDeps, str]:
     model = build_model(model_config, api_key)
     capabilities = []
-    tools = []
 
     workspace = Path(session.workspace_path).expanduser() if session.workspace_path else None
     if workspace is not None:
         capabilities.append(WindowsWorkspace(str(workspace)))
-        file_tools = [name for name in _read_tools() if _tool_allowed(session, name)]
+        file_tools = [name for name in _read_tools() if tool_allowed(session, name)]
         if file_tools:
             capabilities.append(
                 FileSystem(
@@ -78,24 +62,17 @@ def build_agent(
     # model only through `deps.memory_context` (service layer, policy-decided);
     # no memory tool is ever exposed to the Agent.
 
-    if workspace is not None and session.permissions.get("read", True) and _tool_allowed(session, "git_status"):
-        tools.append(git_status)
-    if workspace is not None and session.permissions.get("terminal", False) and _tool_allowed(session, "run_command"):
-        tools.append(run_command)
-    if workspace is not None and session.permissions.get("write", False):
-        if _tool_allowed(session, "write_file"):
-            tools.append(write_file)
-        if _tool_allowed(session, "apply_patch"):
-            tools.append(apply_patch)
-
-    if deps.collaboration is not None and deps.collaboration.mode == "active":
-        collaboration_tools = [
-            (list_peers, "list_peers"),
-            (get_peer_status, "get_peer_status"),
-            (send_message, "send_message"),
-            (finish_collaboration, "finish_collaboration"),
-        ]
-        tools.extend(tool for tool, name in collaboration_tools if _tool_allowed(session, name))
+    # Tool assembly is registry-driven: each tool declares its permission,
+    # side-effect nature, timeout and capability in one place. The registry
+    # also applies the process-wide parallel cap, so no tool can bypass it.
+    registry = default_registry()
+    collaboration_mode = deps.collaboration.mode if deps.collaboration is not None else None
+    specs = registry.for_session(
+        session=session,
+        workspace=workspace,
+        collaboration_mode=collaboration_mode,
+    )
+    tools = [registry.callable_for(spec.name) for spec in specs]
 
     permission_text = ", ".join(k for k, v in session.permissions.items() if v) or "无"
     workspace_text = str(workspace) if workspace else "（未设置工作目录，仅聊天）"
