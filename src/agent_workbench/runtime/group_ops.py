@@ -729,6 +729,9 @@ class GroupOpsMixin:
 
         signals.close 收的是 collaboration_id（不是 group.id）。
         """
+        if group.status in ("stopped", "ended"):
+            # 幂等：已是终态直接返回，避免重复 stop 重复写库/重复 emit。
+            return
         group.status = status
         group.ended_reason = reason
         group.auto_relay = False  # 终态群组不再自动接力
