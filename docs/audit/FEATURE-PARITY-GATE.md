@@ -25,14 +25,15 @@ R1 到 R2.2 的复核报告里连登六条缺口（R2-G1…R2-G6），说明人�
 ```
 routes: 139  flutter calls: 127
 user_action 37  configuration 26  status 71  internal 4  health 1
-known gaps: 33 detected / 33 registered   exemptions: 5   violations: 0   RESULT: PASS
+known gaps: 32 detected / 32 registered   exemptions: 5   violations: 0   RESULT: PASS
 ```
 
 139 = 138 个 router 装饰器 + `app.py` 的根路由。127 个调用点分布在 `ui/`（页面/对话框直连）
 与 `core/api_client.dart`（封装方法）两层。
 
-缺口 33 条全部是已登记项，按阶段归属：R2.6（1）、H3（17）、H4（6）、H6（5）等。
-`max_known_gaps = 33` 是冻结值：**补一条才能建一条新的**，增加必须改基线并走评审。
+缺口 32 条全部是已登记项，按阶段归属：H3（17）、H4（6）、H6（5）等。
+白名单按**身份指纹**（`METHOD` + 归一化路径）冻结：**不能新增、不能等量替换、修好后不清理也算失败**。
+数量只是结果，不是判据；`max_known_gaps` 这类数量上限已删除，因为它允许「删一条加一条」。
 
 ## 3. 分类口径
 
@@ -98,12 +99,19 @@ registered - detected  -> baseline gap no longer detected  失败（提示清理
 `test_fixed_gap_reappearing_fails`、`test_stale_whitelist_entry_fails`；
 独立复核脚本里也各有一条（`scripts/verify_parity_gate_negatives.py`，12 例）。
 
-## 7. 首个强制映射用例
+## 7. 首个强制映射用例（已闭环）
 
 `GET /recovery/{id}/effects`（R2-G1，P0）：uncertain 裁决时用户看不到已执行的外部操作，
-点了「重试/放弃」也不知道前面发生过什么。它是清单里的第一条，测试
-`test_recovery_effects_is_the_first_enforced_case` 固定了这个位置——补齐后该测试需要同步改成
-「已绑定 `tasks_page.dart`」，不允许悄悄删掉。
+点了「重试/放弃」也不知道前面发生过什么。
+
+2026-12-01 已接入：`tasks_page.dart` 在选中的投递下展示「外部副作用（N）」，逐条列出
+`tool_name · status · policy [· error]`，并在重投前把未完成/未知的副作用写进确认框。
+清单条目改为 `kind: status` + `ui: frontend/lib/ui/pages/tasks_page.dart`，同时从
+`known_gaps` 删除，门禁回到 `32 detected / 32 registered`。
+
+测试同步反向固定这一状态：`test_recovery_effects_stops_being_a_gap_once_bound` 断言它
+**不再出现在缺失清单、且必须绑定页面**——旧断言（它必须是第一条缺口）已删除，因为留着
+等于允许它退回缺口状态。
 
 ## 8. 已知限制（不掩盖）
 

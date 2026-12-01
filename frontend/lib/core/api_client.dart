@@ -23,10 +23,19 @@ class ApiException implements Exception {
 /// REST client for the local backend. Every call carries the bearer token and a
 /// fresh trace id so frontend and backend log lines join on one identifier.
 class ApiClient {
-  ApiClient({required this.baseUrl, required this.token});
+  ApiClient({
+    required this.baseUrl,
+    required this.token,
+    http.Client Function()? clientFactory,
+  }) : _clientFactory = clientFactory;
 
   final String baseUrl;
   final String token;
+
+  /// 测试可以注入 `MockClient`：请求仍走完整的 URL 拼接、头、解码与错误分支，
+  /// 只是不真的开 socket。生产路径保持 `http.Client()`。
+  final http.Client Function()? _clientFactory;
+
   final _random = Random.secure();
 
   String? lastTraceId;
@@ -70,7 +79,7 @@ final stopwatch = Stopwatch()..start();
       'method': method,
       'path': path,
     });
-    final client = http.Client();
+    final client = _clientFactory?.call() ?? http.Client();
     try {
       final request = http.Request(method, _uri(path, query))..headers.addAll(headers);
       if (payload != null) request.body = payload;
@@ -213,6 +222,10 @@ final stopwatch = Stopwatch()..start();
 
   Future<List<Map<String, dynamic>>> recoveryActions(String deliveryId) async =>
       _items(await get('/recovery/$deliveryId/actions'));
+
+  /// 已记录的外部副作用。裁决重投前必须先看这张表：它决定了重投会不会重复写文件/发请求。
+  Future<List<Map<String, dynamic>>> recoveryEffects(String deliveryId) async =>
+      _items(await get('/recovery/$deliveryId/effects'));
 
   Future<List<Map<String, dynamic>>> pendingVerifications() async =>
       _items(await get('/verifications/pending'));

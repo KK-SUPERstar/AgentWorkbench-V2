@@ -74,13 +74,24 @@ def test_gate_passes_on_current_tree():
     assert payload["flutter_calls"] >= 120
 
 
-def test_recovery_effects_is_the_first_enforced_case():
-    """R2-G1：uncertain 裁决看不到已执行的外部操作，必须是清单里的第一条 P0 缺口。"""
+def test_recovery_effects_stops_being_a_gap_once_bound():
+    """R2-G1 已接入：接口不能再出现在缺失清单里，且必须绑定到真实页面。
+
+    这条断言反过来跑，是因为缺口一旦补上就应该永远消失；留着旧断言等于
+    允许它悄悄退回缺口状态。
+    """
     result = _run("--json")
     payload = json.loads(result.stdout)
-    effects = [item for item in payload["missing_routes"] if "/recovery/{}/effects" in item]
-    assert effects, "GET /recovery/{id}/effects 必须出现在缺失入口清单里"
-    assert "R2-G1" in effects[0]
+    assert not [item for item in payload["missing_routes"] if "/recovery/{}/effects" in item]
+
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    entry = _entry(manifest, "GET", "/recovery/{}/effects")
+    assert not entry.get("gap")
+    assert entry["ui"] == "frontend/lib/ui/pages/tasks_page.dart"
+    assert any(
+        item["method"] == "GET" and item["path"] == "/recovery/{}/effects"
+        for item in manifest["known_gaps"]
+    ) is False, "修好的缺口必须从白名单删除"
 
 
 def test_manifest_classifies_every_route():
@@ -279,22 +290,61 @@ def test_equal_size_replacement_fails(tmp_path: Path):
     assert any("new capability gap: GET /web-accounts/{}/busy" in item for item in report.violations)
 
 
+def _install_probe_route(root: Path) -> str:
+    """在副本里塞一条假路由：负例不依赖「真实缺口刚好还没补」。
+
+    否则每补一个缺口就得改一遍测试，最后测试只能跟着实现漂移。
+    """
+    routers = root / "src" / "agent_workbench" / "api" / "routers"
+    (routers / "probe_gap.py").write_text(
+        'from fastapi import APIRouter\n\n'
+        'router = APIRouter(prefix="/probe")\n\n\n'
+        '@router.get("/gap")\n'
+        "async def probe_gap() -> dict:\n"
+        "    return {}\n",
+        encoding="utf-8",
+    )
+    return "/probe/gap"
+
+
 def test_fixed_gap_reappearing_fails(tmp_path: Path):
     """「修好了」不能靠删白名单实现：路由还是缺口时删掉登记，就等于让回归隐形。"""
     root = _copy_tree(tmp_path)
+    path = _install_probe_route(root)
+
+    def register_then_drop(payload: dict) -> None:
+        payload["routes"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "kind": "status",
+                "gap": "R2-G96",
+                "stage": "H3",
+                "gap_reason": "负例专用：登记为缺口后立刻删掉白名单",
+            }
+        )
+        payload["known_gaps"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "gap": "R2-G96",
+                "stage": "H3",
+                "reason": "负例专用：登记为缺口后立刻删掉白名单",
+            }
+        )
+
+    _patch_manifest(root, register_then_drop)
+    assert _evaluate(root).passed, "登记齐全时应该通过，否则负例没有起点"
+
     _patch_manifest(
         root,
         lambda payload: payload.update(
-            {
-                "known_gaps": [
-                    item for item in payload["known_gaps"] if item["path"] != "/recovery/{}/effects"
-                ]
-            }
+            {"known_gaps": [item for item in payload["known_gaps"] if item["path"] != path]}
         ),
     )
     report = _evaluate(root)
     assert not report.passed
-    assert any("new capability gap: GET /recovery/{}/effects" in item for item in report.violations)
+    assert any(f"new capability gap: GET {path}" in item for item in report.violations)
 
 
 def test_stale_whitelist_entry_fails(tmp_path: Path):
@@ -319,10 +369,30 @@ def test_stale_whitelist_entry_fails(tmp_path: Path):
 
 def test_gap_without_stage_fails(tmp_path: Path):
     root = _copy_tree(tmp_path)
-    _patch_manifest(
-        root,
-        lambda payload: _entry(payload, "GET", "/recovery/{}/effects").update({"stage": "someday"}),
-    )
+    path = _install_probe_route(root)
+
+    def register(payload: dict) -> None:
+        payload["routes"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "kind": "status",
+                "gap": "R2-G95",
+                "stage": "someday",
+                "gap_reason": "负例专用：阶段写成一个不存在的阶段名",
+            }
+        )
+        payload["known_gaps"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "gap": "R2-G95",
+                "stage": "someday",
+                "reason": "负例专用：阶段写成一个不存在的阶段名",
+            }
+        )
+
+    _patch_manifest(root, register)
     report = _evaluate(root)
     assert not report.passed
     assert any("invalid stage" in item for item in report.violations)
@@ -353,4 +423,5 @@ def test_report_lists_exemptions_for_audit():
     assert result.returncode == 0, result.stdout
     assert "-- EXEMPTION" in result.stdout
     assert "-- KNOWN GAP" in result.stdout
-    assert "GET /recovery/{}/effects" in result.stdout
+    first = json.loads(MANIFEST.read_text(encoding="utf-8"))["known_gaps"][0]
+    assert first["path"] in result.stdout, "人读摘要必须列出白名单里的每一条缺口"

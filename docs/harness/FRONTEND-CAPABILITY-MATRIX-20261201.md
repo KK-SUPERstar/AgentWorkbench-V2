@@ -81,7 +81,7 @@
 
 | 缺口 | 路由 | 影响（按四要素判断） | 优先级 | 归属 |
 |---|---|---|---|---|
-| **R2-G1** uncertain 裁决缺少副作用明细 | `GET /recovery/{id}/effects` | 与 G1 同源，本次复核再次确认前端零调用：用户点"重试/放弃"时看不到已经执行的外部操作 | **P0** | R2.6 前置小批（与 G1 合并做） |
+| **R2-G1** uncertain 裁决缺少副作用明细 | `GET /recovery/{id}/effects` | 与 G1 同源，本次复核再次确认前端零调用：用户点"重试/放弃"时看不到已经执行的外部操作 | **P0** | ✅ 2026-12-01 已接入 `tasks_page.dart`（见 §5.2） |
 | **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | H3 执行保障区（与 G3 同批） |
 | **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | H3 预算区（与 G4 同批） |
 | **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | H4（与 G7 同批） |
@@ -93,8 +93,8 @@
 ### 5.1 门禁接管后的全量缺口（R2-G7…R2-G11）
 
 `scripts/check_feature_parity.py` 上线后，人工清单不再是唯一来源：脚本静态扫出 139 条路由，
-其中 33 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
-`R2-G1…R2-G6` 与上文一一对应；本次新增登记：
+其中 32 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
+`R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
 | 编号 | 缺口 | 路由 | 阶段 |
 |---|---|---|---|
@@ -104,8 +104,25 @@
 | **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
 | **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
 
-`max_known_gaps = 33` 是冻结值：缺口只减不增，新增必须同时改上限并在评审里说明理由
-（`tests/test_feature_parity_gate.py::test_known_gap_growth_fails` 锁住了这条）。
+白名单按**身份指纹**冻结（`METHOD` + 归一化路径），不是数量上限：不能新增、不能等量替换，
+修好后不清理也算失败（`tests/test_feature_parity_gate.py` 的
+`test_new_gap_fails` / `test_equal_size_replacement_fails` / `test_fixed_gap_reappearing_fails`
+锁住了这三条）。
+
+### 5.2 R2-G1 已完成（2026-12-01）
+
+后端 `GET /recovery/{delivery_id}/effects` 早已存在，缺的只是前端。补齐后的行为：
+
+| 能力 | 落点 | 验证方式 |
+|---|---|---|
+| 选中未确认投递即拉副作用明细 | `tasks_page.dart` → `ApiClient.recoveryEffects()` | Widget 测试断言 `GET /recovery/{id}/effects` 恰好发出 1 次 |
+| 逐条展示 `tool_name · status · policy [· error]` | 「外部副作用（N）」区块 | Widget 测试断言文案与风险计数 |
+| 重投前把未完成/未知副作用写进确认框 | `_requeueWarning()` | Widget 测试断言确认框含 `write_file(uncertain)` 与核实要求，且点「确认」发出 `POST /recovery/{id}/resolve` |
+
+测试文件 `frontend/test/recovery_effects_test.dart`（4 例），用 `MockClient` 顶在传输层：
+URL 拼接、请求体、状态码分支、JSON 解码全部走生产方式，只有 socket 不真的打开。
+顺带修掉一个既有 bug：首屏 `_selectedDeliveryId` 在 `setState` 之后才落定，导致首次进入
+actions 永远为空。
 
 ## 6. 门禁与验收接入
 
