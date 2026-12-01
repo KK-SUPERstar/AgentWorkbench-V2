@@ -100,7 +100,7 @@
 |---|---|---|---|
 | **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | ✅ 2026-12-01 已接入 `session_info_dialog.dart`（见 §5.8） |
 | **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | ✅ 2026-12-01 已接入诊断面板（见 §5.9） |
-| **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | H3 |
+| **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | ✅ 2026-12-01 已接入（见 §5.10） |
 | **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
 | **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
 
@@ -249,6 +249,22 @@ banner 并可重试，不静默空列表。`ApiClient` 新增 `sessionSignals` /
 测试 `frontend/test/session_replay_test.dart`（7 例）：打开即拉 tool-calls 与 signals；
 工具页签渲染工具名/状态/失败原因；工具空态；信号页签渲染对端、待投递数与 stale；信号空态；
 点 trace 日志按 `t1` 反查并显示分类汇总与两条记录；trace 空态。
+
+### 5.10 R2-G9 已完成（2026-12-01）
+
+监督器的两个视角此前都缺：会话不知道自己被谁审查，监督器自己的告警只能从全局流里猜。
+
+| 能力 | 后端 | 落点 |
+|---|---|---|
+| 会话的监督绑定 | `GET /supervisors/sessions/{id}/supervisor` | 会话信息面板新增「监督者」块：名称 / 模式 / 启停 / 审查目标数 / 是否自动暂停；未绑定则明说「不会被自动审查」 |
+| 单个监督器的告警 | `GET /supervisors/{id}/alerts` | 监管页右侧详情在摘要下新增「该监督器告警 (N)」，逐条列 severity + message；失败时显示「读取失败」并可重试，**不降级成 0 条** |
+
+注意后端告警字段是 `severity`（不是 `level`），新块按 `severity` 取色，`level` 仅作兼容回退。
+全局流（`alerts/all`）与单监督器列表是两份口径，界面上分开放，不互相顶替。
+
+测试 `frontend/test/session_info_test.dart` 扩到 10 例（新增未绑定说明、绑定后显示名称/模式/目标数），
+`frontend/test/supervision_alerts_test.dart` 4 例：选中监督器即拉自己的告警；全局流里的告警不会
+冒充成本监督器的告警；切换监督器换请求且不残留旧数据；读取失败显示错误并可重试。
 
 ## 6. 门禁与验收接入
 

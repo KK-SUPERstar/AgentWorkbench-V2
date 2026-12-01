@@ -21,6 +21,8 @@ class SupervisionPage extends StatefulWidget {
 class _SupervisionPageState extends State<SupervisionPage> {
   List<Map<String, dynamic>> _supervisors = const [];
   List<Map<String, dynamic>> _alerts = const [];
+  List<Map<String, dynamic>> _ownAlerts = const [];
+  String? _ownAlertsError;
   List<ModelConfig> _models = const [];
   String? _selectedId;
   String? _digest;
@@ -68,7 +70,9 @@ class _SupervisionPageState extends State<SupervisionPage> {
           _selectedId = rows.isEmpty ? null : rows.first['id']?.toString();
         }
       });
-      if (_selectedId != null) await _loadDigest(_selectedId!);
+      if (_selectedId != null) {
+        await Future.wait([_loadDigest(_selectedId!), _loadSupervisorAlerts(_selectedId!)]);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
@@ -87,9 +91,41 @@ class _SupervisionPageState extends State<SupervisionPage> {
     }
   }
 
+  /// 单个监督器自己的告警。全局告警流是 `alerts/all`，两者不能互相替代。
+  Future<void> _loadSupervisorAlerts(String id) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    try {
+      final rows = await api.supervisorAlerts(id);
+      if (!mounted || _selectedId != id) return;
+      setState(() {
+        _ownAlerts = rows;
+        _ownAlertsError = null;
+      });
+    } catch (error) {
+      if (!mounted || _selectedId != id) return;
+      // 不能把「读取失败」显示成「没有告警」。
+      setState(() {
+        _ownAlerts = const [];
+        _ownAlertsError = '$error';
+      });
+    }
+  }
+
+  Tone _alertTone(Map<String, dynamic> alert) {
+    final level = alert['severity'] ?? alert['level'];
+    if (level == 'critical' || level == 'error') return Tone.error;
+    if (level == 'warn' || level == 'warning') return Tone.warn;
+    return Tone.idle;
+  }
+
   Future<void> _select(String id) async {
-    setState(() => _selectedId = id);
-    await _loadDigest(id);
+    setState(() {
+      _selectedId = id;
+      _ownAlerts = const [];
+      _ownAlertsError = null;
+    });
+    await Future.wait([_loadDigest(id), _loadSupervisorAlerts(id)]);
   }
 
   Future<void> _create() async {
@@ -430,6 +466,62 @@ class _SupervisionPageState extends State<SupervisionPage> {
                                   child: const Text('刷新摘要', style: TextStyle(fontSize: 10)),
                                 ),
                               ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Text('该监督器告警',
+                                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
+                                  const SizedBox(width: 6),
+                                  Text('${_ownAlerts.length} 条',
+                                      style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                                  const Spacer(),
+                                  TextButton(
+                                    onPressed: () => _loadSupervisorAlerts(selected['id']?.toString() ?? ''),
+                                    child: const Text('刷新', style: TextStyle(fontSize: 10)),
+                                  ),
+                                ],
+                              ),
+                              if (_ownAlertsError != null)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text('该监督器告警读取失败：$_ownAlertsError',
+                                          style: TextStyle(fontSize: 9.5, height: 1.5, color: colors.danger)),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => _loadSupervisorAlerts(selected['id']?.toString() ?? ''),
+                                      child: const Text('重试', style: TextStyle(fontSize: 10)),
+                                    ),
+                                  ],
+                                )
+                              else if (_ownAlerts.isEmpty)
+                                Text('该监督器还没有产生告警；全局告警流里可能仍含其他监督器的记录',
+                                    style: TextStyle(fontSize: 9.5, height: 1.5, color: colors.text3))
+                              else
+                                for (final alert in _ownAlerts.take(6))
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 3),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Pill(
+                                          // 后端告警字段是 severity，level 只作兼容回退。
+                                          label: '${alert['severity'] ?? alert['level'] ?? 'info'}',
+                                          tone: _alertTone(alert),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            '${alert['message'] ?? alert['title'] ?? alert['kind'] ?? ''}',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(fontSize: 9.5, height: 1.4, color: colors.text3),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                             ],
                           ),
                   ),

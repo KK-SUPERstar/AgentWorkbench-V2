@@ -657,9 +657,7 @@
    "method": "GET",
    "path": "/supervisors/sessions/{}/supervisor",
    "kind": "status",
-   "gap": "R2-G9",
-   "stage": "H3",
-   "gap_reason": "会话的 Supervisor 绑定无展示"
+   "ui": "frontend/lib/ui/dialogs/session_info_dialog.dart"
   },
   {
    "method": "POST",
@@ -683,9 +681,7 @@
    "method": "GET",
    "path": "/supervisors/{}/alerts",
    "kind": "status",
-   "gap": "R2-G9",
-   "stage": "H3",
-   "gap_reason": "Supervisor 告警列表无入口"
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
   },
   {
    "method": "GET",
@@ -1014,20 +1010,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/supervisors/sessions/{}/supervisor",
-   "gap": "R2-G9",
-   "stage": "H3",
-   "reason": "会话的 Supervisor 绑定无展示"
-  },
-  {
-   "method": "GET",
-   "path": "/supervisors/{}/alerts",
-   "gap": "R2-G9",
-   "stage": "H3",
-   "reason": "Supervisor 告警列表无入口"
   }
  ]
 }
