@@ -519,17 +519,13 @@
    "method": "GET",
    "path": "/sessions/{}/errors",
    "kind": "status",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "gap_reason": "错误卡片只消费事件流，未取历史错误"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
    "path": "/sessions/{}/events",
    "kind": "status",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "gap_reason": "会话诊断只能看实时事件流，页面重开即丢"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -553,9 +549,7 @@
    "method": "GET",
    "path": "/sessions/{}/pending",
    "kind": "status",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "gap_reason": "待确认项只能看实时事件，历史无法回放"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -1068,27 +1062,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/errors",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "reason": "错误卡片只消费事件流，未取历史错误"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/events",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "reason": "会话诊断只能看实时事件流，页面重开即丢"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/pending",
-   "gap": "R2-G2",
-   "stage": "H3",
-   "reason": "待确认项只能看实时事件，历史无法回放"
   },
   {
    "method": "GET",
