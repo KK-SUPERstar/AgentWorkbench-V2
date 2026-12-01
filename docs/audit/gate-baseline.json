@@ -53,7 +53,7 @@
   "workspace_required"
  ],
  "size_baseline": {
-  "application/service.py": 1410,
+  "application/service.py": 1837,
   "runtime/session_worker.py": 1183,
   "runtime/manager.py": 698
  }

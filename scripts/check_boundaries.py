@@ -252,7 +252,22 @@ def build_report() -> Report:
     return report
 
 
-def write_baseline(report: Report) -> None:
+def _load_baseline(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_baseline(report: Report, *, allow_expand: bool = False) -> int:
+    """Rewrite the whitelist, refusing any expansion unless explicitly allowed.
+
+    A gate only holds while its whitelist cannot be widened silently: a new SQL
+    call site has to be a reviewed design decision, not the side effect of a
+    rebuild. ``size_baseline`` keeps the recorded reference instead of drifting
+    to whatever the tree currently measures, so shrinking never loosens it.
+    """
+
     def commit() -> str:
         try:
             return subprocess.run(
@@ -261,6 +276,20 @@ def write_baseline(report: Report) -> None:
         except Exception:  # noqa: BLE001
             return ""
 
+    old = _load_baseline(BASELINE)
+    old_fps = set(old.get("sql_fingerprints") or [])
+    added = sorted(set(report.sql_fingerprints) - old_fps) if old_fps else []
+    if added and not allow_expand:
+        print("baseline write refused: it would add SQL fingerprints")
+        for item in added:
+            print(f"  + {item}")
+        print("move the statement into storage/, or rerun with --allow-expand after review")
+        return 1
+
+    size_baseline = {rel: int(value) for rel, value in (old.get("size_baseline") or {}).items()}
+    for rel, value in report.sizes.items():
+        size_baseline.setdefault(rel, value)
+
     BASELINE.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "note": "R1 gate baseline: SQL call-site fingerprints, not line counts",
@@ -268,10 +297,11 @@ def write_baseline(report: Report) -> None:
         "sql_sites": report.sql_sites,
         "sql_fingerprints": report.sql_fingerprints,
         "event_kinds": sorted(report.event_kinds),
-        "size_baseline": report.sizes,
+        "size_baseline": size_baseline,
     }
     BASELINE.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"baseline written: {BASELINE} ({len(report.sql_fingerprints)} fingerprints)")
+    return 0
 
 
 def configure(repo: Path | None = None, baseline: Path | None = None) -> None:
@@ -287,6 +317,11 @@ def configure(repo: Path | None = None, baseline: Path | None = None) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AgentWorkbench architecture boundary gate")
     parser.add_argument("--write-baseline", action="store_true")
+    parser.add_argument(
+        "--allow-expand",
+        action="store_true",
+        help="允许 --write-baseline 增加 SQL 指纹（必须随评审说明一起提交）",
+    )
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--strict-size", action="store_true")
     parser.add_argument("--root", type=Path, default=None, help="扫描根目录（默认仓库根）")
@@ -296,7 +331,10 @@ def main(argv: list[str] | None = None) -> int:
 
     report = build_report()
     if args.write_baseline:
-        write_baseline(report)
+        refused = write_baseline(report, allow_expand=args.allow_expand)
+        # A rebuild defines the new reference; comparing against the pre-write
+        # report would immediately report its own expansion as a violation.
+        return refused
 
     violations = 0
     if report.new_sql:

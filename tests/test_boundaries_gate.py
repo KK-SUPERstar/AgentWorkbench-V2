@@ -105,3 +105,67 @@ def test_size_targets_are_documented(rel: str, cap: int):
     namespace = runpy.run_path(str(SCRIPT))
     assert namespace["SIZE_TARGETS"][rel] == cap
 
+
+def _repo_copy_with_probe(tmp_path: Path) -> Path:
+    import shutil
+
+    copy = tmp_path / "src" / "agent_workbench"
+    shutil.copytree(REPO / "src" / "agent_workbench", copy)
+    (copy / "application" / "zz_probe.py").write_text(
+        "def probe(conn):\n    conn.execute('INSERT INTO probe (x) VALUES (1)')\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_write_baseline_refuses_expansion(tmp_path: Path):
+    """重建白名单不能顺手把新 SQL 洗成合法：必须显式 --allow-expand。"""
+    root = _repo_copy_with_probe(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(BASELINE.read_text(encoding="utf-8"), encoding="utf-8")
+    before = json.loads(baseline.read_text(encoding="utf-8"))["sql_fingerprints"]
+
+    result = _run("--write-baseline", "--root", str(root), "--baseline", str(baseline))
+
+    assert result.returncode == 1
+    assert "zz_probe.py" in result.stdout
+    after = json.loads(baseline.read_text(encoding="utf-8"))["sql_fingerprints"]
+    assert after == before, "被拒绝时基线必须原样不动"
+    assert json.loads(BASELINE.read_text(encoding="utf-8"))["sql_fingerprints"] == before
+
+
+def test_write_baseline_allows_expansion_with_flag(tmp_path: Path):
+    root = _repo_copy_with_probe(tmp_path)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(BASELINE.read_text(encoding="utf-8"), encoding="utf-8")
+
+    result = _run(
+        "--write-baseline", "--allow-expand", "--root", str(root), "--baseline", str(baseline)
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(baseline.read_text(encoding="utf-8"))
+    assert any("zz_probe.py" in item for item in payload["sql_fingerprints"])
+
+
+def test_write_baseline_keeps_size_reference(tmp_path: Path):
+    """体积基线回答的是「R1 时多大」，不随当前树漂移；目标由 SIZE_TARGETS 判。"""
+    baseline = tmp_path / "baseline.json"
+    payload = json.loads(BASELINE.read_text(encoding="utf-8"))
+    payload["size_baseline"] = {"application/service.py": 9999}
+    baseline.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    result = _run("--write-baseline", "--baseline", str(baseline))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    sizes = json.loads(baseline.read_text(encoding="utf-8"))["size_baseline"]
+    assert sizes["application/service.py"] == 9999, "重建基线不得把参考值下调成当前值"
+
+
+def test_application_facade_within_r2_target():
+    """R2.3 的交付物不能回涨：门面必须留在 400 行以内。"""
+    result = _run("--json")
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["sizes"]["application/service.py"] <= 400
+
