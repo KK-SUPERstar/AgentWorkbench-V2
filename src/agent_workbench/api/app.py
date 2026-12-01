@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from agent_workbench.api.logging_setup import LogHub, span_var, trace_scope, trace_var
-from agent_workbench.api.routers import accounts, agents, collab, groups, memory, models, sessions, settings, supervisors, system, tasks, ws
+from agent_workbench.api.routers import accounts, agents, collab, conversations, groups, memory, models, sessions, settings, supervisors, system, tasks, ws
 from agent_workbench.api.security import make_http_dependency
 from agent_workbench.api.state import RuntimeState
 
@@ -103,7 +103,7 @@ def create_app(state: RuntimeState) -> FastAPI:
         return _error(403, "forbidden", exc)
 
     guard = [Depends(make_http_dependency(state.token))]
-    for module in (system, models, agents, accounts, sessions, collab, groups, tasks, supervisors, memory, settings):
+    for module in (system, models, agents, accounts, sessions, collab, groups, tasks, supervisors, memory, settings, conversations):
         app.include_router(module.router, dependencies=guard)
     app.include_router(ws.router)
 

@@ -211,6 +211,7 @@ def _delivery(row: sqlite3.Row) -> Delivery:
         claimed_at=row["claimed_at"],
         completed_at=row["completed_at"],
         error=row["error"],
+        message_id=row["message_id"] if "message_id" in row.keys() else None,
     )
 
 
@@ -806,6 +807,10 @@ class MessageRepository:
     def last_seq(self, session_id: str) -> int:
         return int(self.db.scalar("SELECT COALESCE(MAX(seq),0) FROM messages WHERE session_id=?", (session_id,)) or 0)
 
+    def get(self, message_id: str) -> Message | None:
+        row = self.db.query_one("SELECT * FROM messages WHERE id=?", (message_id,))
+        return _message(row) if row is not None else None
+
     def clear(self, session_id: str) -> None:
         self.db.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
 
@@ -1050,6 +1055,7 @@ class DeliveryRepository:
         chain_depth: int = 0,
         trace_id: str | None = None,
         correlation_id: str | None = None,
+        message_id: str | None = None,
     ) -> Delivery | None:
         """Insert a delivery. Returns None when the unique key already exists."""
         now = utc_now()
@@ -1060,12 +1066,12 @@ class DeliveryRepository:
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
                         source_turn_id, causation_id, body, task_id, chain_depth,
-                        trace_id, correlation_id, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)
+                        trace_id, correlation_id, status, attempt_count, created_at, message_id
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
                      source_turn_id, causation_id, body, task_id, max(0, int(chain_depth)),
-                     trace_id, correlation_id, "queued", now),
+                     trace_id, correlation_id, "queued", now, message_id),
                 )
         except sqlite3.IntegrityError:
             return None
@@ -1086,6 +1092,7 @@ class DeliveryRepository:
         chain_depth: int = 0,
         trace_id: str | None = None,
         correlation_id: str | None = None,
+        message_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         """Atomically enforce collaboration state/budget, then insert with dedupe.
 
@@ -1102,13 +1109,17 @@ class DeliveryRepository:
                 return None, "协作不存在"
             if collab["status"] != "running":
                 return None, f"协作状态为 {collab['status']}，不能继续投递"
-            duplicate = conn.execute(
-                "SELECT id FROM deliveries WHERE collaboration_id=? AND source_turn_id IS ? "
-                "AND recipient_session_id=?",
-                (collaboration_id, source_turn_id, recipient_session_id),
-            ).fetchone()
-            if duplicate is not None:
-                return None, "重复投递已忽略"
+            # P0 修复：只有系统派生投递（source_turn_id 非空）才参与去重。
+            # 用户消息的 source_turn_id 恒为 NULL，SQLite 里 `NULL IS NULL` 为真，
+            # 旧逻辑会把“同一发送者→同一接收者”的第二条用户消息误判为重复。
+            if source_turn_id is not None:
+                duplicate = conn.execute(
+                    "SELECT id FROM deliveries WHERE collaboration_id=? AND source_turn_id=? "
+                    "AND recipient_session_id=?",
+                    (collaboration_id, source_turn_id, recipient_session_id),
+                ).fetchone()
+                if duplicate is not None:
+                    return None, "重复投递已忽略"
             if int(collab["delivery_count"]) >= int(collab["max_deliveries"]):
                 conn.execute(
                     "UPDATE collaborations SET status='ended', ended_reason=?, updated_at=? WHERE id=?",
@@ -1121,12 +1132,12 @@ class DeliveryRepository:
                     INSERT INTO deliveries(
                         id, collaboration_id, sender_session_id, recipient_session_id,
                         source_turn_id, causation_id, body, task_id, chain_depth,
-                        trace_id, correlation_id, status, attempt_count, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?)
+                        trace_id, correlation_id, status, attempt_count, created_at, message_id
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?,?)
                     """,
                     (delivery_id, collaboration_id, sender_session_id, recipient_session_id,
                      source_turn_id, causation_id, body, task_id, max(0, int(chain_depth)),
-                     trace_id, correlation_id, "queued", now),
+                     trace_id, correlation_id, "queued", now, message_id),
                 )
             except sqlite3.IntegrityError:
                 return None, "重复投递已忽略"
@@ -1161,8 +1172,10 @@ class DeliveryRepository:
         )
 
     def mark_completed(self, delivery_id: str) -> None:
+        # 终态不可被覆盖：已 completed / cancelled 的投递不再改写。
         self.db.execute(
-            "UPDATE deliveries SET status='completed', completed_at=?, error=NULL WHERE id=?",
+            "UPDATE deliveries SET status='completed', completed_at=?, error=NULL "
+            "WHERE id=? AND status IN ('queued','claimed','running')",
             (utc_now(), delivery_id),
         )
 
@@ -1233,6 +1246,42 @@ class DeliveryRepository:
     def get(self, delivery_id: str) -> Delivery | None:
         row = self.db.query_one("SELECT * FROM deliveries WHERE id=?", (delivery_id,))
         return _delivery(row) if row else None
+
+    def list_for_message(self, message_id: str) -> list[Delivery]:
+        rows = self.db.query(
+            "SELECT * FROM deliveries WHERE message_id=? ORDER BY created_at ASC",
+            (message_id,),
+        )
+        return [_delivery(r) for r in rows]
+
+    def cancel_for_recipient_sessions(self, session_ids: list[str], reason: str) -> int:
+        """成员被移除时取消其尚未执行的投递（只动 queued，不打断已开始执行）。"""
+        ids = [sid for sid in dict.fromkeys(session_ids) if sid]
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        with self.db.transaction() as conn:
+            cursor = conn.execute(
+                f"UPDATE deliveries SET status='cancelled', error=?, completed_at=? "
+                f"WHERE status='queued' AND recipient_session_id IN ({placeholders})",
+                (reason, utc_now(), *ids),
+            )
+            return int(cursor.rowcount or 0)
+
+    def retry_failed(self, delivery_id: str) -> bool:
+        """失败/不确定的投递回到队列；已完成或已取消的不允许重试。"""
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "SELECT status FROM deliveries WHERE id=?", (delivery_id,)
+            ).fetchone()
+            if row is None or row["status"] not in ("failed", "uncertain"):
+                return False
+            conn.execute(
+                "UPDATE deliveries SET status='queued', claimed_at=NULL, completed_at=NULL, "
+                "error=NULL WHERE id=?",
+                (delivery_id,),
+            )
+        return True
 
     def cancel_for_collaboration(self, collaboration_id: str, reason: str) -> int:
         rows = self.db.query(

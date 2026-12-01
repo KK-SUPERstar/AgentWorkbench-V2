@@ -25,6 +25,7 @@ from agent_workbench.domain.enums import (
     CollaborationStatus,
     TurnStatus,
 )
+from agent_workbench.messaging.conversations import ConversationMessage, ConversationStore
 from agent_workbench.utils.ids import new_id
 
 
@@ -114,11 +115,61 @@ class GroupOpsMixin:
         }
 
     def group_messages(self, group_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
-        """公开消息流：聚合成员会话中属于该群组的轮次消息（用户消息 + 协作投递）。"""
+        """群组共享时间线：优先读统一消息表；无记录时回退旧的成员会话聚合。
+
+        统一表是群组消息的事实来源，不依赖成员 Session 的生命周期；回退分支只用于
+        Migration 14 之前创建的历史群组，避免升级后旧群组突然“清空”。
+        """
         group = self.repo.groups.get(group_id)
-        if group is None or not group.collaboration_id:
+        if group is None:
             return []
-        session_ids = self.repo.groups.member_session_ids(group_id)
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group_id, title=group.name
+        )
+        self._backfill_if_needed(group)
+        items = self._conversations.latest(conversation_id, limit=max(1, min(5000, int(limit))))
+        return [self._legacy_message_row(item) for item in items]
+
+    def _backfill_if_needed(self, group: AgentGroup, *, exclude_turn_id: str | None = None) -> None:
+        """旧群组（Migration 14 前）懒迁移：把成员会话聚合出的历史一次性搬进统一表。
+
+        只在新表为空时执行；``exclude_turn_id`` 用于接力写入前排除当前轮次，
+        避免当前输出既被回填又被 append 一次。
+        """
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group.id, title=group.name
+        )
+        if self._conversations.count(conversation_id) > 0:
+            return
+        migrated = getattr(self, "_backfilled_groups", None)
+        if migrated is None:
+            migrated = set()
+            self._backfilled_groups = migrated
+        if group.id in migrated:
+            return
+        legacy = self._aggregate_legacy_messages(group, limit=5000)
+        for row in legacy:
+            if exclude_turn_id and row.get("turn_id") == exclude_turn_id:
+                continue
+            sender_type = "user" if row["role"] == "user" else "agent"
+            self._conversations.append(
+                conversation_id,
+                sender_id=row.get("session_id") or "user",
+                sender_type=sender_type,
+                content=row["content"],
+                source_session_id=row.get("session_id"),
+                source_turn_id=row.get("turn_id"),
+                status="completed",
+                metadata={"backfilled": True},
+                created_at=row.get("created_at"),
+            )
+        migrated.add(group.id)
+
+    def _aggregate_legacy_messages(self, group: AgentGroup, *, limit: int) -> list[dict[str, Any]]:
+        """Migration 14 之前的群组：聚合成员会话里属于该协作的轮次消息（只读回退）。"""
+        if not group.collaboration_id:
+            return []
+        session_ids = self.repo.groups.member_session_ids(group.id)
         rows: list[dict[str, Any]] = []
         for session_id in session_ids:
             session = self.repo.sessions.get(session_id)
@@ -151,6 +202,44 @@ class GroupOpsMixin:
                 })
         rows.sort(key=lambda item: item["created_at"])
         return rows[-limit:]
+
+    def _legacy_message_row(self, message: ConversationMessage) -> dict[str, Any]:
+        """把统一 Message 映射成旧接口形态，前端零改动即可读到新数据。"""
+        if message.sender_type == "user":
+            sender = "用户"
+            role = "user"
+            session_id = message.source_session_id
+        elif message.sender_type == "system":
+            sender = "系统"
+            role = "agent"
+            session_id = None
+        else:
+            session = self.repo.sessions.get(message.sender_id)
+            sender = session.name if session else message.sender_id
+            role = "agent"
+            session_id = message.source_session_id or message.sender_id
+        return {
+            "id": message.id,
+            "message_id": message.id,
+            "conversation_id": message.conversation_id,
+            "sequence": message.sequence,
+            "session_id": session_id,
+            "sender": sender,
+            "role": role,
+            "kind": "group",
+            "content": message.content,
+            "turn_id": message.source_turn_id,
+            "created_at": message.created_at,
+            "status": message.status,
+        }
+
+    @property
+    def _conversations(self) -> ConversationStore:
+        store = getattr(self, "_conversation_store", None)
+        if store is None:
+            store = ConversationStore(self.repo.db)
+            self._conversation_store = store
+        return store
 
     # ---- 创建 / 编辑 / 归档 / 删除 ----------------------------------------
     async def create_group(
@@ -208,6 +297,7 @@ class GroupOpsMixin:
             task_id=collab.task_id,
         )
         self.repo.groups.create(group)
+        self._conversations.ensure_conversation("group", group.id, title=group.name)
         role_map = dict(roles or {})
         for index, session_id in enumerate(members):
             role = role_map.get(session_id) or ("user" if self._is_user_role(session_id, role_map) else "speaker")
@@ -327,6 +417,9 @@ class GroupOpsMixin:
             if turn is not None and (turn.collaboration_id == group.collaboration_id):
                 raise ValueError("该成员正在执行群组轮次，不能移除")
         self.repo.groups.remove_member(group_id, session_id)
+        cancelled = self.repo.deliveries.cancel_for_recipient_sessions(
+            [session_id], "成员已移出群组，待执行投递取消"
+        )
         collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
         if collab is not None:
             self.repo.collab_edges.clear(collab.id)
@@ -335,7 +428,13 @@ class GroupOpsMixin:
                 if index + 1 < len(members):
                     self.repo.collab_edges.add(collab.id, member.session_id, members[index + 1].session_id)
         self.event_bus.emit("group", None, status="member_removed", group_id=group_id,
-                            member_session_id=session_id)
+                            member_session_id=session_id, cancelled_deliveries=cancelled)
+        if cancelled:
+            self.event_bus.emit(
+                "message.cancelled", None, group_id=group_id,
+                member_session_id=session_id, cancelled=cancelled,
+                reason="成员移除",
+            )
 
     def reorder_members(self, group_id: str, ordered_session_ids: list[str]) -> None:
         group = self.repo.groups.get(group_id)
@@ -371,6 +470,7 @@ class GroupOpsMixin:
         sender_session_id: str,
         text: str,
         mention_session_ids: list[str] | None = None,
+        client_message_id: str | None = None,
     ) -> dict[str, Any]:
         group = self.repo.groups.get(group_id)
         if group is None:
@@ -385,9 +485,6 @@ class GroupOpsMixin:
         if sender_session_id in self.deleting_sessions:
             return {"status": "denied", "error": "会话正在删除"}
 
-        # 用户消息优先：在发送者会话的下一安全执行边界优先处理。
-        self.ensure_worker(sender_session_id).enqueue_user(text, collaboration_id=group.collaboration_id)
-
         mentions = list(dict.fromkeys(mention_session_ids or []))
         if mentions:
             targets = [m for m in mentions if m in members and m != sender_session_id]
@@ -395,7 +492,42 @@ class GroupOpsMixin:
                 return {"status": "denied", "error": "@ 的目标必须是群组内其他成员"}
         else:
             targets = [self._next_speaker(group_id, sender_session_id)]
+
+        # 统一消息内核：先补齐旧群组历史，再落库用户消息（source_turn_id 恒为 null）。
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group_id, title=group.name
+        )
+        self._backfill_if_needed(group)
+        message, created = self._conversations.append(
+            conversation_id,
+            sender_id=sender_session_id,
+            sender_type="user",
+            content=text,
+            source_session_id=sender_session_id,
+            client_message_id=client_message_id,
+            status="created",
+            metadata={"mentions": targets} if targets else None,
+        )
+        if not created:
+            # 客户端重试：同一条消息不重复投递，直接返回既有结果。
+            return {
+                "status": "duplicate",
+                "message_id": message.id,
+                "sequence": message.sequence,
+                "delivered": 0,
+                "targets": [],
+            }
+
+        self.event_bus.emit(
+            "message.created", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence, sender_type="user",
+        )
+
+        # 用户消息优先：在发送者会话的下一安全执行边界优先处理。
+        self.ensure_worker(sender_session_id).enqueue_user(text, collaboration_id=group.collaboration_id)
+
         delivered = 0
+        delivery_ids: list[str] = []
         for target in targets:
             if target is None:
                 continue
@@ -410,14 +542,33 @@ class GroupOpsMixin:
                 chain_depth=1,
                 trace_id=f"group:{group.id}:user",
                 correlation_id=f"group:{group.id}",
+                message_id=message.id,
             )
             if delivery is not None:
                 delivered += 1
+                delivery_ids.append(delivery.id)
+                self._conversations.attach_delivery(
+                    message.id, delivery.id, target_session_id=target
+                )
+        if delivered:
+            self._conversations.update_status(message.id, "delivered")
+            self.event_bus.emit(
+                "message.delivered", None, conversation_id=conversation_id,
+                message_id=message.id, sequence=message.sequence, delivered=delivered,
+            )
         self.event_bus.emit(
             "group", None, status="message", group_id=group.id, sender_session_id=sender_session_id,
-            mentions=targets, delivered=delivered,
+            mentions=targets, delivered=delivered, message_id=message.id,
+            sequence=message.sequence,
         )
-        return {"status": "queued", "delivered": delivered, "targets": targets}
+        return {
+            "status": "queued",
+            "delivered": delivered,
+            "targets": targets,
+            "message_id": message.id,
+            "sequence": message.sequence,
+            "delivery_ids": delivery_ids,
+        }
 
     def _group_context_header(self, group: AgentGroup, sender_session_id: str) -> str:
         sender = self.repo.sessions.get(sender_session_id)
@@ -471,6 +622,28 @@ class GroupOpsMixin:
             self._finish_group(group, "max_rounds")
             return
 
+        # Agent 的公开输出先进入群组共享时间线，再派给下一棒。
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group.id, title=group.name
+        )
+        self._backfill_if_needed(group, exclude_turn_id=turn.id)
+        message, _ = self._conversations.append(
+            conversation_id,
+            sender_id=turn.session_id,
+            sender_type="agent",
+            content=output,
+            source_session_id=turn.session_id,
+            source_turn_id=turn.id,
+            target_session_id=target,
+            status="created",
+            metadata={"relay": True},
+        )
+        self.event_bus.emit(
+            "message.created", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence, sender_type="agent",
+            turn_id=turn.id,
+        )
+
         delivery, reason = await self.bus.enqueue(
             collaboration_id=collab.id,
             sender_session_id=turn.session_id,
@@ -482,13 +655,21 @@ class GroupOpsMixin:
             chain_depth=turn.chain_depth + 1,
             trace_id=turn.trace_id or turn.id,
             correlation_id=turn.correlation_id or turn.trace_id or turn.id,
+            message_id=message.id,
         )
         if delivery is None:
             self.event_bus.emit(
                 "group", None, status="relay_skipped", group_id=group.id,
-                reason=reason, target_session_id=target,
+                reason=reason, target_session_id=target, message_id=message.id,
             )
             return
+        self._conversations.attach_delivery(message.id, delivery.id, target_session_id=target)
+        self._conversations.update_status(message.id, "delivered")
+        self.event_bus.emit(
+            "message.delivered", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence,
+            delivery_id=delivery.id, target_session_id=target,
+        )
         if collab.task_id:
             task = self.repo.tasks.get(collab.task_id)
             if task is not None:
