@@ -808,9 +808,7 @@
    "method": "GET",
    "path": "/tasks/{}",
    "kind": "status",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "gap_reason": "任务页无单任务详情视图"
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
   },
   {
    "method": "GET",
@@ -852,9 +850,7 @@
    "method": "GET",
    "path": "/tasks/{}/sessions",
    "kind": "status",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "gap_reason": "跨会话归属无法核对"
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
   },
   {
    "method": "GET",
@@ -866,9 +862,7 @@
    "method": "GET",
    "path": "/tasks/{}/usage",
    "kind": "status",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "gap_reason": "任务用量无法核对"
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
   },
   {
    "method": "GET",
@@ -1062,27 +1056,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/tasks/{}",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "reason": "任务页无单任务详情视图"
-  },
-  {
-   "method": "GET",
-   "path": "/tasks/{}/sessions",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "reason": "跨会话归属无法核对"
-  },
-  {
-   "method": "GET",
-   "path": "/tasks/{}/usage",
-   "gap": "R2-G3",
-   "stage": "H3",
-   "reason": "任务用量无法核对"
   },
   {
    "method": "POST",
