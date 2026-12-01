@@ -156,9 +156,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.groupMentions, contains('s_b'));
 
-    // 输入并提交
+    // 输入并点发送按钮（统一 ChatComposer：Enter 换行，发送走圆形按钮）
     await tester.enterText(find.byType(TextField).last, '继续写');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('发送'));
+    // _submit 的 600ms 状态重置定时器需要时间推进
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
     final sent = history
