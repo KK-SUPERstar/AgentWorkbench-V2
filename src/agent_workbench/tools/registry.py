@@ -40,6 +40,7 @@ class ToolSpec:
     timeout_s: float | None = None
     parallel_safe: bool = True
     requires_collaboration: bool = False
+    requires_group: bool = False
     capability: str = "workspace"
     summary: str = ""
     source: str = "local"
@@ -135,11 +136,14 @@ class ToolRegistry:
         session: Any,
         workspace: Path | None,
         collaboration_mode: str | None,
+        group_mode: bool = False,
     ) -> list[ToolSpec]:
         """Resolve the specs a session may use, mirroring the old inline gates."""
         selected: list[ToolSpec] = []
         for spec in self._specs.values():
             if not spec.executable:
+                continue
+            if spec.requires_group and not group_mode:
                 continue
             if spec.requires_collaboration and collaboration_mode != "active":
                 continue
@@ -206,6 +210,7 @@ def build_default_registry() -> ToolRegistry:
         send_message,
     )
     from agent_workbench.tools.git_tools import git_diff
+    from agent_workbench.tools.group_tools import report_verdict
     from agent_workbench.tools.workspace_tools import (
         apply_patch,
         git_status,
@@ -276,6 +281,11 @@ def build_default_registry() -> ToolRegistry:
             requires_collaboration=True, side_effect=True,
             capability="collaboration",
             summary="Close the active collaboration.",
+        ),
+        ToolSpec(
+            name="report_verdict", func=report_verdict, requires_group=True,
+            side_effect=True, capability="collaboration",
+            summary="Submit the group's final acceptance verdict (last speaker only).",
         ),
     ])
     registry.register_source(ToolSource(

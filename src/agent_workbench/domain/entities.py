@@ -385,6 +385,12 @@ class AgentGroup:
     collaboration_id: str | None = None
     task_id: str | None = None
     ended_reason: str | None = None
+    # G1/G2：轮次与验收。round_no 从 0 开始，第一次从末位回到首位时变成 1。
+    round_no: int = 0
+    verdict: str | None = None  # None=未验收 | accepted | rejected
+    verdict_reason: str | None = None
+    retry_limit: int = 1
+    retry_count: int = 0
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
 
@@ -401,9 +407,30 @@ class AgentGroup:
             "collaboration_id": self.collaboration_id,
             "task_id": self.task_id,
             "ended_reason": self.ended_reason,
+            "round_no": self.round_no,
+            "verdict": self.verdict,
+            "verdict_reason": self.verdict_reason,
+            "retry_limit": self.retry_limit,
+            "retry_count": self.retry_count,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
+
+
+@dataclass(slots=True)
+class GroupInterjection:
+    """人工插话：不打断当前轮次，在下一个安全边界处理。"""
+
+    id: str
+    group_id: str
+    sender_id: str
+    content: str
+    message_id: str | None = None
+    mention_session_ids: tuple[str, ...] = ()
+    mode: str = "safe"  # safe | interrupt
+    status: str = "pending"  # pending | handled
+    created_at: str = field(default_factory=utc_now)
+    handled_at: str | None = None
 
 
 @dataclass(slots=True)

@@ -70,6 +70,7 @@ if (args.contains('--selftest')) {
     captureDir: _argValue(args, '--capture'),
     initialDialog: _argValue(args, '--dialog'),
     probe: _argValue(args, '--probe'),
+    initialGroup: _argValue(args, '--group'),
   ));
   if (args.contains('--crash-test')) {
     // Acceptance hook: raises a real framework error so the crash pipeline
@@ -156,6 +157,7 @@ class AgentWorkbenchApp extends StatefulWidget {
     this.captureDir,
     this.initialDialog,
     this.probe,
+    this.initialGroup,
   });
 
   /// Test hook: launch directly on a page (`--page=1..5`) for per-page capture.
@@ -171,6 +173,10 @@ class AgentWorkbenchApp extends StatefulWidget {
 
   /// Test hook: run one interaction (`--probe=palette|inspector|lang|theme|sidebar`).
   final String? probe;
+
+  /// Test hook: 直接选中某个群组（`--group=<group_id>`），用于群组详情页截图。
+  /// 与 `--page=5 --capture=<dir>` 配套：先等群组列表加载，再选，再截图。
+  final String? initialGroup;
 
 
   @override
@@ -192,8 +198,13 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
     _store.boot();
     if (widget.initialPage > 0) _store.setPage(widget.initialPage);
     if (widget.captureDir != null) {
-      _store.addListener(_tryCapture);
-      Timer(const Duration(seconds: 30), _tryCapture);
+      if (widget.initialGroup == null) {
+        _store.addListener(_tryCapture);
+        Timer(const Duration(seconds: 30), _tryCapture);
+      } else {
+        // 指定群组时：等列表加载 → 选中 → 再截图，避免截到空态/加载态。
+        _captureInitialGroup();
+      }
     }
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
@@ -206,6 +217,23 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
       },
     );
     _startPerfSampling();
+  }
+
+  /// 轮询等待群组列表就绪 → 选中目标群组 → 留出渲染时间后触发一次截图。
+  Future<void> _captureInitialGroup() async {
+    final target = widget.initialGroup;
+    if (target == null) return;
+    for (var attempt = 0; attempt < 60; attempt++) {
+      if (_store.groups.any((group) => group.id == target)) {
+        await _store.selectGroup(target);
+        await Future<void>.delayed(const Duration(seconds: 3));
+        await _tryCapture();
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    // 群组没出现也要落一张图，避免验收时"没有产物"无法判断。
+    await _tryCapture();
   }
 
   /// Samples Dart-side memory and event-loop lag into `perf.log` every 15s.

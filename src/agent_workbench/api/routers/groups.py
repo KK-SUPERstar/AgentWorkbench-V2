@@ -133,6 +133,7 @@ async def send_group_message(group_id: str, payload: GroupMessagePayload, servic
         payload.text,
         payload.mention_session_ids,
         payload.client_message_id,
+        payload.mode,
     )
     log.write("agent", "group_message_sent", group_id=group_id, sender=payload.sender_session_id,
               mentions=payload.mention_session_ids)

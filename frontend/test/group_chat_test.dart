@@ -8,6 +8,7 @@ import 'package:agent_workbench_ui/core/app_store.dart';
 import 'package:agent_workbench_ui/core/backend_supervisor.dart';
 import 'package:agent_workbench_ui/ui/pages/groups_page.dart';
 import 'package:agent_workbench_ui/ui/theme.dart';
+import 'package:agent_workbench_ui/ui/workbench/chat_cards.dart';
 
 /// 群组页 widget 测试。
 ///
@@ -52,11 +53,14 @@ void main() {
   late List<http.Request> history;
   late ApiClient api;
   late AppStore store;
+  /// 各用例可替换的群组消息体（轮次/验收分隔条、排队插话等）。
+  late String messagesBody;
 
   Widget host(Widget child) => _host(child);
 
   setUp(() async {
     history = <http.Request>[];
+    messagesBody = _messagesJson;
     var paused = false;
     client = MockClient((request) async {
       history.add(request);
@@ -84,7 +88,7 @@ void main() {
         return http.Response(_groupJson, 200, headers: json());
       }
       if (path == '/groups/grp_1/messages' && method == 'GET') {
-        return http.Response(_messagesJson, 200, headers: json());
+        return http.Response(messagesBody, 200, headers: json());
       }
       if (path == '/groups/grp_1/messages' && method == 'POST') {
         return http.Response('{"status":"queued","delivered":1,"targets":["s_b"]}', 200,
@@ -376,4 +380,109 @@ void main() {
     expect(history.where((r) => r.url.path == '/groups/grp_1/messages').length,
         greaterThan(1));
   });
+
+
+  testWidgets('group.task_completed 事件也要驱动刷新（验收徽标不能停在待验收）',
+      (tester) async {
+    await tester.pumpWidget(host(GroupsPage(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('接力群'));
+    await tester.pumpAndSettle();
+
+    final before = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+
+    store.debugDeliverSocketEvent({
+      'type': 'event',
+      'kind': 'group.task_completed',
+      'session_id': null,
+      'data': {
+        'group_id': 'grp_1',
+        'verdict': 'accepted',
+        'round_no': 2,
+      },
+    });
+    await tester.pumpAndSettle();
+
+    final after = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+    expect(after, greaterThan(before),
+        reason: 'group.task_completed 是独立事件名，必须同样触发刷新');
+  });
+
+
+  testWidgets('轮次/验收/重试系统消息渲染为分隔条，不混进 Agent 气泡', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    messagesBody = '{"items":['
+        '{"id":"m1","session_id":"s_user","sender":"用户","role":"user","kind":"group",'
+        '"content":"接力写诗","created_at":"2026-12-01T07:00:00Z"},'
+        '{"id":"m2","session_id":"s_a","sender":"Agent A","role":"agent","kind":"group",'
+        '"content":"第一句：青山隐隐","created_at":"2026-12-01T07:01:00Z"},'
+        '{"id":"m3","session_id":null,"sender":"系统","role":"agent","kind":"round",'
+        '"content":"第 1 轮开始","created_at":"2026-12-01T07:02:00Z"},'
+        '{"id":"m4","session_id":"s_b","sender":"Agent B","role":"agent","kind":"retry",'
+        '"content":"Agent B 本轮执行失败，第 1/2 次重试","created_at":"2026-12-01T07:03:00Z"},'
+        '{"id":"m5","session_id":null,"sender":"系统","role":"agent","kind":"verdict",'
+        '"content":"验收通过：末位成员判定任务完成","created_at":"2026-12-01T07:04:00Z"}],'
+        '"total":5}';
+
+    await tester.pumpWidget(host(GroupsPage(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('接力群'));
+    await tester.pumpAndSettle();
+
+    // 分隔条组件真的渲染出来，且文案来自系统消息
+    expect(find.byType(TimelineDivider), findsNWidgets(3));
+    expect(find.text('第 1 轮开始'), findsOneWidget);
+    expect(find.textContaining('次重试'), findsOneWidget);
+    expect(find.textContaining('验收通过'), findsWidgets);
+
+    // 系统态文本不得作为 Agent 气泡正文（MessageRenderer）重复出现
+    final bubbles = find.text('第 1 轮开始', findRichText: true);
+    expect(bubbles, findsOneWidget);
+  });
+
+  testWidgets('切到「立即打断」后发送，POST body 的 mode 变成 interrupt', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(host(GroupsPage(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('接力群'));
+    await tester.pumpAndSettle();
+
+    // 默认 safe：先确认一次默认值真的进了请求
+    await tester.enterText(find.byType(TextField).last, '第一条插话');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('插话：排队等下一棒'));
+    await tester.pumpAndSettle();
+    expect(store.groupInterjectMode, 'interrupt');
+
+    await tester.enterText(find.byType(TextField).last, '打断这条');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    final sent = history
+        .where((r) => r.url.path == '/groups/grp_1/messages' && r.method == 'POST')
+        .toList();
+    expect(sent, hasLength(2));
+    expect(sent.first.body, contains('"mode":"safe"'));
+    expect(sent.last.body, contains('"mode":"interrupt"'));
+  });
 }
+
+

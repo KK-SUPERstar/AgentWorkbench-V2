@@ -266,9 +266,10 @@ class CollaborationService(ServiceBase):
 
     async def send_group_message(self, group_id: str, sender_session_id: str, text: str,
                                  mention_session_ids: list[str] | None = None,
-                                 client_message_id: str | None = None):
+                                 client_message_id: str | None = None,
+                                 mode: str = "safe"):
         return await self.runtime.send_group_message(
-            group_id, sender_session_id, text, mention_session_ids, client_message_id
+            group_id, sender_session_id, text, mention_session_ids, client_message_id, mode
         )
 
     async def start_group(self, group_id: str):

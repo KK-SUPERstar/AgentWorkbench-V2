@@ -682,6 +682,19 @@ class TurnRepository:
         row = self.db.query_one("SELECT * FROM turns WHERE id=?", (turn_id,))
         return _turn(row) if row else None
 
+    def last_completed_speaker(self, collaboration_id: str) -> str | None:
+        """协作里最后一棒成功完成的发言者（崩溃恢复用它定位"下一棒"）。
+
+        不能按 `turns.seq` 排序：seq 是**会话内**序号，两人交替发言时天然并列，
+        跨会话比较会退化成按插入顺序取，恢复几乎总是重跑先插入的成员。
+        """
+        row = self.db.query_one(
+            "SELECT session_id FROM turns WHERE collaboration_id=? AND status=? "
+            "ORDER BY COALESCE(finished_at, created_at) DESC, rowid DESC LIMIT 1",
+            (collaboration_id, "completed"),
+        )
+        return row["session_id"] if row else None
+
     def list_by_session(self, session_id: str, limit: int = 100) -> list[Turn]:
         rows = self.db.query(
             "SELECT * FROM turns WHERE session_id=? ORDER BY seq DESC LIMIT ?",
@@ -1148,6 +1161,11 @@ class DeliveryRepository:
             row = conn.execute("SELECT * FROM deliveries WHERE id=?", (delivery_id,)).fetchone()
         return (_delivery(row) if row else None), "ok"
 
+    def get(self, delivery_id: str) -> Delivery | None:
+        """按 id 读取投递：接力推进需要读 causation_id 判断"@ 临时插入"。"""
+        row = self.db.query_one("SELECT * FROM deliveries WHERE id=?", (delivery_id,))
+        return _delivery(row) if row else None
+
     def claim_next(self, recipient_session_id: str) -> Delivery | None:
         now = utc_now()
         with self.db.transaction() as conn:
@@ -1246,6 +1264,14 @@ class DeliveryRepository:
     def get(self, delivery_id: str) -> Delivery | None:
         row = self.db.query_one("SELECT * FROM deliveries WHERE id=?", (delivery_id,))
         return _delivery(row) if row else None
+
+    def exists_causation(self, collaboration_id: str, causation_id: str) -> bool:
+        """同一 causation 的投递是否已存在（重启恢复的幂等键）。"""
+        row = self.db.query_one(
+            "SELECT 1 FROM deliveries WHERE collaboration_id=? AND causation_id=? LIMIT 1",
+            (collaboration_id, causation_id),
+        )
+        return row is not None
 
     def list_for_message(self, message_id: str) -> list[Delivery]:
         rows = self.db.query(
@@ -2567,13 +2593,19 @@ class AgentGroupRepository:
                 """
                 INSERT INTO agent_groups(
                     id, name, objective, status, workspace_path, speak_policy, max_rounds,
-                    auto_relay, collaboration_id, task_id, ended_reason, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    auto_relay, collaboration_id, task_id, ended_reason, created_at, updated_at,
+                    round_no, verdict, verdict_reason, retry_limit, retry_count
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     group.id, group.name, group.objective, group.status, group.workspace_path,
                     group.speak_policy, max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
                     group.collaboration_id, group.task_id, group.ended_reason, now, now,
+                    max(0, int(getattr(group, "round_no", 0) or 0)),
+                    getattr(group, "verdict", None),
+                    getattr(group, "verdict_reason", None),
+                    max(0, int(getattr(group, "retry_limit", 1) or 0)),
+                    max(0, int(getattr(group, "retry_count", 0) or 0)),
                 ),
             )
         group.created_at = now
@@ -2597,13 +2629,20 @@ class AgentGroupRepository:
         self.db.execute(
             """
             UPDATE agent_groups SET name=?, objective=?, status=?, workspace_path=?, speak_policy=?,
-                max_rounds=?, auto_relay=?, collaboration_id=?, task_id=?, ended_reason=?, updated_at=?
+                max_rounds=?, auto_relay=?, collaboration_id=?, task_id=?, ended_reason=?,
+                round_no=?, verdict=?, verdict_reason=?, retry_limit=?, retry_count=?, updated_at=?
             WHERE id=?
             """,
             (
                 group.name, group.objective, group.status, group.workspace_path, group.speak_policy,
                 max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
-                group.collaboration_id, group.task_id, group.ended_reason, utc_now(), group.id,
+                group.collaboration_id, group.task_id, group.ended_reason,
+                max(0, int(getattr(group, "round_no", 0) or 0)),
+                getattr(group, "verdict", None),
+                getattr(group, "verdict_reason", None),
+                max(0, int(getattr(group, "retry_limit", 1) or 0)),
+                max(0, int(getattr(group, "retry_count", 0) or 0)),
+                utc_now(), group.id,
             ),
         )
         group.updated_at = utc_now()
@@ -2649,6 +2688,42 @@ class AgentGroupRepository:
                     (index, group_id, session_id),
                 )
 
+    # ---- 人工插话（G3） -------------------------------------------------
+    def add_interjection(self, item) -> object:
+        import json as _json
+
+        self.db.execute(
+            """
+            INSERT INTO group_interjections(
+                id, group_id, message_id, sender_id, content, mention_session_ids,
+                mode, status, created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                item.id, item.group_id, item.message_id, item.sender_id, item.content,
+                _json.dumps(list(item.mention_session_ids), ensure_ascii=False),
+                item.mode, item.status, item.created_at,
+            ),
+        )
+        return item
+
+    def pending_interjections(self, group_id: str, *, limit: int = 20) -> list:
+        rows = self.db.query(
+            """
+            SELECT * FROM group_interjections
+            WHERE group_id=? AND status='pending'
+            ORDER BY created_at ASC LIMIT ?
+            """,
+            (group_id, max(1, int(limit))),
+        )
+        return [_group_interjection(r) for r in rows]
+
+    def mark_interjection_handled(self, interjection_id: str) -> None:
+        self.db.execute(
+            "UPDATE group_interjections SET status='handled', handled_at=? WHERE id=?",
+            (utc_now(), interjection_id),
+        )
+
 
 def _agent_group(row):
     from agent_workbench.domain.entities import AgentGroup
@@ -2659,6 +2734,35 @@ def _agent_group(row):
         max_rounds=int(row["max_rounds"] or 0), auto_relay=bool(row["auto_relay"]),
         collaboration_id=row["collaboration_id"], task_id=row["task_id"],
         ended_reason=row["ended_reason"], created_at=row["created_at"], updated_at=row["updated_at"],
+        round_no=int(row["round_no"] or 0) if "round_no" in row.keys() else 0,
+        verdict=row["verdict"] if "verdict" in row.keys() else None,
+        verdict_reason=row["verdict_reason"] if "verdict_reason" in row.keys() else None,
+        retry_limit=int(row["retry_limit"] or 0) if "retry_limit" in row.keys() else 1,
+        retry_count=int(row["retry_count"] or 0) if "retry_count" in row.keys() else 0,
+    )
+
+
+def _group_interjection(row):
+    import json as _json
+
+    from agent_workbench.domain.entities import GroupInterjection
+
+    raw = row["mention_session_ids"]
+    try:
+        mentions = tuple(_json.loads(raw)) if raw else ()
+    except Exception:  # noqa: BLE001
+        mentions = ()
+    return GroupInterjection(
+        id=row["id"],
+        group_id=row["group_id"],
+        sender_id=row["sender_id"],
+        content=row["content"],
+        message_id=row["message_id"],
+        mention_session_ids=mentions,
+        mode=row["mode"],
+        status=row["status"],
+        created_at=row["created_at"],
+        handled_at=row["handled_at"],
     )
 
 
@@ -2700,3 +2804,4 @@ class Repository:
         self.turn_errors = TurnErrorRepository(db)
         self.harness = HarnessRepository(db)
         self.session_deletions = SessionDeletionRepository(db)
+

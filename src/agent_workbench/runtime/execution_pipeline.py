@@ -224,6 +224,24 @@ class ExecutionPipeline:
                 memory_context = await self.memory.context(session_id=session.id, task_id=turn.task_id)
             except Exception as exc:  # noqa: BLE001
                 self.event_bus.emit("error", self.session_id, message=f"记忆注入失败：{redact(str(exc))}")
+        # G2：群组会话注入验收回调；单聊/普通协作保持 None，report_verdict 不暴露。
+        group = (
+            self.manager._group_for_collaboration(collaboration.collaboration_id)
+            if collaboration is not None else None
+        )
+        group_is_last_speaker = False
+        group_verdict = None
+        if group is not None:
+            speakers = [
+                m.session_id for m in self.repo.groups.members(group.id) if m.role != "user"
+            ]
+            group_is_last_speaker = bool(speakers) and speakers[-1] == session.id
+
+            async def _report(accepted: bool, reason: str) -> dict[str, Any]:
+                return self.manager.record_group_verdict(group.id, session.id, accepted, reason)
+
+            group_verdict = _report
+
         deps = SessionDeps(
             session_id=session.id,
             session_name=session.name,
@@ -240,6 +258,9 @@ class ExecutionPipeline:
             turn_id=turn.id,
             agent_id=session.agent_id or "",
             read_advice=self.on_read_advice,
+            group_id=group.id if group is not None else None,
+            group_verdict=group_verdict,
+            group_is_last_speaker=group_is_last_speaker,
         )
         host._read_advice_seen = set()
         conversation = (

@@ -405,11 +405,13 @@ final stopwatch = Stopwatch()..start();
     String senderSessionId,
     String text, {
     List<String> mentionSessionIds = const [],
+    String mode = 'safe',
   }) async =>
       _map(await post('/groups/$id/messages', body: {
         'sender_session_id': senderSessionId,
         'text': text,
         'mention_session_ids': mentionSessionIds,
+        'mode': mode,
       }));
 
   Future<Map<String, dynamic>> startGroup(String id) async =>

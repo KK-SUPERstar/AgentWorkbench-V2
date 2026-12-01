@@ -297,8 +297,18 @@ async def test_max_rounds_and_single_speaker(tmp_path):
         assert len(_deliveries(repo, group)) == 1
         turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "turn_b1")
         await manager.on_turn_completed(None, turn_b, "输出", None)
-        # max_rounds=1：第一棒投递后已达上限，不再接力
-        assert len(_deliveries(repo, group)) == 1
+        # max_rounds=1 是"1 轮"（A、B 各说一次）：回绕后允许跑满本轮，
+        # 回到起点时才停，所以这里是 2 跳 2 条投递，而不是按跳数掐断。
+        assert len(_deliveries(repo, group)) == 2
+        updated = repo.groups.get(group.id)
+        assert updated.round_no == 1
+        assert updated.status == "active", "第 1 轮刚开跑，还没到收尾时机"
+
+        turn_a2 = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "turn_a2")
+        await manager.on_turn_completed(None, turn_a2, "输出", None)
+        turn_b2 = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "turn_b2")
+        await manager.on_turn_completed(None, turn_b2, "输出", None)
+        # 第 1 轮已跑满，再次回绕时触发上限收尾
         assert repo.groups.get(group.id).ended_reason == "max_rounds"
         assert repo.groups.get(group.id).status == "ended"
 
@@ -403,5 +413,506 @@ async def test_group_messages_shared_stream(tmp_path):
         assert [r["role"] for r in rows] == ["user", "agent"]
         assert rows[0]["sender"] == "用户"
         assert rows[1]["sender"] == "s_a"
+    finally:
+        await manager.shutdown()
+
+# ---- G1/G2/G3：轮次、验收、插话、恢复 -------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_round_increments_only_on_wrap(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_a1")
+        await manager.on_turn_completed(None, turn_a, "A1", None)
+        assert repo.groups.get(group.id).round_no == 0
+
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_b1")
+        await manager.on_turn_completed(None, turn_b, "B1", None)
+        # B（末位）→ A（首位）= 进入第 1 轮
+        assert repo.groups.get(group.id).round_no == 1
+        rows = manager.group_messages(group.id)
+        system = [r for r in rows if r["kind"] == "round"]
+        assert any("第 1 轮开始" in r["content"] for r in system), rows
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_verdict_only_last_speaker_can_report(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        denied = manager.record_group_verdict(group.id, "s_a", True, "A 认为通过")
+        assert denied["status"] == "denied"
+        assert denied["expected_session_id"] == "s_b"
+
+        ok = manager.record_group_verdict(group.id, "s_b", False, "缺少回归测试")
+        assert ok["status"] == "ok" and ok["verdict"] == "rejected"
+        assert repo.groups.get(group.id).verdict_reason == "缺少回归测试"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_accepted_verdict_ends_group_without_relay(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.record_group_verdict(group.id, "s_b", True, "验收通过")
+
+        before = len(_deliveries(repo, group))
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_b_ok")
+        await manager.on_turn_completed(None, turn_b, "全部完成", None)
+
+        assert len(_deliveries(repo, group)) == before, "验收通过后不得再接力"
+        updated = repo.groups.get(group.id)
+        assert updated.status == "ended"
+        assert updated.ended_reason == "accepted"
+        assert updated.auto_relay is False
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_interjection_is_queued_while_a_turn_is_running(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        # 模拟 A 正在执行：控制器据此判断"插话不能新开一条链"。
+        manager._running_group_speaker = lambda _group: "s_a"
+
+        result = await manager.send_group_message(
+            group.id, "s_user", "另外补一个异常退出场景", mode="safe",
+        )
+        assert result["status"] == "queued_interjection"
+        assert result["running_session_id"] == "s_a"
+        assert _deliveries(repo, group) == [], "安全插话不应立刻产生投递"
+        pending = repo.groups.pending_interjections(group.id)
+        assert len(pending) == 1 and pending[0].content.startswith("另外补一个")
+
+        # 下一棒派发时把插话拼进输入，并标记已处理
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_a2")
+        await manager.on_turn_completed(None, turn_a, "A2", None)
+        deliveries = _deliveries(repo, group)
+        assert any("另外补一个异常退出场景" in d.body for d in deliveries)
+        assert repo.groups.pending_interjections(group.id) == []
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_recover_active_groups_resumes_chain(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        recovered = await manager.recover_active_groups()
+        assert group.id in recovered
+        deliveries = _deliveries(repo, group)
+        assert len(deliveries) == 1
+        assert deliveries[0].recipient_session_id == "s_a"
+        assert deliveries[0].causation_id.startswith("recover:")
+
+        # 幂等：同一轮次重复恢复不会双发
+        await manager.recover_active_groups()
+        assert len(_deliveries(repo, group)) == 1
+    finally:
+        await manager.shutdown()
+
+@pytest.mark.asyncio
+async def test_failed_turn_retries_same_speaker_then_stops(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        group.retry_limit = 2
+        repo.groups.update(group)
+
+        async def _failed_turn(turn_id):
+            turn = repo.turns.create(
+                turn_id=turn_id, session_id="s_a", trigger="delivery",
+                collaboration_id=group.collaboration_id, task_id=group.task_id,
+                chain_depth=1, trace_id=f"trace_{turn_id}", correlation_id=f"trace_{turn_id}",
+                root_turn_id=turn_id, status="failed",
+            )
+            return turn
+
+        turn1 = await _failed_turn("t_a_fail1")
+        assert await manager.on_group_turn_failed(turn1, RuntimeError("模型 500")) == "retried"
+        deliveries = [d for d in _deliveries(repo, group) if d.recipient_session_id == "s_a"]
+        assert len(deliveries) == 1, "失败的一棒要原地重跑，不能跳给下一位"
+        assert deliveries[0].causation_id.startswith("retry:")
+
+        turn2 = await _failed_turn("t_a_fail2")
+        assert await manager.on_group_turn_failed(turn2, RuntimeError("模型 500")) == "retried"
+        turn3 = await _failed_turn("t_a_fail3")
+        assert await manager.on_group_turn_failed(turn3, RuntimeError("模型 500")) == "stopped"
+        updated = repo.groups.get(group.id)
+        assert updated.status == "stopped"
+        assert updated.ended_reason == "retry_exhausted"
+
+        rows = manager.group_messages(group.id)
+        assert any(r["kind"] == "retry" and "停止接力" in r["content"] for r in rows)
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_successful_turn_resets_retry_counter(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        group.retry_limit = 3
+        repo.groups.update(group)
+        turn = repo.turns.create(
+            turn_id="t_a_failX", session_id="s_a", trigger="delivery",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            chain_depth=1, trace_id="trace_x", correlation_id="trace_x",
+            root_turn_id="t_a_failX", status="failed",
+        )
+        await manager.on_group_turn_failed(turn, RuntimeError("超时"))
+        assert repo.groups.get(group.id).retry_count == 1
+
+        ok = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_a_ok")
+        await manager.on_turn_completed(None, ok, "A 好了", None)
+        assert repo.groups.get(group.id).retry_count == 0
+    finally:
+        await manager.shutdown()
+
+@pytest.mark.asyncio
+async def test_retry_backoff_can_be_skipped_and_still_retries(tmp_path, monkeypatch):
+    import agent_workbench.runtime.group_ops as group_ops
+
+    monkeypatch.setattr(group_ops, "RETRY_BACKOFF_BASE_S", 0.0)
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        group.retry_limit = 1
+        repo.groups.update(group)
+        turn = repo.turns.create(
+            turn_id="t_backoff", session_id="s_a", trigger="delivery",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            chain_depth=1, trace_id="trace_bo", correlation_id="trace_bo",
+            root_turn_id="t_backoff", status="failed",
+        )
+        assert await manager.on_group_turn_failed(turn, RuntimeError("429")) == "retried"
+        assert len(_deliveries(repo, group)) == 1
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_mention_turn_returns_to_original_position(tmp_path, monkeypatch):
+    """@ 临时插入：B 被 @ 补一次发言后，链回到本来该轮到的 A，且不推进轮次。"""
+    import agent_workbench.runtime.group_ops as group_ops
+
+    monkeypatch.setattr(group_ops, "RETRY_BACKOFF_BASE_S", 0.0)
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        # 用户 @B（此时 A 才是本应轮到的人）
+        sent = await manager.send_group_message(
+            group.id, "s_user", "B 你先看一下", ["s_b"],
+        )
+        assert sent["status"] == "queued"
+        mention_delivery = next(
+            d for d in _deliveries(repo, group)
+            if d.recipient_session_id == "s_b" and (d.causation_id or "").startswith("mention:")
+        )
+        assert mention_delivery.causation_id == f"mention:{group.id}:s_a"
+
+        # B 完成 → 必须回到 A，而不是按 B 的下一棒绕回 B/A 之外的人
+        turn_b = repo.turns.create(
+            turn_id="t_mention_b", session_id="s_b", trigger="delivery",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            source_delivery_id=mention_delivery.id,
+            chain_depth=1, trace_id="trace_mb", correlation_id="trace_mb",
+            root_turn_id="t_mention_b", status="completed",
+        )
+        await manager.on_turn_completed(None, turn_b, "B 的补充", None)
+        after = _deliveries(repo, group)
+        assert any(
+            d.recipient_session_id == "s_a" and not (d.causation_id or "").startswith("mention:")
+            for d in after
+        ), f"被 @ 的成员说完后必须回到原位置，实际投递={[(d.recipient_session_id, d.causation_id) for d in after]}"
+        assert repo.groups.get(group.id).round_no == 0, "@ 临时插入不应推进轮次"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_round_completed_event_is_distinct_from_task_completed(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    kinds: list[str] = []
+    try:
+        original = manager.event_bus.emit
+
+        def _spy(kind, session_id=None, **data):
+            kinds.append(kind)
+            return original(kind, session_id, **data)
+
+        manager.event_bus.emit = _spy  # type: ignore[method-assign]
+        group = await _make_group(repo, manager)
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_rc_a")
+        await manager.on_turn_completed(None, turn_a, "A", None)
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_rc_b")
+        await manager.on_turn_completed(None, turn_b, "B", None)
+        assert "group.round_completed" in kinds
+        assert "group.task_completed" not in kinds, "没验收通过就不能报任务完成"
+
+        manager.record_group_verdict(group.id, "s_b", True, "通过")
+        turn_a2 = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_rc_a2")
+        await manager.on_turn_completed(None, turn_a2, "A2", None)
+        turn_b2 = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_rc_b2")
+        await manager.on_turn_completed(None, turn_b2, "B2", None)
+        assert "group.task_completed" in kinds
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_accepted_with_empty_output_still_ends_group(tmp_path):
+    """末位成员提交通过但正文为空：仍必须收尾，不能停在 accepted+active。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.record_group_verdict(group.id, "s_b", True, "已经做完")
+        before = len(_deliveries(repo, group))
+
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_empty_b")
+        await manager.on_turn_completed(None, turn_b, "   ", None)
+
+        assert len(_deliveries(repo, group)) == before, "空输出也不得继续派活"
+        updated = repo.groups.get(group.id)
+        assert updated.status == "ended" and updated.ended_reason == "accepted"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_accepted_then_failure_is_not_retried(tmp_path):
+    """先提交通过、随后这一轮才报错：验收优先，不许退化成失败重试。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.record_group_verdict(group.id, "s_b", True, "通过")
+        before = len(_deliveries(repo, group))
+
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_acc_fail")
+        repo.turns.finish(turn_b.id, "failed", error="boom")
+        turn_b = repo.turns.get(turn_b.id)
+        result = await manager.on_group_turn_failed(turn_b, RuntimeError("boom"))
+
+        assert result == "stopped:accepted"
+        assert len(_deliveries(repo, group)) == before
+        updated = repo.groups.get(group.id)
+        assert updated.status == "ended" and updated.ended_reason == "accepted"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_user_message_in_turn_boundary_gap_is_queued(tmp_path):
+    """上一棒投递已入队但还没开跑：此时插话必须排队，不能另起并行链。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_gap_a")
+        await manager.on_turn_completed(None, turn_a, "A 的输出", None)
+        before = len(_deliveries(repo, group))
+        assert before == 1, "A 完成后应先给 B 入队一条接力投递"
+
+        result = await manager.send_group_message(
+            group.id, "s_user", "补充一句要求", mode="interrupt",
+        )
+
+        assert result["status"] == "queued_interjection", result
+        assert len(_deliveries(repo, group)) == before, "空窗期插话不得新增投递"
+        pending = repo.groups.pending_interjections(group.id)
+        assert len(pending) == 1 and pending[0].content == "补充一句要求"
+    finally:
+        await manager.shutdown()
+
+
+
+@pytest.mark.asyncio
+async def test_user_mirror_turn_does_not_double_dispatch(tmp_path):
+    """用户会话的 trigger=user 镜像轮次不能当成接力的一棒。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        before = len(_deliveries(repo, group))
+        mirror = repo.turns.create(
+            turn_id="turn_user_mirror", session_id="s_user", trigger="user",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            chain_depth=1, trace_id="t_mirror", correlation_id="t_mirror",
+            root_turn_id="turn_user_mirror", status="completed",
+        )
+        await manager.on_turn_completed(None, mirror, "用户会话自己的回复", None)
+
+        assert len(_deliveries(repo, group)) == before, "镜像轮次不得再派首棒"
+        messages = repo.conversations.latest(f"group:{group.id}", limit=50) if hasattr(repo, "conversations") else []
+        assert all(m.sender_id != "s_user" for m in messages), "用户回复不能被写成群组 agent 消息"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_accepted_closes_collaboration_and_task(tmp_path):
+    """accepted 之后协作与任务必须一起收尾，不能一直挂 running。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.record_group_verdict(group.id, "s_b", True, "好了")
+        turn_b = await _completed_turn(repo, "s_b", group.collaboration_id, group.task_id, "t_acc_close")
+        await manager.on_turn_completed(None, turn_b, "完成", None)
+
+        collab = repo.collaborations.get(group.collaboration_id)
+        task = repo.tasks.get(group.task_id)
+        assert collab.status == "ended", collab.status
+        assert task is not None and task.status in ("cancelled", "finished"), task.status
+        assert repo.deliveries.list_pending() == [], "验收通过后不得留有排队投递"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_interjection_mention_target_gets_a_turn(tmp_path):
+    """运行中 safe 模式 @ 某人：下一棒要额外给被 @ 者投一条 mention 投递。"""
+    repo = _repo(tmp_path)
+    _sessions(repo, ids=("s_user", "s_a", "s_b", "s_c"))
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager, members=("s_user", "s_a", "s_b", "s_c"))
+        from agent_workbench.domain.entities import GroupInterjection
+        from agent_workbench.utils.ids import new_id
+
+        repo.groups.add_interjection(GroupInterjection(
+            id=new_id("gij"), group_id=group.id, sender_id="s_user",
+            content="顺带请 C 也看一下", message_id=None,
+            mention_session_ids=("s_c",), mode="safe",
+        ))
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_gij_a")
+        await manager.on_turn_completed(None, turn_a, "A 的输出", None)
+
+        causes = [(d.recipient_session_id, d.causation_id) for d in _deliveries(repo, group)]
+        assert any(
+            recipient == "s_c" and (cause or "").startswith("mention-extra:")
+            for recipient, cause in causes
+        ), causes
+        assert repo.groups.pending_interjections(group.id) == [], "投递成功后插话应被标记已处理"
+
+        # 旁支那一棒跑完不得再派一棒，也不得推进轮次（否则同一个人跑两次）。
+        extra = next(
+            d for d in _deliveries(repo, group)
+            if (d.causation_id or "").startswith("mention-extra:")
+        )
+        before = len(_deliveries(repo, group))
+        turn_c = repo.turns.create(
+            turn_id="t_extra_c", session_id="s_c", trigger="delivery",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            source_delivery_id=extra.id, chain_depth=1,
+            trace_id="t_extra_c", correlation_id="t_extra_c",
+            root_turn_id="t_extra_c", status="completed",
+        )
+        await manager.on_turn_completed(None, turn_c, "C 的补充", None)
+        assert len(_deliveries(repo, group)) == before, "旁支点名不得再产生投递"
+        assert repo.groups.get(group.id).round_no == 0, "旁支点名不得推进轮次"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_pause_and_resume_denied_on_terminal_group(tmp_path):
+    """终态群组不允许 pause/resume 复活。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.stop_group(group.id)
+        with pytest.raises(ValueError):
+            manager.pause_group(group.id)
+        with pytest.raises(ValueError):
+            await manager.resume_group(group.id)
+        assert repo.groups.get(group.id).status == "stopped"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_recover_resumes_after_last_speaker_and_is_idempotent(tmp_path):
+    """崩溃恢复要接在最后一棒之后，且重复调用不重复投递。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "t_rec_a")
+        await manager.on_turn_completed(None, turn_a, "A 完成", None)
+        # 模拟 A→B 的投递在崩溃中丢失
+        for item in repo.deliveries.list_by_task(group.task_id):
+            repo.deliveries.mark_completed(item.id)
+
+        recovered = await manager.recover_active_groups()
+        assert recovered == [group.id]
+        fresh = [d for d in repo.deliveries.list_by_task(group.task_id)]
+        assert fresh[-1].recipient_session_id == "s_b", [d.recipient_session_id for d in fresh]
+
+        again = await manager.recover_active_groups()
+        assert again == [], "第二次恢复不得重复投递"
+    finally:
+        await manager.shutdown()
+
+
+
+@pytest.mark.asyncio
+async def test_recover_target_after_two_rounds_uses_finish_time(tmp_path):
+    """两轮交替后最后一棒是 B：恢复必须派给 A，不能被会话内 seq 并列带偏。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        seq = [("s_a", "t_r_a1"), ("s_b", "t_r_b1"), ("s_a", "t_r_a2"), ("s_b", "t_r_b2")]
+        for session_id, turn_id in seq:
+            await _completed_turn(repo, session_id, group.collaboration_id, group.task_id, turn_id)
+        for item in repo.deliveries.list_by_task(group.task_id):
+            repo.deliveries.mark_completed(item.id)
+
+        recovered = await manager.recover_active_groups()
+        assert recovered == [group.id]
+        last = repo.deliveries.list_by_task(group.task_id)[-1]
+        assert last.recipient_session_id == "s_a", last.recipient_session_id
     finally:
         await manager.shutdown()
