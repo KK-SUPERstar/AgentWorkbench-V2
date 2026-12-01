@@ -1701,6 +1701,14 @@ class TurnErrorRepository:
         )
         return self._row(row) if row else None
 
+    def list_recent_for_session(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM turn_errors WHERE session_id=? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (session_id, max(1, int(limit))),
+        )
+        return [self._row(r) for r in rows]
+
     def list_recent(self, limit: int = 200) -> list[dict[str, Any]]:
         rows = self.db.query(
             "SELECT * FROM turn_errors ORDER BY created_at DESC, rowid DESC LIMIT ?",
@@ -2256,6 +2264,226 @@ class MemoryRepository:
         self.settings = MemorySettingRepository(db)
 
 
+class HarnessRepository:
+    """H1 diagnostics tables: guard events and per-engine settings.
+
+    R2.3: these two queries used to live in ``AppService`` with inline SQL. The
+    application layer must not own SQL, and the SQL must not move with a method
+    into a domain service either — so it lives here once.
+    """
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def guard_events(
+        self,
+        session_id: str | None = None,
+        turn_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM harness_guard_events WHERE 1=1"
+        params: list[Any] = []
+        if session_id:
+            sql += " AND session_id=?"
+            params.append(session_id)
+        if turn_id:
+            sql += " AND turn_id=?"
+            params.append(turn_id)
+        sql += " ORDER BY at DESC, rowid DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return [
+            {
+                "id": row["id"],
+                "session_id": row["session_id"],
+                "turn_id": row["turn_id"],
+                "kind": row["kind"],
+                "tool_name": row["tool_name"],
+                "fingerprint": row["fingerprint"],
+                "count": int(row["count"] or 1),
+                "detail": _loads(row["detail_json"], {}),
+                "at": row["at"],
+            }
+            for row in self.db.query(sql, params)
+        ]
+
+    def settings(self, engine: str) -> dict[str, Any]:
+        rows = self.db.query(
+            "SELECT key, value_json, updated_at FROM harness_settings WHERE engine=?",
+            (engine,),
+        )
+        return {row["key"]: _loads(row["value_json"], None) for row in rows}
+
+    def set_setting(self, engine: str, key: str, value: Any) -> None:
+        self.db.execute(
+            """
+            INSERT INTO harness_settings(engine, key, value_json, updated_at)
+            VALUES (?,?,?,?)
+            ON CONFLICT(engine, key) DO UPDATE SET
+                value_json=excluded.value_json, updated_at=excluded.updated_at
+            """,
+            (engine, key, _dumps(value), utc_now()),
+        )
+
+
+class SessionDeletionRepository:
+    """Bookkeeping and the single destructive transaction of session deletion.
+
+    ``finish`` is one transaction on purpose: reassigning collaboration members,
+    dropping events and deleting the session row must not be observable half
+    done. Keeping the whole transaction here also means the application layer
+    never spells out DELETE FROM sessions.
+    """
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def pending(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.db.query(
+            "SELECT * FROM session_deletions WHERE completed_at IS NULL"
+        )]
+
+    def exists(self, session_id: str) -> bool:
+        return bool(self.db.scalar(
+            "SELECT 1 FROM session_deletions WHERE session_id=?", (session_id,)
+        ))
+
+    def ensure(self, session_id: str, keep_flag: int) -> None:
+        self.db.execute(
+            "INSERT OR IGNORE INTO session_deletions(session_id, keep_memory) VALUES (?,?)",
+            (session_id, keep_flag),
+        )
+
+    def keep_memory_choice(self, session_id: str) -> Any:
+        return self.db.scalar(
+            "SELECT keep_memory FROM session_deletions WHERE session_id=?", (session_id,)
+        )
+
+    def add_archive(
+        self,
+        session_id: str,
+        name: str,
+        agent_name: str,
+        workspace_path: str,
+        files_json: str,
+    ) -> None:
+        self.db.execute(
+            "INSERT OR IGNORE INTO archived_session_memories VALUES (?,?,?,?,?)",
+            (session_id, name, agent_name, workspace_path, files_json),
+        )
+
+    def collaboration_ids(self, session_id: str) -> list[str]:
+        return [
+            row["collaboration_id"]
+            for row in self.db.query(
+                "SELECT collaboration_id FROM collaboration_members WHERE session_id=?",
+                (session_id,),
+            )
+        ]
+
+    def finish(self, session_id: str) -> None:
+        with self.db.transaction() as conn:
+            # The original pair are required foreign keys. Preserve the remaining
+            # graph of a multi-member collaboration and pause it for review.
+            for group in conn.execute(
+                "SELECT * FROM collaborations WHERE initiator_session_id=? OR partner_session_id=?",
+                (session_id, session_id),
+            ).fetchall():
+                surviving = [
+                    row[0] for row in conn.execute(
+                        "SELECT session_id FROM collaboration_members "
+                        "WHERE collaboration_id=? AND session_id<>? ORDER BY created_at,session_id",
+                        (group["id"], session_id),
+                    )
+                ]
+                if len(surviving) >= 2:
+                    initiator, partner = group["initiator_session_id"], group["partner_session_id"]
+                    if initiator == session_id:
+                        initiator = next(member for member in surviving if member != partner)
+                    else:
+                        partner = next(member for member in surviving if member != initiator)
+                    conn.execute(
+                        "UPDATE collaborations SET initiator_session_id=?,partner_session_id=?,"
+                        "status=CASE WHEN status='running' THEN 'paused' ELSE status END WHERE id=?",
+                        (initiator, partner, group["id"]),
+                    )
+            supervisors = conn.execute("SELECT value FROM settings WHERE key='supervisors'").fetchone()
+            if supervisors:
+                configs = [c for c in json.loads(supervisors["value"]) if c.get("session_id") != session_id]
+                for config in configs:
+                    config["target_session_ids"] = [
+                        s for s in config.get("target_session_ids", []) if s != session_id
+                    ]
+                conn.execute("UPDATE settings SET value=? WHERE key='supervisors'", (_dumps(configs),))
+            for sub in conn.execute("SELECT id,source_session_ids_json FROM session_subscriptions").fetchall():
+                sources = json.loads(sub["source_session_ids_json"])
+                if session_id in sources:
+                    remaining = [source for source in sources if source != session_id]
+                    if remaining:
+                        conn.execute(
+                            "UPDATE session_subscriptions SET source_session_ids_json=? WHERE id=?",
+                            (_dumps(remaining), sub["id"]),
+                        )
+                    else:
+                        conn.execute("DELETE FROM session_subscriptions WHERE id=?", (sub["id"],))
+            conn.execute(
+                "DELETE FROM session_inbox WHERE event_seq IN (SELECT seq FROM session_events "
+                "WHERE session_id=? OR source_session_id=?)",
+                (session_id, session_id),
+            )
+            conn.execute(
+                "DELETE FROM session_wake_ledger WHERE event_id IN (SELECT event_id FROM session_events "
+                "WHERE session_id=? OR source_session_id=?)",
+                (session_id, session_id),
+            )
+            conn.execute(
+                "DELETE FROM session_events WHERE session_id=? OR source_session_id=?",
+                (session_id, session_id),
+            )
+            conn.execute(
+                "DELETE FROM recovery_actions WHERE delivery_id IN (SELECT id FROM deliveries "
+                "WHERE sender_session_id=? OR recipient_session_id=? OR collaboration_id IN "
+                "(SELECT id FROM collaborations WHERE initiator_session_id=? OR partner_session_id=?))",
+                (session_id,) * 4,
+            )
+            conn.execute(
+                "DELETE FROM deliveries WHERE sender_session_id=? OR recipient_session_id=?",
+                (session_id, session_id),
+            )
+            conn.execute(
+                "DELETE FROM collaboration_edges WHERE source_session_id=? OR target_session_id=?",
+                (session_id, session_id),
+            )
+            conn.execute("DELETE FROM execution_events WHERE session_id=?", (session_id,))
+            conn.execute("DELETE FROM external_effects WHERE session_id=?", (session_id,))
+            conn.execute(
+                "UPDATE tasks SET status='cancelled' WHERE owner_session_id=? "
+                "AND status IN ('draft','running','paused','queued') "
+                "AND NOT EXISTS (SELECT 1 FROM task_sessions WHERE task_id=tasks.id AND session_id<>?)",
+                (session_id, session_id),
+            )
+            conn.execute("UPDATE tasks SET owner_session_id=NULL WHERE owner_session_id=?", (session_id,))
+            conn.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+            conn.execute(
+                "UPDATE session_deletions SET completed_at=CURRENT_TIMESTAMP WHERE session_id=?",
+                (session_id,),
+            )
+
+    def archives(self) -> list[dict[str, Any]]:
+        return [
+            dict(row) for row in self.db.query(
+                "SELECT a.*,d.completed_at FROM archived_session_memories a JOIN session_deletions d "
+                "USING(session_id) WHERE d.completed_at IS NOT NULL ORDER BY d.completed_at DESC"
+            )
+        ]
+
+    def purge_archive(self, session_id: str) -> None:
+        self.db.execute(
+            "DELETE FROM archived_session_memories WHERE session_id=? AND session_id IN "
+            "(SELECT session_id FROM session_deletions WHERE completed_at IS NOT NULL)",
+            (session_id,),
+        )
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -2282,3 +2510,5 @@ class Repository:
         self.settings = SettingsRepository(db)
         self.memory = MemoryRepository(db)
         self.turn_errors = TurnErrorRepository(db)
+        self.harness = HarnessRepository(db)
+        self.session_deletions = SessionDeletionRepository(db)

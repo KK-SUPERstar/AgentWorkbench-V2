@@ -1,22 +1,8 @@
 {
  "note": "R1 gate baseline: SQL call-site fingerprints, not line counts",
- "commit": "089c756e359bd372ce0c38f4ef1e0ab0a8d26aca",
- "sql_sites": 42,
+ "commit": "7ae6557cf0f115ecfa0305ce4e6d978eb673c295",
+ "sql_sites": 9,
  "sql_fingerprints": [
-  "application/service.py::_check_memory_editable::scalar::select",
-  "application/service.py::harness_guard_events::query::raw",
-  "application/service.py::harness_settings_get::query::select",
-  "application/service.py::harness_settings_set::execute::insert",
-  "application/service.py::list_turn_errors::query::select",
-  "application/session_deletion.py::_finish::execute::delete",
-  "application/session_deletion.py::_finish::execute::select",
-  "application/session_deletion.py::_finish::execute::update",
-  "application/session_deletion.py::archives::query::select",
-  "application/session_deletion.py::delete::execute::insert",
-  "application/session_deletion.py::delete::query::select",
-  "application/session_deletion.py::delete::scalar::select",
-  "application/session_deletion.py::purge_archive::execute::delete",
-  "application/session_deletion.py::recover::query::select",
   "runtime/budget.py::record_usage::execute::insert",
   "runtime/budget.py::usage_by::query::raw",
   "runtime/guard.py::_record_event::execute::insert",
@@ -67,7 +53,7 @@
   "workspace_required"
  ],
  "size_baseline": {
-  "application/service.py": 1837,
+  "application/service.py": 1410,
   "runtime/session_worker.py": 1183,
   "runtime/manager.py": 698
  }
