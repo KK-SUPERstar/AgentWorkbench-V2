@@ -326,3 +326,66 @@ def test_build_services_wires_supervisor_ports(repo):
 
     assert services.supervision.supervisor is supervisor
     assert services.supervision._send_message is send_message
+
+
+# ---- R2.2 batch 4: Session domain -------------------------------------------
+
+def test_facade_delegates_session_surface(repo):
+    service = AppService(
+        repo=repo,
+        credentials=SimpleNamespace(),
+        conversations=SimpleNamespace(),
+        event_bus=EventBus(),
+        runtime=SimpleNamespace(
+            ensure_worker=lambda sid: None,
+            index_builder=SimpleNamespace(state_for=lambda ws: {"phase": "idle"}),
+        ),
+        memory=SimpleNamespace(),
+    )
+    calls: list[str] = []
+    session_service = service.services.session
+    session_service.list_sessions = lambda **kw: calls.append(f"list:{kw}") or []
+    session_service.get_session = lambda sid: calls.append(f"get:{sid}") or None
+    session_service.create_session = lambda **kw: calls.append(f"create:{kw['name']}") or "session"
+    session_service.update_session = lambda s: calls.append(f"update:{s}") or "session"
+    session_service.archive_session = lambda sid: calls.append(f"archive:{sid}")
+    session_service.unarchive_session = lambda sid, restore_subscriptions=False: calls.append(
+        f"unarchive:{sid}:{restore_subscriptions}"
+    )
+
+    assert service.list_sessions() == []
+    assert service.get_session("s1") is None
+    assert service.create_session(name="S1") == "session"
+    assert service.update_session("obj") == "session"
+    service.archive_session("s1")
+    service.unarchive_session("s1", restore_subscriptions=True)
+
+    assert calls == [
+        "list:{'include_archived': False, 'search': ''}",
+        "get:s1",
+        "create:S1",
+        "update:obj",
+        "archive:s1",
+        "unarchive:s1:True",
+    ]
+
+
+def test_facade_revoke_helper_uses_session_service(repo):
+    service = AppService(
+        repo=repo,
+        credentials=SimpleNamespace(),
+        conversations=SimpleNamespace(),
+        event_bus=EventBus(),
+        runtime=SimpleNamespace(
+            ensure_worker=lambda sid: None,
+            index_builder=SimpleNamespace(state_for=lambda ws: {"phase": "idle"}),
+        ),
+        memory=SimpleNamespace(),
+    )
+    calls: list[str] = []
+    service.services.session.revoke_workspace_scoped_permissions = (
+        lambda session: calls.append(session) or ["write"]
+    )
+
+    assert service._revoke_workspace_scoped_permissions("sess-obj") == ["write"]
+    assert calls == ["sess-obj"]

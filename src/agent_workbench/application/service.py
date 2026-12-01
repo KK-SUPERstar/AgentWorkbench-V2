@@ -24,6 +24,8 @@ from agent_workbench.domain.entities import (
     utc_now,
 )
 from agent_workbench.domain.enums import DEFAULT_PERMISSIONS, SessionStatus
+from agent_workbench.application.service_base import resolve_workspace
+from agent_workbench.application.services import SessionService, build_services
 from agent_workbench.application.memory_policy import (
     MODES,
     MODE_TIMED,
@@ -75,10 +77,7 @@ class AppService:
 
         self.deletions = SessionDeletionService(self)
         self.supervisor = SupervisorService(self)
-        # R2: domain services. Skeleton in R2.1 — real wiring, bodies still here
-        # except the harness reads that already moved.
-        from agent_workbench.application.services import build_services
-
+        # R2: domain services. Each batch moves bodies out; the facade delegates.
         self.services = build_services(
             repo=repo, runtime=runtime, event_bus=event_bus, credentials=credentials,
             supervisor=self.supervisor, send_message=self.send_message,
@@ -257,23 +256,7 @@ class AppService:
 
     @staticmethod
     def _resolve_workspace(workspace_path: str | None) -> str | None:
-        if not workspace_path:
-            return None
-        path = Path(workspace_path).expanduser().resolve()
-        path.mkdir(parents=True, exist_ok=True)
-        if not path.is_dir():
-            raise ValueError("工作目录不是目录")
-        return str(path)
-
-    # ---- sessions -------------------------------------------------------
-
-    def ensure_codex_model(self) -> ModelConfig:
-        """Delegates to :class:`ModelService`; signature frozen."""
-        return self.services.model.ensure_codex_model()
-
-    def ensure_web_model(self) -> ModelConfig:
-        """Delegates to :class:`ModelService`; signature frozen."""
-        return self.services.model.ensure_web_model()
+        return resolve_workspace(workspace_path)
 
     # ---- web accounts ---------------------------------------------------
     def list_web_accounts(self):
@@ -305,11 +288,12 @@ class AppService:
 
         return POOL.busy(account_id)
 
+    # ---- sessions (core lifecycle moved to SessionService in R2.2) -------
     def list_sessions(self, *, include_archived: bool = False, search: str = "") -> list[Session]:
-        return self.repo.sessions.list(include_archived=include_archived, search=search)
+        return self.services.session.list_sessions(include_archived=include_archived, search=search)
 
     def get_session(self, session_id: str) -> Session | None:
-        return self.repo.sessions.get(session_id)
+        return self.services.session.get_session(session_id)
 
     def create_session(
         self,
@@ -328,195 +312,32 @@ class AppService:
         memory_scope: str | None = None,
         allow_permission_elevation: bool = False,
     ) -> Session:
-        agent = self.repo.agents.get(agent_id) if agent_id else None
-        if agent_id and agent is None:
-            raise KeyError("Agent 不存在")
-        if agent is not None and agent.archived:
-            raise ValueError("归档 Agent 不能创建新会话")
-
-        # A Session cannot silently change adapter type: that is a runtime
-        # boundary owned by the Agent profile. Without an Agent, the explicit
-        # legacy value is still honored.
-        resolved_adapter = agent.adapter_type if agent is not None else (adapter_type or "pydantic_ai")
-        if resolved_adapter not in ("pydantic_ai", "codex", "web_playwright"):
-            raise ValueError("可用路线：API Agent、Native Agent（Codex）、Web Agent；A2A 仅保留")
-
-        web_account = None
-        if resolved_adapter == "codex":
-            model = self.ensure_codex_model()
-            model_config_id = model.id
-        elif resolved_adapter == "web_playwright":
-            from agent_workbench.adapters.web_profiles import WebAccountStore
-
-            if not web_account_id:
-                raise ValueError("Web Agent 必须选择一个 Web 账号")
-            web_account = WebAccountStore().get(web_account_id)
-            if web_account is None:
-                raise ValueError("所选 Web 账号不存在")
-            model = self.ensure_web_model()
-            model_config_id = model.id
-        else:
-            requested_model_id = model_config_id or (agent.model_config_id if agent else "")
-            model = self.repo.models.get(requested_model_id)
-            if model is None:
-                raise KeyError("模型配置不存在")
-            if self.is_route_placeholder(model):
-                # Guards the UI too: an API route must never bind the Codex/Web
-                # placeholder row, or the session would claim one adapter and
-                # be handed another at run time.
-                raise ValueError("该模型行属于 Codex / Web 路线占位，不能用于 API Agent")
-            model_config_id = model.id
-
-        workspace = self._resolve_workspace(
-            workspace_path if workspace_path is not None else (agent.default_workspace if agent else None)
+        return self.services.session.create_session(
+            name=name, model_config_id=model_config_id, workspace_path=workspace_path,
+            system_prompt=system_prompt, permissions=permissions,
+            memory_enabled=memory_enabled, adapter_type=adapter_type,
+            web_account_id=web_account_id, agent_id=agent_id,
+            session_overrides=session_overrides, tool_policy=tool_policy,
+            memory_scope=memory_scope,
+            allow_permission_elevation=allow_permission_elevation,
         )
-
-        base_permissions = dict(agent.permissions if agent else DEFAULT_PERMISSIONS)
-        perms = dict(base_permissions)
-        if permissions:
-            for key, value in permissions.items():
-                enabled = bool(value)
-                if enabled and not bool(base_permissions.get(key, False)) and not allow_permission_elevation:
-                    raise ValueError(
-                        f"权限提升需要独立授权：Agent 默认未开启 {key}，Session 不能直接放宽"
-                    )
-                if enabled or bool(base_permissions.get(key, False)):
-                    perms[key] = enabled
-        if not workspace and (perms.get("write") or perms.get("terminal")):
-            raise ValueError("开启写入或终端权限前必须选择工作目录")
-
-        overrides = dict(session_overrides or {})
-        if system_prompt.strip():
-            overrides.setdefault("system_prompt_append", system_prompt.strip())
-        if model_config_id and agent and model_config_id != agent.model_config_id:
-            overrides.setdefault("model_config_id", model_config_id)
-        if workspace_path:
-            overrides.setdefault("workspace_path", workspace)
-        if permissions:
-            overrides.setdefault("permissions", dict(permissions))
-        if tool_policy:
-            overrides.setdefault("tool_policy", dict(tool_policy))
-        if not workspace and resolved_adapter in ("codex", "web_playwright"):
-            # 允许创建但显式降级：文件/命令任务在执行时明确失败，不静默落到进程 cwd。
-            overrides.setdefault("workspace_required", True)
-
-        effective_tool_policy = dict(agent.tool_policy if agent else {})
-        if tool_policy:
-            effective_tool_policy.update(tool_policy)
-        effective_tool_policy.update(dict(overrides.get("tool_policy") or {}))
-        effective_scope = memory_scope or (agent.memory_scope if agent else "session")
-        if effective_scope not in ("session", "agent", "workspace", "collaboration"):
-            raise ValueError("memory_scope 必须是 session/agent/workspace/collaboration")
-
-        effective_prompt = agent.system_prompt if agent else ""
-        append = str(overrides.get("system_prompt_append") or "").strip()
-        if append:
-            effective_prompt = (effective_prompt.rstrip() + "\n\n" + append).strip()
-
-        default_name = f"Web · {web_account.label}" if web_account is not None else "未命名会话"
-        session_name = name.strip() or default_name
-
-        # Backward compatibility: old callers that know nothing about Agents
-        # still get a private Legacy Agent, never a null agent_id.
-        if agent is None:
-            agent = AgentProfile(
-                id=new_id("agent"),
-                name=f"{session_name} 的配置",
-                role="worker",
-                model_config_id=model.id,
-                adapter_type=resolved_adapter,
-                system_prompt=effective_prompt,
-                tool_policy=effective_tool_policy,
-                permissions=perms,
-                default_workspace=workspace,
-                memory_scope=effective_scope,
-            )
-            self.repo.agents.create(agent)
-
-        session = Session(
-            id=new_id("sess"),
-            name=session_name,
-            model_config_id=model.id,
-            model_snapshot=model.snapshot(),
-            workspace_path=workspace,
-            system_prompt=effective_prompt,
-            permissions=perms,
-            memory_enabled=memory_enabled,
-            status=SessionStatus.IDLE.value,
-            adapter_type=resolved_adapter,
-            agent_id=agent.id,
-            agent_snapshot=agent.snapshot(),
-            session_overrides=overrides,
-            tool_policy=effective_tool_policy,
-            memory_scope=effective_scope,
-        )
-        self.repo.sessions.create(session)
-        if permissions and allow_permission_elevation:
-            for key, value in permissions.items():
-                if bool(value) and not bool(base_permissions.get(key, False)):
-                    self.repo.sessions.grant_permission(
-                        session.id, key, granted_by="user",
-                        reason="创建会话时显式允许权限提升",
-                    )
-        if web_account is not None:
-            from agent_workbench.adapters.web_profiles import WebSessionStore
-
-            WebSessionStore().bind(session.id, web_account.id)
-        self.runtime.ensure_worker(session.id)
-        self.event_bus.emit("session_created", session.id, session=dataclasses.asdict(session))
-        return session
 
     def update_session(self, session: Session) -> Session:
-        current = self.repo.sessions.get(session.id)
-        if current is None:
-            raise KeyError("会话不存在")
-        if session.model_config_id != current.model_config_id:
-            if current.status not in (SessionStatus.IDLE.value, SessionStatus.FAILED.value):
-                raise ValueError("会话繁忙，切换模型需在空闲时进行")
-            model = self.repo.models.get(session.model_config_id)
-            if model is None:
-                raise KeyError("模型配置不存在")
-            if session.adapter_type == "pydantic_ai" and self.is_route_placeholder(model):
-                raise ValueError("该模型行属于 Codex / Web 路线占位，不能用于 API Agent")
-            session.model_snapshot = model.snapshot()
-        workspace_changed = (session.workspace_path or None) != (current.workspace_path or None)
-        if workspace_changed:
-            if current.status not in (SessionStatus.IDLE.value, SessionStatus.FAILED.value):
-                raise ValueError("会话繁忙，请等待当前任务结束后再切换工作目录")
-        if session.workspace_path:
-            path = Path(session.workspace_path).expanduser().resolve()
-            path.mkdir(parents=True, exist_ok=True)
-            session.workspace_path = str(path)
-        else:
-            session.workspace_path = None
-        if workspace_changed:
-            # 换根 / 清空都要撤销写与终端授权，不能残留「无目录 + 提权」组合。
-            self._revoke_workspace_scoped_permissions(session)
-        if not session.workspace_path and (session.permissions.get("write") or session.permissions.get("terminal")):
-            raise ValueError("开启写入或终端权限前必须选择工作目录")
-        updated = self.repo.sessions.update(session)
-        self.event_bus.emit("session_updated", session.id, session=dataclasses.asdict(updated))
-        return updated
+        return self.services.session.update_session(session)
 
-    # ---- workspace binding & permissions -------------------------------
-    _BUSY_STATUSES = (SessionStatus.RUNNING.value, SessionStatus.QUEUED.value, SessionStatus.TOOL.value)
-    _WORKSPACE_SCOPED_PERMISSIONS = ("write", "terminal")
+    # Route placeholders are model-side, but sessions still ask for them here.
+    def ensure_codex_model(self) -> ModelConfig:
+        return self.services.model.ensure_codex_model()
+
+    def ensure_web_model(self) -> ModelConfig:
+        return self.services.model.ensure_web_model()
+
+    # ---- workspace binding & permissions ---------------------------------
+    _BUSY_STATUSES = SessionService._BUSY_STATUSES
+    _WORKSPACE_SCOPED_PERMISSIONS = SessionService._WORKSPACE_SCOPED_PERMISSIONS
 
     def _revoke_workspace_scoped_permissions(self, session: Session) -> list[str]:
-        """Revoke write/terminal grants and reset those flags to Agent defaults.
-
-        Shared by workspace switch, workspace removal and session update so the
-        revoke logic exists in exactly one place.
-        """
-        revoked: list[str] = []
-        agent = self.repo.agents.get(session.agent_id) if session.agent_id else None
-        defaults = dict(agent.permissions) if agent else dict(DEFAULT_PERMISSIONS)
-        for perm in self._WORKSPACE_SCOPED_PERMISSIONS:
-            if session.permissions.get(perm, False):
-                self.repo.sessions.revoke_permission(session.id, perm)
-                revoked.append(perm)
-            session.permissions[perm] = bool(defaults.get(perm, False))
-        return revoked
+        return self.services.session.revoke_workspace_scoped_permissions(session)
 
     def set_session_workspace(
         self,
@@ -525,26 +346,12 @@ class AppService:
         *,
         reason: str | None = None,
     ) -> Session:
-        current = self.repo.sessions.get(session_id)
-        if current is None:
-            raise KeyError("会话不存在")
-        if current.status in self._BUSY_STATUSES:
-            raise ValueError("会话繁忙，请等待当前任务结束后再切换工作目录")
-        previous = current.workspace_path
-        target = self._resolve_workspace(workspace_path)
-        revoked: list[str] = []
-        if previous != target:
-            revoked = self._revoke_workspace_scoped_permissions(current)
-        current.workspace_path = target
-        updated = self.repo.sessions.update(current)
-        self.event_bus.emit(
-            "session_workspace_changed", session_id,
-            workspace_path=target, previous=previous, revoked=revoked, reason=reason,
+        return self.services.session.set_session_workspace(
+            session_id, workspace_path, reason=reason
         )
-        return updated
 
     def session_permission_grants(self, session_id: str) -> list[dict[str, Any]]:
-        return self.repo.sessions.list_permissions(session_id)
+        return self.services.session.session_permission_grants(session_id)
 
     def authorize_session_permission(
         self,
@@ -553,47 +360,20 @@ class AppService:
         *,
         reason: str | None = None,
     ) -> Session:
-        current = self.repo.sessions.get(session_id)
-        if current is None:
-            raise KeyError("会话不存在")
-        if permission not in DEFAULT_PERMISSIONS:
-            raise ValueError(f"未知权限：{permission}")
-        if permission in self._WORKSPACE_SCOPED_PERMISSIONS and not current.workspace_path:
-            raise ValueError("请先选择项目工作区")
-        self.repo.sessions.grant_permission(session_id, permission, granted_by="user", reason=reason)
-        perms = dict(current.permissions)
-        perms[permission] = True
-        current.permissions = perms
-        updated = self.repo.sessions.update(current)
-        self.event_bus.emit(
-            "session_permission_granted", session_id, permission=permission, reason=reason,
+        return self.services.session.authorize_session_permission(
+            session_id, permission, reason=reason
         )
-        return updated
 
     def revoke_session_permission(self, session_id: str, permission: str) -> Session:
-        current = self.repo.sessions.get(session_id)
-        if current is None:
-            raise KeyError("会话不存在")
-        self.repo.sessions.revoke_permission(session_id, permission)
-        perms = dict(current.permissions)
-        perms[permission] = False
-        current.permissions = perms
-        updated = self.repo.sessions.update(current)
-        self.event_bus.emit("session_permission_revoked", session_id, permission=permission)
-        return updated
+        return self.services.session.revoke_session_permission(session_id, permission)
 
     def archive_session(self, session_id: str) -> None:
-        self.repo.sessions.set_archived(session_id, True)
-        self.repo.subscriptions.disable_for_session(session_id)
-        self.event_bus.emit("session_archived", session_id)
+        self.services.session.archive_session(session_id)
 
     def unarchive_session(self, session_id: str, *, restore_subscriptions: bool = False) -> None:
-        self.repo.sessions.set_archived(session_id, False)
-        if restore_subscriptions:
-            self.repo.subscriptions.restore_for_session(session_id)
-            self.event_bus.emit("subscription", session_id, status="watching")
-        self.event_bus.emit("session_updated", session_id)
-
+        self.services.session.unarchive_session(
+            session_id, restore_subscriptions=restore_subscriptions
+        )
     async def delete_session(
         self,
         session_id: str,
@@ -1678,5 +1458,6 @@ class AppService:
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
         """Delegates to :class:`HarnessService`; signature frozen."""
         return self.services.harness.latest_turn_error(session_id)
+
 
 
