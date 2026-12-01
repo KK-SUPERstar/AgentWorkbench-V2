@@ -58,3 +58,7 @@ artifacts/migration/**/*.bmp
 
 # 准入临时文件
 .tmp-admission-*.txt
+
+# 本地临时目录与文件（工具/测试 scratch，不入库）
+.tmp-*/
+.tmp-*
