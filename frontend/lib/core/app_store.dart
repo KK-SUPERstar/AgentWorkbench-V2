@@ -478,8 +478,12 @@ void setPage(int value) {
 
   // ---- 真实运行指标（Composer 指标栏） -------------------------------
   final Map<String, Map<String, dynamic>> _sessionMetrics = {};
+  final Map<String, List<Map<String, dynamic>>> _sessionEvents = {};
 
   Map<String, dynamic>? sessionMetricsOf(String id) => _sessionMetrics[id];
+
+  /// 执行事件（工具/文件变更/测试/轮次）：会话时间线的结构化卡片数据源。
+  List<Map<String, dynamic>>? sessionEventsOf(String id) => _sessionEvents[id];
 
   Future<void> loadSessionMetrics(String id) async {
     final api = _api;
@@ -488,6 +492,16 @@ void setPage(int value) {
       _sessionMetrics[id] = await api.sessionMetrics(id);
     } catch (_) {
       // 指标失败不阻断输入；指标栏显示 —。
+    }
+  }
+
+  Future<void> loadSessionEvents(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _sessionEvents[id] = await api.sessionEvents(id);
+    } catch (_) {
+      // 事件加载失败不阻断消息展示。
     }
   }
 

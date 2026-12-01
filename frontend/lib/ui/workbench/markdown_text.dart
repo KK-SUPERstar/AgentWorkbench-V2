@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 
@@ -48,16 +49,7 @@ class MarkdownText extends StatelessWidget {
     );
     switch (block.kind) {
       case 'code':
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: colors.surface2,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: colors.lineSoft),
-          ),
-          child: Text(block.text, style: codeStyle.copyWith(height: 1.4)),
-        );
+        return _CodeBlock(text: block.text, codeStyle: codeStyle, colors: colors);
       case 'quote':
         return Container(
           padding: const EdgeInsets.only(left: 9),
@@ -89,6 +81,8 @@ class MarkdownText extends StatelessWidget {
             ),
           ],
         );
+      case 'table':
+        return _TableBlock(lines: block.text.split('\n'), base: base, colors: colors);
       default:
         final level = block.headingLevel;
         if (level > 0) {
@@ -167,6 +161,7 @@ class MarkdownText extends StatelessWidget {
     final blocks = <_Block>[];
     final buffer = StringBuffer();
     final code = StringBuffer();
+    final table = StringBuffer();
     var inCode = false;
 
     void flush() {
@@ -216,12 +211,31 @@ class MarkdownText extends StatelessWidget {
         blocks.add(_Block('li', trimmed));
         continue;
       }
+      // 表格行：| a | b | 连续行合并为一个 table 块
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        flush();
+        if (_isTableSeparator(trimmed)) {
+          continue; // 分隔行跳过
+        }
+        table.writeln(trimmed);
+        continue;
+      } else if (table.isNotEmpty) {
+        blocks.add(_Block('table', table.toString().trimRight()));
+        table.clear();
+      }
       buffer.writeln(raw);
     }
     flush();
+    if (table.isNotEmpty) {
+      blocks.add(_Block('table', table.toString().trimRight()));
+    }
     if (inCode && code.isNotEmpty) blocks.add(_Block('code', code.toString().trimRight()));
     return blocks;
   }
+
+  static final _tableSeparator = RegExp(r'^\|?(\s*:?-{3,}:?\s*\|)+(\s*:?-{3,}:?\s*)?\|?$');
+
+  bool _isTableSeparator(String line) => _tableSeparator.hasMatch(line);
 }
 
 class _Block {
@@ -230,4 +244,112 @@ class _Block {
   final String kind;
   final String text;
   final int headingLevel;
+}
+
+/// 代码块：等宽渲染 + 一键复制（真实内容，不做任何改写）。
+class _CodeBlock extends StatelessWidget {
+  const _CodeBlock({required this.text, required this.codeStyle, required this.colors});
+
+  final String text;
+  final TextStyle codeStyle;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.lineSoft),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(text, style: codeStyle.copyWith(height: 1.4)),
+          ),
+          IconButton(
+            tooltip: '复制代码',
+            visualDensity: VisualDensity.compact,
+            iconSize: 13,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            icon: Icon(Icons.copy, size: 13, color: colors.text3),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 表格块：细边框、表头浅底、窄列自适应。
+class _TableBlock extends StatelessWidget {
+  const _TableBlock({required this.lines, required this.base, required this.colors});
+
+  final List<String> lines;
+  final TextStyle base;
+  final AppColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <List<String>>[];
+    for (final line in lines) {
+      final cells = line
+          .trim()
+          .replaceAll(RegExp(r'^\|'), '')
+          .replaceAll(RegExp(r'\|$'), '')
+          .split('|')
+          .map((c) => c.trim())
+          .toList();
+      if (cells.any((c) => c.isNotEmpty)) rows.add(cells);
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final columns = rows.fold<int>(0, (n, r) => r.length > n ? r.length : n);
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.lineSoft),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++)
+          Container(
+            decoration: BoxDecoration(
+              color: i == 0 ? colors.surface2 : Colors.transparent,
+              border: Border(
+                bottom: BorderSide(
+                  color: i == rows.length - 1 ? Colors.transparent : colors.lineSoft,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                for (var c = 0; c < columns; c++)
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    child: Text(
+                      c < rows[i].length ? rows[i][c] : '',
+                      style: base.copyWith(
+                        fontSize: (base.fontSize ?? 12.5) - 0.5,
+                        fontWeight: i == 0 ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
