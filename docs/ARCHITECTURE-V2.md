@@ -83,8 +83,14 @@ class AgentAdapter(ABC):
 - 接力推进在 `on_turn_completed` 的群组分支：仅**数据库** `completed` 轮次触发
   （failed/interrupted/cancelled/uncertain 不接力）；确定性轮转选下一发言者，
   禁止自触发；同一完成事件幂等去重；`max_rounds` 到限即 ended。
+- 状态机四态（R3-A7 落库）：`active` / `paused` / `stopped` / `ended`；`archived`
+  是独立标记，不与运行态混用。三条结束路径（单发言者 / 达 max_rounds / 用户停止）
+  统一走 `_finish_group(group, reason, status)`：写 status + ended_reason +
+  auto_relay=False、关协作 signal（collaboration_id）、emit 一次；已是终态
+  直接返回（幂等，重复 stop 不重复写/emit）。
 - 用户消息优先：`send_group_message` 投递给下一发言者（无 @）或仅被 @ 成员；
-  `pause_group` 只停新投递（≠ 取消当前执行），`stop_group` 才取消轮次并 ended。
+  `pause_group` 只停新投递（≠ 取消当前执行）并写 status=paused；`stop_group`
+  才取消轮次并写 status=stopped；`resume_group` / `start_group`(paused) 回 active。
 - 事件：`group` 属于 critical（先落库再分发），WS 自动扇出；REST 17 条路由
   全部绑定 Flutter 入口（feature parity 门禁强制）。
 - 重启恢复：群组行持久化，`scan_pending` 唤醒 pending 投递，`deliveries`
@@ -117,7 +123,7 @@ Flutter UI ──REST──> api/routers/groups.py ──> CollaborationService 
   回调（接力推进）。除此之外对 Runtime 零侵入。
 - Scheduler（R3 落地后）：只替换 `GroupOpsMixin._next_speaker(group_id, current_session_id)`
   的实现（当前为确定性轮转）。签名与返回语义冻结：`str | None`，None = 无下一发言者
-  （单发言者/全 user 群组），群组 ended。Scheduler 不获得 worker 句柄、不直接投递。
+  （单发言者/全 user 群组），群组 ended（经 `_finish_group` 落库）。Scheduler 不获得 worker 句柄、不直接投递。
 - EventBus：`group` 事件由 GroupOpsMixin 发出（critical，先落库再分发）；前端消费点
   在 `frontend/lib/core/app_store.dart` `_onSocketEvent`（kind == 'group' → 刷新群组列表
   与当前群组消息流）。群组控制器不订阅其他事件——它不是观察者，避免回环。

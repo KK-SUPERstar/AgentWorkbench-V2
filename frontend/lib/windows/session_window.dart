@@ -14,20 +14,12 @@ import '../ui/theme.dart';
 /// Channel exposed by the Windows runner (`flutter_window.cpp`).
 const MethodChannel windowChannel = MethodChannel('agent_workbench/windows');
 
-/// True when the runner is built with independent windows enabled.
-///
-/// The Windows embedder faults when a second engine starts on this toolchain
-/// (ISSUE-022), so the runner reports `false` and the UI hides the entry point.
-Future<bool> sessionWindowsSupported() async {
-  try {
-    return await windowChannel.invokeMethod<bool>('supportsSessionWindows') ??
-        false;
-  } catch (_) {
-    return false;
-  }
-}
-
 /// Opens (or focuses) an independent chat window for [sessionId].
+///
+/// 注意：Windows runner 在本工具链上启动第二个 engine 会崩溃（ISSUE-022），
+/// runner 侧 `SessionWindowsEnabled()` 返回 false 时 openSession 不会开窗——
+/// 入口是否可用由 runner 决定，UI 侧不再做能力探测（原 `sessionWindowsSupported`
+/// 无人调用，已删）。
 ///
 /// The runner starts a second Flutter engine running [sessionWindowMain] and
 /// hands it the backend endpoint, so every window talks to the same Python
