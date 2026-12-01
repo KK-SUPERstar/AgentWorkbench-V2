@@ -96,7 +96,8 @@
 其中 20 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
 `R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
-> 截至 R2-G10 收口，白名单剩 **3 条**（`3 detected / 3 registered`，`RESULT: PASS`），全部属 R2-G11。
+> 截至 R2-G11 收口，白名单已清零（`0 detected / 0 registered`，`RESULT: PASS`），
+> 139 条路由每条都有真实前端入口或被显式豁免。
 
 | 编号 | 缺口 | 路由 | 阶段 |
 |---|---|---|---|
@@ -104,7 +105,7 @@
 | **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | ✅ 2026-12-01 已接入诊断面板（见 §5.9） |
 | **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | ✅ 2026-12-01 已接入（见 §5.10） |
 | **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | ✅ 2026-12-01 已接入（见 §5.11） |
-| **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
+| **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | ✅ 2026-12-01 已接入（见 §5.12） |
 
 白名单按**身份指纹**冻结（`METHOD` + 归一化路径），不是数量上限：不能新增、不能等量替换，
 修好后不清理也算失败（`tests/test_feature_parity_gate.py` 的
@@ -292,6 +293,33 @@ banner 并可重试，不静默空列表。`ApiClient` 新增 `sessionSignals` /
 `Key?`），编译报 `The return type of the method ... is 'String'`；字段名改用 `settingKey`。
 对话框内的 `TextEditingController` 也必须由对话框自己的 `State` 释放——在 `showDialog` 之后立刻
 `dispose` 会在退场动画期间被 `TextField` 使用。
+
+### 5.12 R2-G11 已完成（2026-12-01）
+
+系统诊断三个接口此前只能手工 curl，界面上能看到的只有「状态：ready」和 PID。
+新建 `frontend/lib/ui/dialogs/system_diagnostics_dialog.dart`（入口在设置页「后端进程」卡片的
+「系统诊断」按钮），一次 `Future.wait` 并行拉三个接口，分三个页签：
+
+| 能力 | 后端 | 展示内容 |
+|---|---|---|
+| 进程身份 | `GET /system/info` | PID / 父 PID / 监听地址 / 版本 / 就绪状态 / 启动时间 / 已运行时长 / Migration 版本 / WS 客户端数 / 数据目录 / 日志目录 |
+| 运行统计 | `GET /system/stats` | 会话总数（含归档）/ 任务总数 / WS 客户端 / 待发队列 / 丢弃事件数；丢弃 > 0 时给出「实时视图可能缺帧」的警示 |
+| 崩溃日志 | `GET /system/crash` | 最近 50 条崩溃记录：事件名 + 时间 + side + session + 错误原文（可选中复制） |
+
+三条失败路径都按「不伪装」处理：接口报错时显示「读取系统信息失败 + 重试」，
+页签内容写「进程信息不可用」，**不**退回成全 0 统计，**不**显示默认的「已就绪」。
+
+测试 `frontend/test/system_diagnostics_test.dart` 8 例：打开即真实请求三个接口；进程页字段渲染
+（含 `Migration 6` 与 `1h 2m 5s` 时长换算）；统计页数值；WS 丢弃警示；崩溃条目渲染；
+无崩溃时明说没有；接口 500 时报错并可重试且不出现伪装健康态；设置页按钮能真的打开该对话框。
+
+至此 R2-G1…G11 全部闭环，能力对齐白名单清零。
+
+### 5.13 客户端全局字号调节（独立前端功能）
+
+见 `frontend/lib/ui/font_scaler.dart` / `typography.dart`：字号以 `AppStore.fontScale` 为唯一来源，
+经 `MediaQuery.textScaler` 派生到全局，设置页「外观」卡片提供 85%–150% 滑块与四档预设，
+另有一路独立的等宽字体缩放供代码编辑器使用。该功能与门禁缺口无关，作为独立提交推进。
 
 ## 6. 门禁与验收接入
 
