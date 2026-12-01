@@ -72,6 +72,28 @@ class AgentAdapter(ABC):
 - 项目记忆路径 `project-<id>/workbench/MEMORY.md`，共享任务记忆 `task-<task_id>/workbench/MEMORY.md`，会话记忆 `session-<session_id>/workbench/MEMORY.md`；路径段不得包含冒号。
 - 每轮运行注入项目记忆和当前 Task 的共享记忆；每轮完成将输出摘要追加到 Task 记忆，形成跨会话交接背景。会话历史仍由官方 `SqliteConversationStore` 按 `session_id` 持有，跨模型切换不重建历史。
 
+## 5.2 多 Agent 群组会话（Migration 13，2026-12-01）
+
+- 群组是**协作之上的薄控制器**：`runtime/group_ops.py`（`GroupOpsMixin` 挂入
+  `RuntimeManager`），复用 relay 协作、`DurableMessageBus`、`SessionWorker`、
+  Task 预算与 EventBus；不新建 Runtime、工具执行器、Turn 状态机或资源调度器。
+- 每成员仍是独立 Session（模型配置、角色提示词、私有上下文、工具权限、工作区
+  均独立），群组只持有成员目录（`group_members`：role + speak_order）与
+  共享元数据（`agent_groups`：目标/策略/最大轮次/自动接力/共享工作区）。
+- 接力推进在 `on_turn_completed` 的群组分支：仅**数据库** `completed` 轮次触发
+  （failed/interrupted/cancelled/uncertain 不接力）；确定性轮转选下一发言者，
+  禁止自触发；同一完成事件幂等去重；`max_rounds` 到限即 ended。
+- 用户消息优先：`send_group_message` 投递给下一发言者（无 @）或仅被 @ 成员；
+  `pause_group` 只停新投递（≠ 取消当前执行），`stop_group` 才取消轮次并 ended。
+- 事件：`group` 属于 critical（先落库再分发），WS 自动扇出；REST 17 条路由
+  全部绑定 Flutter 入口（feature parity 门禁强制）。
+- 重启恢复：群组行持久化，`scan_pending` 唤醒 pending 投递，`deliveries`
+  唯一约束防止重复消费历史消息。
+- 扩展点：R3 Scheduler 可替换 `_next_speaker` 策略（接口不变）；H4 Task Planner
+  可生成初始任务与角色；工作组/自动化工作流基于 `agent_groups` 扩展。
+- 真实验收：`scripts/acceptance_group_relay.py` 25/25（两真实 Agent + 用户，
+  五轮接力/用户输入影响/@ /暂停继续停止/预算/去重/WS/重启恢复）。
+
 ## 6. 单进程 vs 独立后台进程
 
 V1.0 **保持单进程**：
