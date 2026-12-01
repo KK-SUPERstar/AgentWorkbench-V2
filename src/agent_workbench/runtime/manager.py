@@ -25,6 +25,7 @@ from agent_workbench.runtime.budget import (
 from agent_workbench.runtime.collaboration_ops import CollaborationOpsMixin
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.group_ops import GroupOpsMixin
 from agent_workbench.runtime.index_builder import IndexBuildCoordinator
 from agent_workbench.runtime.memory import MemoryService
 from agent_workbench.runtime.signal_hub import CollaborationSignalHub
@@ -34,7 +35,7 @@ from agent_workbench.storage.repositories import Repository
 from agent_workbench.utils.redact import redact
 
 
-class RuntimeManager(CollaborationOpsMixin):
+class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
     """Owns session workers, the global inference limit and collaboration relay.
 
     协作编排（启动/暂停/恢复/结束/成员消息/视角查询）在
@@ -245,6 +246,11 @@ class RuntimeManager(CollaborationOpsMixin):
             report = self.check_task_budget(turn.task_id, stop_workers=False)
             if report is not None and report.blocked:
                 return
+        group = self._group_for_collaboration(turn.collaboration_id)
+        if group is not None:
+            # 群组接力：只有确认完成的轮次才触发，失败/取消/中断不接力。
+            await self._advance_group_relay(group, turn, output)
+            return
         if not turn.collaboration_id:
             return
         collab = self.repo.collaborations.get(turn.collaboration_id)

@@ -309,6 +309,20 @@
 - 实测：事件→槽 P95 2.18ms、重绘 P95 2.32ms、空闲 CPU 增量 0.00%；9 张真实窗口/组件截图；`tests/test_execution_status_bar.py` 12 项。
 - 已知边界：WAITING_APPROVAL 无真实事件来源、INTERRUPTED 无 emitter、Web 路线无 delta 不迁移 GENERATING、淡入淡出受 Qt 能力限制未实现。
 
+## 多 Agent 群组会话（2026-12-01）
+
+- 设计：`docs/design/groups/DESIGN.md`；Migration 13（`agent_groups` / `group_members`）。
+- 后端：`runtime/group_ops.py`（GroupOpsMixin 挂入 RuntimeManager）——创建/编辑/归档/删除、成员添加/移除/排序/角色、共享工作区、确定性轮转接力、用户消息优先、@指定成员、开始/暂停/继续/停止、最大轮次、预算联动、重启恢复。
+- 复用边界：不重建 Runtime/Turn 状态机/工具执行器；群组 = relay 协作之上的薄控制器；每成员独立 Session/模型/提示词/权限/工作区。
+- 接力语义：仅 completed 轮次触发；failed/interrupted/cancelled/uncertain 不接力；同一完成事件幂等去重；禁止自触发；pause ≠ stop。
+- API：`api/routers/groups.py` 17 条路由；事件目录新增 `group`（critical，先落库再分发）。
+- Flutter：`groups_page.dart`（列表/创建/共享聊天/@成员/成员管理/排序/控制/历史回放）、`shell.dart` 群组导航入口（index 6）、app_store 群组状态与动作、api_client typed 方法、widget 测试 `frontend/test/group_chat_test.dart`。
+- 验证：`tests/test_group_relay.py` 9 项全通过（接力/幂等/失败不接力/@ /暂停停止/最大轮次/单发言者/生命周期/预算/消息流）；feature parity 门禁 PASS（156 路由全分类、0 缺口）；架构门禁 `check_boundaries.py` PASS；全量 pytest **443 passed, 1 skipped**。
+- 真实验收：`scripts/acceptance_group_relay.py` **25/25 通过**（真实后端进程 + 本地 fake OpenAI 流端点 = 真实模型请求路径）——五轮自动接力、用户中途输入影响输出、@指定成员、暂停/继续、停止、预算耗尽暂停、消息去重（delivery_count ≤ turn_count）、WS 事件流（group/turn_started/delivery/assistant_delta）、程序重启后群组存续且投递续跑；证据 `artifacts/acceptance/groups/group_relay.json`、`e2e-log9.txt`。
+- 验收中发现并修复的真实缺陷：①`_advance_group_relay` 曾以内存 `turn.status`（恒为 running）判断完成态，导致永不接力——改为查数据库轮次终态；②创建群组时重复入队初始任务（start_collaboration 已入队）造成双轮；③WS 探针未回 pong 被服务端 4000 关闭、阻塞 HTTP 调用期间事件循环无呼吸点。
+- 依赖关系：R3 Scheduler 落地后可替换 `_next_speaker`；H4 Task Planner 完成后可自动生成群组初始任务；Workgroup/自动化工作流基于 `agent_groups` 扩展。R2-G1～G11、R2.6 与其他技术债原样保留。
+- 已知边界：本机未安装 Flutter SDK，`flutter analyze` 与 widget 测试未能在本环境执行（Dart 代码已按现有页面模式编写，widget 测试可在有工具链的环境运行）；Windows Release 构建同样待工具链可用后执行。
+
 ## 本轮收尾汇总（2026-11-30）
 
 - 三条功能流（工作区绑定 / 记忆 M0 / 状态条）合流在同一工作树，共享 `service.py`、`session_worker.py`、`main_window_v2.py` 等文件，按功能流分多次提交。

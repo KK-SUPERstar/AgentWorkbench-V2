@@ -849,6 +849,124 @@
    "path": "/web-accounts/{}/busy",
    "kind": "status",
    "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/groups",
+   "kind": "status",
+   "ui": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/groups",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "createGroup"
+  },
+  {
+   "method": "GET",
+   "path": "/groups/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "selectGroup"
+  },
+  {
+   "method": "PATCH",
+   "path": "/groups/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "updateGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/archive",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "archiveGroup"
+  },
+  {
+   "method": "DELETE",
+   "path": "/groups/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "deleteGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/members",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "addGroupMember"
+  },
+  {
+   "method": "DELETE",
+   "path": "/groups/{}/members/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "removeGroupMember"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/speak-order",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "reorderGroupMembers"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/workspace",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "setGroupWorkspace"
+  },
+  {
+   "method": "GET",
+   "path": "/groups/{}/messages",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "loadGroupMessages"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/messages",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "sendGroupMessage"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/start",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "startGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/pause",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "pauseGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/resume",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "resumeGroup"
+  },
+  {
+   "method": "POST",
+   "path": "/groups/{}/stop",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "stopGroup"
+  },
+  {
+   "method": "GET",
+   "path": "/groups/{}/progress",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/groups_page.dart",
+   "via": "loadGroupMessages"
   }
  ],
  "exemptions": [],
@@ -868,7 +986,8 @@
   "harness_index_progress",
   "harness_index_completed",
   "harness_index_failed",
-  "harness_file_read_advice"
+  "harness_file_read_advice",
+  "group"
  ],
  "events": [
   {
@@ -933,6 +1052,10 @@
   },
   {
    "kind": "harness_file_read_advice",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "group",
    "consumer": "frontend/lib/core/app_store.dart"
   }
  ],

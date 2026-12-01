@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Iterable
 
 from agent_workbench.domain.entities import (
+    AgentGroup,
     AgentProfile,
     BudgetEvent,
     Collaboration,
@@ -12,6 +13,7 @@ from agent_workbench.domain.entities import (
     Delivery,
     ExecutionEvent,
     ExternalEffect,
+    GroupMember,
     Message,
     ModelConfig,
     RecoveryAction,
@@ -2484,6 +2486,123 @@ class SessionDeletionRepository:
         )
 
 
+class AgentGroupRepository:
+    """多 Agent 群组目录与成员行（群组是协作之上的薄控制器）。"""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def create(self, group) -> object:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO agent_groups(
+                    id, name, objective, status, workspace_path, speak_policy, max_rounds,
+                    auto_relay, collaboration_id, task_id, ended_reason, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    group.id, group.name, group.objective, group.status, group.workspace_path,
+                    group.speak_policy, max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
+                    group.collaboration_id, group.task_id, group.ended_reason, now, now,
+                ),
+            )
+        group.created_at = now
+        group.updated_at = now
+        return group
+
+    def get(self, group_id: str):
+        row = self.db.query_one("SELECT * FROM agent_groups WHERE id=?", (group_id,))
+        return _agent_group(row) if row else None
+
+    def list(self, *, status: str | None = None) -> list:
+        sql = "SELECT * FROM agent_groups"
+        params = []
+        if status:
+            sql += " WHERE status=?"
+            params.append(status)
+        sql += " ORDER BY created_at DESC"
+        return [_agent_group(r) for r in self.db.query(sql, params)]
+
+    def update(self, group) -> object:
+        self.db.execute(
+            """
+            UPDATE agent_groups SET name=?, objective=?, status=?, workspace_path=?, speak_policy=?,
+                max_rounds=?, auto_relay=?, collaboration_id=?, task_id=?, ended_reason=?, updated_at=?
+            WHERE id=?
+            """,
+            (
+                group.name, group.objective, group.status, group.workspace_path, group.speak_policy,
+                max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
+                group.collaboration_id, group.task_id, group.ended_reason, utc_now(), group.id,
+            ),
+        )
+        group.updated_at = utc_now()
+        return group
+
+    def delete(self, group_id: str) -> None:
+        with self.db.transaction() as conn:
+            conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
+            conn.execute("DELETE FROM agent_groups WHERE id=?", (group_id,))
+
+    def add_member(self, group_id: str, session_id: str, role: str, speak_order: int) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at)
+                VALUES (?,?,?,?,?)
+                ON CONFLICT(group_id, session_id) DO UPDATE SET role=excluded.role,
+                    speak_order=excluded.speak_order
+                """,
+                (group_id, session_id, role, max(0, int(speak_order)), utc_now()),
+            )
+
+    def remove_member(self, group_id: str, session_id: str) -> None:
+        self.db.execute(
+            "DELETE FROM group_members WHERE group_id=? AND session_id=?", (group_id, session_id)
+        )
+
+    def members(self, group_id: str) -> list:
+        rows = self.db.query(
+            "SELECT * FROM group_members WHERE group_id=? ORDER BY speak_order ASC, joined_at ASC",
+            (group_id,),
+        )
+        return [_group_member(r) for r in rows]
+
+    def member_session_ids(self, group_id: str) -> list[str]:
+        return [m.session_id for m in self.members(group_id)]
+
+    def reorder(self, group_id: str, ordered_session_ids: list[str]) -> None:
+        with self.db.transaction() as conn:
+            for index, session_id in enumerate(ordered_session_ids):
+                conn.execute(
+                    "UPDATE group_members SET speak_order=? WHERE group_id=? AND session_id=?",
+                    (index, group_id, session_id),
+                )
+
+
+def _agent_group(row):
+    from agent_workbench.domain.entities import AgentGroup
+
+    return AgentGroup(
+        id=row["id"], name=row["name"], objective=row["objective"] or "", status=row["status"],
+        workspace_path=row["workspace_path"], speak_policy=row["speak_policy"],
+        max_rounds=int(row["max_rounds"] or 0), auto_relay=bool(row["auto_relay"]),
+        collaboration_id=row["collaboration_id"], task_id=row["task_id"],
+        ended_reason=row["ended_reason"], created_at=row["created_at"], updated_at=row["updated_at"],
+    )
+
+
+def _group_member(row):
+    from agent_workbench.domain.entities import GroupMember
+
+    return GroupMember(
+        group_id=row["group_id"], session_id=row["session_id"], role=row["role"] or "member",
+        speak_order=int(row["speak_order"] or 0), joined_at=row["joined_at"],
+    )
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -2499,6 +2618,7 @@ class Repository:
         self.collaborations = CollaborationRepository(db)
         self.collab_edges = CollaborationEdgeRepository(db)
         self.deliveries = DeliveryRepository(db)
+        self.groups = AgentGroupRepository(db)
         self.tasks = TaskRepository(db)
         self.budget = BudgetRepository(db)
         self.recovery = RecoveryRepository(db)

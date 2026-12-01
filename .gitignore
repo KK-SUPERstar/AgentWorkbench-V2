@@ -44,5 +44,7 @@ flutter_backup
 # acceptance scratch roots (recreated per run)
 artifacts/migration/**/root_*/
 artifacts/migration/**/root/
+# group relay acceptance runtime scratch (DB/handshake per run)
+artifacts/acceptance/groups/data/
 # large raw captures: keep the PNG, drop the BMP
 artifacts/migration/**/*.bmp

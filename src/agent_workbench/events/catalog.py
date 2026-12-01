@@ -123,6 +123,8 @@ _SPECS: tuple[EventSpec, ...] = (
     # ---- 协作 / 投递 ----
     _spec("collaboration", "collaboration", critical=True, owner="runtime/manager", recovery="source_of_truth",
           summary="协作状态迁移"),
+    _spec("group", "collaboration", critical=True, owner="runtime/group_ops", recovery="source_of_truth",
+          summary="多 Agent 群组状态迁移（创建/接力/暂停/归档/删除）"),
     _spec("delivery", "delivery", critical=True, owner="runtime/manager", recovery="requeue_or_uncertain",
           summary="A→B 投递状态；重启按 running/claimed 判定重投或 uncertain"),
     # ---- 任务 / 订阅 ----

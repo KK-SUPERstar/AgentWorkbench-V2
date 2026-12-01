@@ -19,6 +19,7 @@ import 'dialogs/model_dialog.dart';
 import 'dialogs/new_session_dialog.dart';
 import 'dialogs/session_dialogs.dart';
 import 'dialogs/subscription_dialog.dart';
+import 'pages/groups_page.dart';
 import 'pages/memory_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/supervision_page.dart';
@@ -30,7 +31,7 @@ import 'workbench/inspector.dart';
 import 'widgets.dart';
 import '../windows/session_window.dart';
 
-const _pageTitles = ['工作台', '拓扑', '任务', '监督', '记忆中心', '设置'];
+const _pageTitles = ['工作台', '拓扑', '任务', '监督', '记忆中心', '群组', '设置'];
 
 class Shell extends StatefulWidget {
   const Shell({
@@ -317,6 +318,7 @@ class _ShellState extends State<Shell> {
             const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => store.setPage(3),
             const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => store.setPage(4),
             const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => store.setPage(5),
+            const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => store.setPage(6),
           },
           child: Focus(
             autofocus: true,
@@ -363,6 +365,7 @@ class _ShellState extends State<Shell> {
                               TasksPage(store: store),
                               SupervisionPage(store: store),
                               MemoryPage(store: store),
+                              GroupsPage(store: store),
                               SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
                             ],
                           ),
@@ -413,13 +416,14 @@ class _Rail extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          ...List.generate(5, (index) {
+          ...List.generate(6, (index) {
             final icons = [
               Icons.grid_view_rounded,
               Icons.account_tree_outlined,
               Icons.checklist_rtl_rounded,
               Icons.shield_outlined,
               Icons.psychology_outlined,
+              Icons.group_outlined,
             ];
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
@@ -435,8 +439,8 @@ class _Rail extends StatelessWidget {
           RailButton(
             icon: Icons.settings_outlined,
             tooltip: '设置',
-            selected: store.page == 5,
-            onTap: () => store.setPage(5),
+            selected: store.page == 6,
+            onTap: () => store.setPage(6),
           ),
           const SizedBox(height: 10),
           Container(
@@ -779,6 +783,7 @@ class _TopBar extends StatelessWidget {
       store.t('任务', 'Tasks'),
       store.t('监督', 'Supervision'),
       store.t('记忆中心', 'Memory'),
+      store.t('群组', 'Groups'),
       store.t('设置', 'Settings'),
     ];
     return Container(
@@ -791,7 +796,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            titles[store.page.clamp(0, 5)],
+            titles[store.page.clamp(0, 6)],
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: colors.text),
           ),
           if (session != null && store.page == 0) ...[

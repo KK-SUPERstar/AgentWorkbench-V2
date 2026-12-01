@@ -212,6 +212,76 @@ class CollaborationService(ServiceBase):
     def list_collaborations(self, session_id: str | None = None) -> list[Collaboration]:
         return self.repo.collaborations.list(session_id=session_id)
 
+    # ---- 多 Agent 群组（委托 RuntimeManager 的 GroupOpsMixin） ------------
+    async def create_group(
+        self,
+        *,
+        name: str,
+        objective: str,
+        member_session_ids: list[str],
+        roles: dict[str, str] | None = None,
+        workspace_path: str | None = None,
+        max_rounds: int = 0,
+        budget: dict[str, Any] | None = None,
+    ):
+        return await self.runtime.create_group(
+            name=name,
+            objective=objective,
+            member_session_ids=member_session_ids,
+            roles=roles,
+            workspace_path=workspace_path,
+            max_rounds=max_rounds,
+            budget=budget,
+        )
+
+    def list_groups(self, *, status: str | None = None):
+        return self.runtime.list_groups(status=status)
+
+    def group_detail(self, group_id: str):
+        return self.runtime.group_detail(group_id)
+
+    def group_messages(self, group_id: str, *, limit: int = 500):
+        return self.runtime.group_messages(group_id, limit=limit)
+
+    def update_group(self, group_id: str, **changes):
+        return self.runtime.update_group(group_id, **changes)
+
+    def archive_group(self, group_id: str, reason: str = "用户归档群组"):
+        return self.runtime.archive_group(group_id, reason=reason)
+
+    def delete_group(self, group_id: str):
+        return self.runtime.delete_group(group_id)
+
+    def add_member(self, group_id: str, session_id: str, role: str = "speaker"):
+        return self.runtime.add_member(group_id, session_id, role)
+
+    def remove_member(self, group_id: str, session_id: str):
+        return self.runtime.remove_member(group_id, session_id)
+
+    def reorder_members(self, group_id: str, ordered_session_ids: list[str]):
+        return self.runtime.reorder_members(group_id, ordered_session_ids)
+
+    def set_group_workspace(self, group_id: str, workspace_path: str | None):
+        return self.runtime.set_group_workspace(group_id, workspace_path)
+
+    async def send_group_message(self, group_id: str, sender_session_id: str, text: str,
+                                 mention_session_ids: list[str] | None = None):
+        return await self.runtime.send_group_message(
+            group_id, sender_session_id, text, mention_session_ids
+        )
+
+    async def start_group(self, group_id: str):
+        return await self.runtime.start_group(group_id)
+
+    def pause_group(self, group_id: str):
+        return self.runtime.pause_group(group_id)
+
+    async def resume_group(self, group_id: str):
+        return await self.runtime.resume_group(group_id)
+
+    def stop_group(self, group_id: str, reason: str = "用户停止群组"):
+        return self.runtime.stop_group(group_id, reason)
+
     def uncertain_deliveries(self):
         return self.repo.recovery.list_uncertain()
 

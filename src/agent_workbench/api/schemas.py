@@ -137,6 +137,43 @@ class CollaborationPayload(BaseModel):
     budget: dict[str, Any] | None = None
 
 
+class GroupCreatePayload(BaseModel):
+    name: str
+    objective: str = ""
+    member_session_ids: list[str]
+    roles: dict[str, str] = Field(default_factory=dict)
+    workspace_path: str | None = None
+    max_rounds: int = 0
+    budget: dict[str, Any] | None = None
+
+
+class GroupUpdatePayload(BaseModel):
+    name: str | None = None
+    objective: str | None = None
+    speak_policy: str | None = None
+    max_rounds: int | None = None
+    auto_relay: bool | None = None
+
+
+class GroupMemberPayload(BaseModel):
+    session_id: str
+    role: str = "speaker"
+
+
+class GroupReorderPayload(BaseModel):
+    ordered_session_ids: list[str]
+
+
+class GroupWorkspacePayload(BaseModel):
+    workspace_path: str | None = None
+
+
+class GroupMessagePayload(BaseModel):
+    sender_session_id: str
+    text: str
+    mention_session_ids: list[str] = Field(default_factory=list)
+
+
 class TaskPayload(BaseModel):
     title: str
     goal: str = ""

@@ -362,6 +362,64 @@ final stopwatch = Stopwatch()..start();
   Future<Map<String, dynamic>> trace(String traceId) async =>
       _map(await get('/system/logs/trace/$traceId'));
 
+  // ---- 多 Agent 群组 ----------------------------------------------------
+  Future<List<GroupModel>> groups({String? status}) async {
+    final data = await get('/groups', query: {'status': status});
+    final items = _items(data);
+    return items.map((e) => GroupModel.fromJson(e.cast<String, dynamic>())).toList();
+  }
+
+  Future<Map<String, dynamic>> group(String id) async => _map(await get('/groups/$id'));
+
+  Future<Map<String, dynamic>> createGroup(Map<String, dynamic> body) async =>
+      _map(await post('/groups', body: body));
+
+  Future<Map<String, dynamic>> updateGroup(String id, Map<String, dynamic> body) async =>
+      _map(await patch('/groups/$id', body: body));
+
+  Future<void> archiveGroup(String id) => post('/groups/$id/archive');
+
+  Future<void> deleteGroup(String id) => delete('/groups/$id');
+
+  Future<Map<String, dynamic>> addGroupMember(String id, String sessionId, String role) async =>
+      _map(await post('/groups/$id/members', body: {'session_id': sessionId, 'role': role}));
+
+  Future<void> removeGroupMember(String id, String sessionId) =>
+      delete('/groups/$id/members/$sessionId');
+
+  Future<Map<String, dynamic>> reorderGroup(String id, List<String> ordered) async =>
+      _map(await post('/groups/$id/speak-order', body: {'ordered_session_ids': ordered}));
+
+  Future<Map<String, dynamic>> setGroupWorkspace(String id, String? path) async =>
+      _map(await post('/groups/$id/workspace', body: {'workspace_path': path}));
+
+  Future<List<Map<String, dynamic>>> groupMessages(String id, {int limit = 500}) async =>
+      _items(await get('/groups/$id/messages', query: {'limit': limit}));
+
+  Future<Map<String, dynamic>> sendGroupMessage(
+    String id,
+    String senderSessionId,
+    String text, {
+    List<String> mentionSessionIds = const [],
+  }) async =>
+      _map(await post('/groups/$id/messages', body: {
+        'sender_session_id': senderSessionId,
+        'text': text,
+        'mention_session_ids': mentionSessionIds,
+      }));
+
+  Future<Map<String, dynamic>> startGroup(String id) async =>
+      _map(await post('/groups/$id/start'));
+
+  Future<void> pauseGroup(String id) => post('/groups/$id/pause');
+
+  Future<void> resumeGroup(String id) => post('/groups/$id/resume');
+
+  Future<void> stopGroup(String id) => post('/groups/$id/stop');
+
+  Future<Map<String, dynamic>> groupProgress(String id) async =>
+      _map(await get('/groups/$id/progress'));
+
   Future<void> shutdown() async {
     try {
       await post('/system/shutdown', timeout: const Duration(seconds: 3));

@@ -1,0 +1,695 @@
+import 'package:flutter/material.dart';
+
+import '../core/app_store.dart';
+import '../core/models.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'workbench/markdown_text.dart';
+
+/// 多 Agent 群组页：列表 + 创建 + 共享聊天 + 成员管理 + 控制。
+///
+/// 所有动作走 AppStore → ApiClient → 真实后端；WS `group` 事件由 store 统一刷新。
+class GroupsPage extends StatefulWidget {
+  const GroupsPage({super.key, required this.store});
+
+  final AppStore store;
+
+  @override
+  State<GroupsPage> createState() => _GroupsPageState();
+}
+
+class _GroupsPageState extends State<GroupsPage> {
+  final _messageController = TextEditingController();
+  final _createController = TextEditingController();
+  final _objectiveController = TextEditingController();
+  final _workspaceController = TextEditingController();
+  bool _creating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.store.refreshGroups();
+    });
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _objectiveController.dispose();
+    _messageController.dispose();
+    _createController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openCreateDialog() async {
+    final sessions = widget.store.sessions.where((s) => !s.archived).toList();
+    final selected = <String>{};
+    String roleOf(String id) => selected.length == sessions.length &&
+            sessions.every((s) => selected.contains(s.id))
+        ? 'user'
+        : 'speaker';
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) {
+          return AlertDialog(
+            title: Text(widget.store.t('新建群组', 'New group')),
+            content: SizedBox(
+              width: 460,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  TextField(
+                    controller: _createController,
+                    decoration: InputDecoration(
+                      labelText: widget.store.t('群组名称', 'Group name'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _objectiveController,
+                    decoration: InputDecoration(
+                      labelText: widget.store.t('群组目标', 'Objective'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _workspaceController,
+                    decoration: InputDecoration(
+                      labelText: widget.store.t('共享工作区（可选）', 'Shared workspace (optional)'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: ListView(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            widget.store.t('成员（第一个勾选者为用户）', 'Members (first checked is user)'),
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        ...sessions.map((session) {
+                          final checked = selected.contains(session.id);
+                          return CheckboxListTile(
+                            value: checked,
+                            title: Text(
+                              '${session.name} · ${session.modelDisplayName.isEmpty ? session.adapterType : session.modelDisplayName}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onChanged: (value) {
+                              setDialog(() {
+                                if (value == true) {
+                                  selected.add(session.id);
+                                } else {
+                                  selected.remove(session.id);
+                                }
+                              });
+                            },
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(widget.store.t('取消', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: selected.length < 2
+                    ? null
+                    : () async {
+                        setDialog(() => _creating = true);
+                        final roles = {
+                          for (final session in sessions)
+                            if (selected.contains(session.id)) session.id: 'speaker',
+                        };
+                        if (selected.length > 0) {
+                          final first = sessions.firstWhere((s) => selected.contains(s.id));
+                          roles[first.id] = 'user';
+                        }
+                        final detail = await widget.store.createGroup(
+                          name: _createController.text.trim().isEmpty
+                              ? '未命名群组'
+                              : _createController.text.trim(),
+                          objective: _objectiveController.text.trim(),
+                          memberSessionIds: selected.toList(),
+                          roles: roles,
+                        );
+                        final workspace = _workspaceController.text.trim();
+                        if (detail != null && workspace.isNotEmpty) {
+                          await widget.store.setGroupWorkspace(detail['id'] as String, workspace);
+                        }
+                        if (detail == null && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(widget.store.lastError ?? '创建失败')),
+                          );
+                        }
+                        if (mounted) Navigator.pop(context);
+                      },
+                child: _creating
+                    ? const SizedBox(
+                        width: 16, height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(widget.store.t('创建', 'Create')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final colors = Palette.of(context);
+    final groups = store.groups;
+    final selected = store.selectedGroup;
+    final selectedId = store.selectedGroupId;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          color: colors.surface,
+          child: Row(
+            children: [
+              Text(store.t('群组', 'Groups'),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(color: colors.surface2, borderRadius: BorderRadius.circular(8)),
+                child: Text('${groups.length}', style: TextStyle(fontSize: 9, color: colors.text3)),
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                onPressed: _openCreateDialog,
+                icon: const Icon(Icons.add, size: 15),
+                label: Text(store.t('新建群组', 'New group'), style: const TextStyle(fontSize: 11.5)),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                  minimumSize: const Size(0, 34),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: selected == null
+              ? groups.isEmpty
+                  ? EmptyState(
+                      icon: Icons.group_outlined,
+                      title: store.t('暂无群组', 'No groups'),
+                      detail: store.t('点击「新建群组」创建多 Agent 协作群', 'Create a group to start multi-agent relay'),
+                    )
+                  : ListView.builder(
+                      itemCount: groups.length,
+                      itemBuilder: (context, index) {
+                        final group = groups[index];
+                        return _GroupTile(
+                          group: group,
+                          selected: group.id == selectedId,
+                          onTap: () => store.selectGroup(group.id),
+                        );
+                      },
+                    )
+              : _GroupDetail(store: store, groupId: selected.id),
+        ),
+      ],
+    );
+  }
+}
+
+class _GroupTile extends StatelessWidget {
+  const _GroupTile({required this.group, required this.selected, required this.onTap});
+
+  final GroupModel group;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final progress = group.progress;
+    final speakers = group.members.where((m) => m.role != 'user').length;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? colors.surface2 : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: selected ? colors.line : Colors.transparent),
+        ),
+        child: Row(
+          children: [
+            Dot(tone: group.status == 'active' ? Tone.live : Tone.idle, size: 7),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(group.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${speakers} 发言成员 · ${progress['delivery_count'] ?? 0}/${group.maxRounds == 0 ? '∞' : group.maxRounds} 轮 · ${group.autoRelay ? '自动接力' : '已暂停接力'}',
+                    style: TextStyle(fontSize: 9.5, color: colors.text3),
+                  ),
+                ],
+              ),
+            ),
+            Pill(label: group.status == 'active' ? '进行中' : '已归档', tone: group.status == 'active' ? Tone.live : Tone.idle),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupDetail extends StatefulWidget {
+  const _GroupDetail({required this.store, required this.groupId});
+
+  final AppStore store;
+  final String groupId;
+
+  @override
+  State<_GroupDetail> createState() => _GroupDetailState();
+}
+
+class _GroupDetailState extends State<_GroupDetail> {
+  final _messageController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.store.loadGroupMessages(widget.groupId);
+    });
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final group = store.selectedGroup;
+    final colors = Palette.of(context);
+    if (group == null) {
+      return const Center(child: Text('群组不存在'));
+    }
+    final members = group.members;
+    final progress = group.progress;
+    final messages = store.groupMessages(group.id);
+    final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
+    final currentSpeaker = progress['current_speaker'] as String? ?? members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          color: colors.surface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(group.name,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
+                  ),
+                  if (group.status == 'active')
+                    FilledButton.icon(
+                      onPressed: () => store.startGroup(group.id),
+                      icon: const Icon(Icons.play_arrow, size: 15),
+                      label: Text(store.t('开始', 'Start'), style: const TextStyle(fontSize: 11)),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                        minimumSize: const Size(0, 30),
+                      ),
+                    ),
+                  if (group.status == 'active' && progress['auto_relay'] == true)
+                    TextButton.icon(
+                      onPressed: () => store.pauseGroup(group.id),
+                      icon: const Icon(Icons.pause, size: 15),
+                      label: Text(store.t('暂停接力', 'Pause relay'), style: const TextStyle(fontSize: 11)),
+                    ),
+                  if (group.status == 'active' && progress['auto_relay'] != true)
+                    TextButton.icon(
+                      onPressed: () => store.resumeGroup(group.id),
+                      icon: const Icon(Icons.play_arrow, size: 15),
+                      label: Text(store.t('继续', 'Resume'), style: const TextStyle(fontSize: 11)),
+                    ),
+                  IconButton(
+                    tooltip: store.t('停止', 'Stop'),
+                    onPressed: () => store.stopGroup(group.id),
+                    icon: const Icon(Icons.stop, size: 18, color: colors.danger),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final name = await showDialog<String>(
+                        context: context,
+                        builder: (context) => _RenameDialog(
+                          initial: group.name,
+                          title: store.t('编辑群组', 'Edit group'),
+                        ),
+                      );
+                      if (name != null && name.trim().isNotEmpty) {
+                        await store.updateGroup(group.id, {'name': name.trim()});
+                      }
+                    },
+                    child: Text(store.t('编辑', 'Edit'), style: const TextStyle(fontSize: 11)),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: Text(store.t('归档群组', 'Archive group')),
+                          content: Text(store.t('归档后群组停止接力，可稍后取消归档。', 'Archiving stops relay; you can unarchive later.')),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
+                            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(store.t('归档', 'Archive'))),
+                          ],
+                        ),
+                      );
+                      if (ok == true) store.archiveGroup(group.id);
+                    },
+                    child: Text(store.t('归档', 'Archive'), style: const TextStyle(fontSize: 11)),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: Text(store.t('删除群组', 'Delete group')),
+                          content: Text(store.t('删除后不可恢复（成员会话保留）。', 'Removing is permanent; member sessions are kept.')),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
+                            FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: colors.danger),
+                              onPressed: () => Navigator.pop(context, true),
+                              child: Text(store.t('删除', 'Delete')),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true) {
+                        store.deleteGroup(group.id);
+                        store.selectGroup(null);
+                      }
+                    },
+                    child: Text(store.t('删除', 'Delete'), style: TextStyle(fontSize: 11, color: colors.danger)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${store.t('目标', 'Objective')}：${group.objective.isEmpty ? store.t('（无）', '(none)') : group.objective}',
+                style: TextStyle(fontSize: 11, color: colors.text2),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == currentSpeaker, orElse: () => members.first).name}'
+                ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
+                ' · ${progress['collaboration_status'] == 'paused' ? store.t('已暂停', 'Paused') : ''}'
+                '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
+                style: TextStyle(fontSize: 10, color: colors.text3),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: messages.isEmpty
+              ? const EmptyState(
+                  icon: Icons.forum_outlined,
+                  title: '暂无消息',
+                  detail: '用户输入或 Agent 接力后这里会实时展示',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+                    final isUser = message['role'] == 'user';
+                    final sender = message['sender'] as String? ?? '';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isUser ? colors.surface2 : colors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.lineSoft),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
+                                  size: 13, color: isUser ? colors.text2 : colors.lime),
+                              const SizedBox(width: 4),
+                              Text(isUser ? '${store.t('用户', 'You')}' : sender,
+                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
+                              const Spacer(),
+                              Text(_shortTime(message['created_at'] as String? ?? ''),
+                                  style: TextStyle(fontSize: 9, color: colors.text3)),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          MarkdownText(text: (message['content'] as String? ?? '').trim(), fontSize: 12.5),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+          color: colors.surface,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 64,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (var index = 0; index < members.length; index++)
+                      _memberChip(store: store, group: group, index: index, member: members[index]),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      decoration: InputDecoration(
+                        hintText: store.t(
+                          '输入消息，@成员可指定发言…',
+                          'Type a message, @ a member to address it…',
+                        ),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      ),
+                      onChanged: store.setGroupDraft,
+                      onSubmitted: (text) {
+                        store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
+                        _messageController.clear();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: store.t('发送', 'Send'),
+                    onPressed: () {
+                      store.sendGroupMessage(group.id, _messageController.text, mentions: store.groupMentions);
+                      _messageController.clear();
+                    },
+                    icon: const Icon(Icons.send, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Text(store.t('成员', 'Members'),
+                      style: TextStyle(fontSize: 10, color: colors.text3)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () async {
+                      final id = await showDialog<String>(
+                        context: context,
+                        builder: (context) => _AddMemberDialog(store: store, groupId: group.id, existing: senderIds),
+                      );
+                      if (id != null) store.addGroupMember(group.id, id, 'speaker');
+                    },
+                    child: Text(store.t('＋ 添加成员', '+ Member'), style: const TextStyle(fontSize: 10.5)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _memberChip({
+    required AppStore store,
+    required GroupModel group,
+    required int index,
+    required GroupMemberModel member,
+  }) {
+    final colors = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilterChip(
+            label: Text(
+              '${member.role == 'user' ? store.t('👤 用户', '👤 User') : '🤖 ${member.name}'}（${member.role == 'user' ? store.t('用户', 'user') : store.t('发言', 'speaker')}）',
+              style: const TextStyle(fontSize: 10),
+            ),
+            selected: store.groupMentions.contains(member.sessionId),
+            onSelected: (value) => store.toggleGroupMention(member.sessionId),
+            visualDensity: VisualDensity.compact,
+          ),
+          if (member.role != 'user') ...[
+            IconButton(
+              tooltip: store.t('上移', 'Move up'),
+              icon: const Icon(Icons.keyboard_arrow_up, size: 14),
+              onPressed: index > 1
+                  ? () {
+                      final ordered = [for (final m in group.members) m.sessionId]
+                        ..remove(member.sessionId)
+                        ..insert(index - 1, member.sessionId);
+                      store.reorderGroupMembers(group.id, ordered);
+                    }
+                  : null,
+              visualDensity: VisualDensity.compact,
+            ),
+            IconButton(
+              tooltip: store.t('下移', 'Move down'),
+              icon: const Icon(Icons.keyboard_arrow_down, size: 14),
+              onPressed: index < group.members.length - 1 && index > 0
+                  ? () {
+                      final ordered = [for (final m in group.members) m.sessionId]
+                        ..remove(member.sessionId)
+                        ..insert(index + 1, member.sessionId);
+                      store.reorderGroupMembers(group.id, ordered);
+                    }
+                  : null,
+              visualDensity: VisualDensity.compact,
+            ),
+            IconButton(
+              tooltip: store.t('移除', 'Remove'),
+              icon: const Icon(Icons.close, size: 14, color: colors.danger),
+              onPressed: () => store.removeGroupMember(group.id, member.sessionId),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.initial, required this.title});
+
+  final String initial;
+  final String title;
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(border: OutlineInputBorder()),
+        onSubmitted: (value) => Navigator.pop(context, value),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
+}
+
+class _AddMemberDialog extends StatelessWidget {
+  const _AddMemberDialog({required this.store, required this.groupId, required this.existing});
+
+  final AppStore store;
+  final String groupId;
+  final List<String> existing;
+
+  @override
+  Widget build(BuildContext context) {
+    final candidates = store.sessions.where((s) => !s.archived && !existing.contains(s.id)).toList();
+    return AlertDialog(
+      title: Text(store.t('添加成员', 'Add member')),
+      content: SizedBox(
+        width: 360,
+        child: candidates.isEmpty
+            ? Text(store.t('没有可添加的会话', 'No sessions available'))
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final session in candidates)
+                    ListTile(
+                      title: Text('${session.name} · ${session.modelDisplayName}',
+                          style: const TextStyle(fontSize: 12)),
+                      onTap: () => Navigator.pop(context, session.id),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(store.t('取消', 'Cancel'))),
+      ],
+    );
+  }
+}
+
+String _shortTime(String value) {
+  if (value.length < 16) return value;
+  return value.substring(5, 16).replaceAll('T', ' ');
+}

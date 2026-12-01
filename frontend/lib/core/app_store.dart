@@ -49,6 +49,12 @@ SocketState _socketState = SocketState.disconnected;
   String? _workspacePromptSession;
   int _workspacePromptSeq = 0;
   String? _memoryFocusSpaceId;
+  List<GroupModel> _groups = const [];
+  String? _selectedGroupId;
+  final Map<String, List<Map<String, dynamic>>> _groupMessages = {};
+  final Map<String, Map<String, dynamic>> _groupProgressCache = {};
+  String? _groupDraft = '';
+  List<String> _groupMentions = const [];
 
   ApiClient? get api => _api;
 
@@ -67,6 +73,21 @@ SocketState _socketState = SocketState.disconnected;
     }
     return null;
   }
+
+  List<GroupModel> get groups => _groups;
+  String? get selectedGroupId => _selectedGroupId;
+  GroupModel? get selectedGroup {
+    for (final group in _groups) {
+      if (group.id == _selectedGroupId) return group;
+    }
+    return null;
+  }
+
+  List<Map<String, dynamic>> groupMessages(String id) =>
+      List.unmodifiable(_groupMessages[id] ?? const <Map<String, dynamic>>[]);
+  Map<String, dynamic>? groupProgressOf(String id) => _groupProgressCache[id];
+  String? get groupDraft => _groupDraft;
+  List<String> get groupMentions => _groupMentions;
 
   String get search => _search;
   String get filter => _filter;
@@ -119,6 +140,7 @@ final ok = await supervisor.start();
     _api = ApiClient(baseUrl: supervisor.baseUrl, token: supervisor.token);
     _bindSocket();
     await refreshSessions();
+    await refreshGroups();
     await loadPreferences();
   }
 
@@ -429,6 +451,262 @@ void setPage(int value) {
     await api.post('/sessions/$id/continue');
   }
 
+  // ---- 多 Agent 群组 ------------------------------------------------------
+  Future<void> refreshGroups() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _groups = await api.groups();
+      _lastError = null;
+    } catch (error) {
+      _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+    }
+    notifyListeners();
+  }
+
+  Future<void> selectGroup(String? id) async {
+    _selectedGroupId = id;
+    notifyListeners();
+    if (id != null) {
+      final api = _api;
+      if (api != null) {
+        try {
+          final detail = await api.group(id);
+          final index = _groups.indexWhere((g) => g.id == id);
+          if (index >= 0) {
+            _groups[index] = GroupModel.fromJson(detail);
+          }
+        } catch (_) {
+          // 详情失败不阻塞消息流。
+        }
+      }
+      await loadGroupMessages(id);
+    }
+  }
+
+  Future<void> updateGroup(String id, Map<String, dynamic> changes) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.updateGroup(id, changes);
+      await refreshGroups();
+      if (_selectedGroupId == id) await loadGroupMessages(id);
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> archiveGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.archiveGroup(id);
+      await refreshGroups();
+      if (_selectedGroupId == id) {
+        await loadGroupMessages(id);
+      }
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.deleteGroup(id);
+      if (_selectedGroupId == id) _selectedGroupId = null;
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadGroupMessages(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _groupMessages[id] = await api.groupMessages(id);
+      final progress = await api.groupProgress(id);
+      _groupProgressCache[id] = progress;
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+    }
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>?> createGroup({
+    required String name,
+    required String objective,
+    required List<String> memberSessionIds,
+    Map<String, String> roles = const {},
+    String? workspacePath,
+    int maxRounds = 0,
+  }) async {
+    final api = _api;
+    if (api == null) return null;
+    try {
+      final detail = await api.createGroup({
+        'name': name,
+        'objective': objective,
+        'member_session_ids': memberSessionIds,
+        'roles': roles,
+        if (workspacePath != null) 'workspace_path': workspacePath,
+        'max_rounds': maxRounds,
+      });
+      await refreshGroups();
+      final created = GroupModel.fromJson(detail);
+      await selectGroup(created.id);
+      return detail;
+    } catch (error) {
+      _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<void> sendGroupMessage(String groupId, String text, {List<String> mentions = const []}) async {
+    final api = _api;
+    if (api == null || text.trim().isEmpty) return;
+    final senderId = _selectedId;
+    if (senderId == null) return;
+    try {
+      final result = await api.sendGroupMessage(groupId, senderId, text, mentionSessionIds: mentions);
+      if (result['status'] == 'denied' || result['status'] == 'error') {
+      _lastError = (result['error'] ?? '发送失败').toString();
+      notifyListeners();
+      return;
+    }
+      _groupDraft = '';
+      _groupMentions = const [];
+      await loadGroupMessages(groupId);
+    } catch (error) {
+      _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setGroupDraft(String text) async {
+    _groupDraft = text;
+    notifyListeners();
+  }
+
+  Future<void> toggleGroupMention(String sessionId) async {
+    final mentions = [..._groupMentions];
+    if (mentions.contains(sessionId)) {
+      mentions.remove(sessionId);
+    } else {
+      mentions.add(sessionId);
+    }
+    _groupMentions = mentions;
+    notifyListeners();
+  }
+
+  Future<void> startGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.startGroup(id);
+      await loadGroupMessages(id);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> pauseGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.pauseGroup(id);
+      await loadGroupMessages(id);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> resumeGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.resumeGroup(id);
+      await loadGroupMessages(id);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopGroup(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.stopGroup(id);
+      await loadGroupMessages(id);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> addGroupMember(String groupId, String sessionId, String role) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.addGroupMember(groupId, sessionId, role);
+      await refreshGroups();
+      if (_selectedGroupId == groupId) await loadGroupMessages(groupId);
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> removeGroupMember(String groupId, String sessionId) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.removeGroupMember(groupId, sessionId);
+      await refreshGroups();
+      if (_selectedGroupId == groupId) await loadGroupMessages(groupId);
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> reorderGroupMembers(String groupId, List<String> ordered) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.reorderGroup(groupId, ordered);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setGroupWorkspace(String groupId, String? path) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.setGroupWorkspace(groupId, path);
+      await refreshGroups();
+    } catch (error) {
+      _lastError = error is ApiException ? error.message : '$error';
+      notifyListeners();
+    }
+  }
+
   Future<void> setPermission(String id, String permission, bool grant) async {
     final api = _api;
     if (api == null) return;
@@ -507,6 +785,13 @@ void setPage(int value) {
       // because no workspace is bound. Surface it so the UI can ask for one.
       _workspacePromptSession = sessionId;
       _workspacePromptSeq += 1;
+    }
+    if (kind == 'group') {
+      // 群组状态迁移（创建/接力/暂停/归档/删除）：刷新群组列表与当前群组消息流。
+      unawaited(refreshGroups());
+      if (_selectedGroupId != null) {
+        unawaited(loadGroupMessages(_selectedGroupId!));
+      }
     }
     if (kind == 'session_workspace_changed' && sessionId != null) {
       unawaited(loadIndexStatus(sessionId));
