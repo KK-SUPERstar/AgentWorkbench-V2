@@ -70,3 +70,108 @@ class HarnessService(ServiceBase):
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
         return self.repo.turn_errors.latest_for_session(session_id)
 
+
+    # ---- H1: budget aggregation, guard diagnostics, per-engine settings ---
+    # Read-only statistics and diagnostics. These carry no memory body; any
+    # tool argument embedded in detail_json was redacted before persistence.
+
+    def harness_budget_summary(
+        self, scope_kind: str, scope_id: str, *, since: str | None = None,
+    ) -> dict[str, Any]:
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        return UsageAggregationService(self.repo).usage_summary(scope_kind, scope_id, since=since)
+
+    def harness_usage_by(
+        self, scope_kind: str, scope_id: str, *,
+        group_by: str = "provider", since: str | None = None,
+    ) -> dict[str, dict[str, Any]]:
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        return UsageAggregationService(self.repo).usage_by(
+            scope_kind, scope_id, group_by=group_by, since=since,
+        )
+
+    def harness_guard_events(
+        self, session_id: str | None = None, turn_id: str | None = None, limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        return self.repo.harness.guard_events(
+            session_id=session_id, turn_id=turn_id, limit=limit
+        )
+
+    def harness_guard_settings(self) -> dict[str, Any]:
+        """Guard thresholds as surfaced to diagnostics; persisted under engine `guard`."""
+        stored = self.harness_settings_get("guard")
+        policy = stored.get("policy") if isinstance(stored, dict) else None
+        if not isinstance(policy, dict):
+            policy = stored or {}
+        defaults = {
+            "enabled": True,
+            "checkpoints_enabled": True,
+            "max_steps": 40,
+            "repeat_tool_threshold": 3,
+            "no_progress_turns": 6,
+            "repeat_window": 12,
+        }
+        defaults.update(policy)
+        return defaults
+
+    def update_harness_guard_settings(self, **changes: Any) -> dict[str, Any]:
+        current = self.harness_guard_settings()
+        allowed = {
+            "enabled", "checkpoints_enabled", "max_steps",
+            "repeat_tool_threshold", "no_progress_turns", "repeat_window",
+        }
+        for key, value in changes.items():
+            if key not in allowed:
+                continue
+            current[key] = value
+        self.harness_settings_set("guard", "policy", current)
+        return self.harness_guard_settings()
+
+    def harness_settings_get(self, engine: str) -> dict[str, Any]:
+        return self.repo.harness.settings(engine)
+
+    def harness_settings_set(self, engine: str, key: str, value: Any) -> None:
+        self.repo.harness.set_setting(engine, key, value)
+
+    def record_usage(
+        self,
+        *,
+        session_id: str,
+        provider: str | None = None,
+        model: str | None = None,
+        usage: dict[str, Any] | None = None,
+        task_id: str | None = None,
+    ) -> None:
+        """Persist one real usage record under session / provider / model scopes.
+
+        No usage at all means no row: empty or missing usage must not produce a
+        fabricated zero record. The same run is projected onto every dimension
+        the entities carry; aggregation stays in the query layer.
+        """
+        if not usage:
+            return
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        svc = UsageAggregationService(self.repo)
+        svc.record_usage(
+            scope_kind="session", scope_id=session_id, session_id=session_id,
+            task_id=task_id, provider=provider, model=model, usage=usage,
+        )
+        if provider:
+            svc.record_usage(
+                scope_kind="provider", scope_id=provider, session_id=session_id,
+                task_id=task_id, provider=provider, model=model, usage=usage,
+            )
+        if provider and model:
+            svc.record_usage(
+                scope_kind="model", scope_id=f"{provider}:{model}", session_id=session_id,
+                task_id=task_id, provider=provider, model=model, usage=usage,
+            )
+
+    def list_turn_errors(self, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, int(limit))
+        if session_id:
+            return self.repo.turn_errors.list_recent_for_session(session_id, limit)
+        return self.repo.turn_errors.list_recent(limit)
