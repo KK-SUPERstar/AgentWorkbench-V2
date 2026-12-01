@@ -37,6 +37,8 @@ class _SessionInfoDialogState extends State<SessionInfoDialog> {
   SessionModel? _detail;
   Map<String, bool> _permissions = const {};
   List<Map<String, dynamic>> _grants = const [];
+  Map<String, dynamic>? _supervisor;
+  bool _isSupervisorSession = false;
   bool _busy = false;
   bool _restoreSubscriptions = false;
   String? _error;
@@ -68,10 +70,12 @@ class _SessionInfoDialogState extends State<SessionInfoDialog> {
       final results = await Future.wait<Object>([
         api.session(widget.session.id),
         api.sessionPermissions(widget.session.id),
+        api.supervisorForSession(widget.session.id),
       ]);
       if (!mounted) return;
       final detail = results[0] as SessionModel;
       final payload = results[1] as Map<String, dynamic>;
+      final supervision = results[2] as Map<String, dynamic>;
       final perms = ((payload['permissions'] as Map?) ?? const {}).map(
         (key, value) => MapEntry(key.toString(), value == true),
       );
@@ -83,6 +87,8 @@ class _SessionInfoDialogState extends State<SessionInfoDialog> {
         _detail = detail;
         _permissions = perms;
         _grants = grants;
+        _supervisor = (supervision['supervisor'] as Map?)?.cast<String, dynamic>();
+        _isSupervisorSession = supervision['is_supervisor'] == true;
         _name.text = detail.name;
       });
     } catch (error) {
@@ -182,6 +188,8 @@ class _SessionInfoDialogState extends State<SessionInfoDialog> {
                         _facts(colors, session),
                         const SizedBox(height: 14),
                         _memoryRow(colors, session),
+                        const SizedBox(height: 14),
+                        _supervisorBlock(colors),
                         const SizedBox(height: 14),
                         _permissionBlock(colors),
                         const SizedBox(height: 14),
@@ -329,6 +337,44 @@ class _SessionInfoDialogState extends State<SessionInfoDialog> {
             value: session.memoryEnabled,
             onChanged: _busy ? null : _toggleMemory,
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _supervisorBlock(AppColors colors) {
+    final supervisor = _supervisor;
+    final targets = (supervisor?['target_session_ids'] as List?) ?? const [];
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('监督者', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.text)),
+              const SizedBox(width: 8),
+              if (_isSupervisorSession) const Pill(label: '本会话就是监督者', tone: Tone.brand),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (supervisor == null)
+            Text(
+              '未绑定监督者：该会话的轮次不会被自动审查，也不会产生告警',
+              style: TextStyle(fontSize: 10, height: 1.5, color: colors.text3),
+            )
+          else ...[
+            Text(
+              '${supervisor['name'] ?? supervisor['id'] ?? '未命名监督器'} · '
+              '模式 ${supervisor['mode'] ?? 'remind'} · '
+              '${supervisor['enabled'] == false ? '已停用' : '启用中'}',
+              style: TextStyle(fontSize: 10.5, color: colors.text2),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '审查 ${targets.length} 个目标会话${supervisor['auto_pause'] == true ? ' · 触发严重告警时自动暂停' : ''}',
+              style: TextStyle(fontSize: 9.5, color: colors.text3),
+            ),
+          ],
         ],
       ),
     );

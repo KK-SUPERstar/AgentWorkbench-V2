@@ -180,6 +180,14 @@ final stopwatch = Stopwatch()..start();
     await post('/sessions/$id/unarchive', query: {'restore_subscriptions': restoreSubscriptions});
   }
 
+  /// 会话到监督器的绑定关系；未绑定时 `supervisor` 为 null。
+  Future<Map<String, dynamic>> supervisorForSession(String sessionId) async =>
+      _map(await get('/supervisors/sessions/$sessionId/supervisor'));
+
+  /// 单个监督器自己的告警，与全局 `/supervisors/alerts/all` 不是一回事。
+  Future<List<Map<String, dynamic>>> supervisorAlerts(String id, {int limit = 100}) async =>
+      _items(await get('/supervisors/$id/alerts', query: {'limit': limit}));
+
   /// 该会话作为成员在各协作里的最新信号（含投递积压与 stale 标记）。
   Future<List<Map<String, dynamic>>> sessionSignals(String id) async =>
       _items(await get('/sessions/$id/signals'));

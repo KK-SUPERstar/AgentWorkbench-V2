@@ -14,10 +14,11 @@ import 'package:agent_workbench_ui/ui/dialogs/session_info_dialog.dart';
 /// R2-G7：会话信息与生命周期动作。四个接口此前无入口，这里证明每个
 /// 用户动作真的打到了对应路由（MockClient 只替换 socket，其余走生产代码）。
 class _Backend {
-  _Backend({this.archived = false, this.failDetail = false});
+  _Backend({this.archived = false, this.failDetail = false, this.supervisor});
 
   final bool archived;
   final bool failDetail;
+  final Map<String, dynamic>? supervisor;
   final List<http.Request> requests = [];
   Map<String, dynamic> _session = {};
 
@@ -75,6 +76,8 @@ class _Backend {
       payload = _session;
     } else if (method == 'POST' && path == '/sessions/s1/unarchive') {
       payload = {'ok': true};
+    } else if (method == 'GET' && path == '/supervisors/sessions/s1/supervisor') {
+      payload = {'session_id': 's1', 'supervisor': supervisor, 'is_supervisor': false};
     } else if (method == 'GET') {
       payload = {'items': <dynamic>[]};
     } else {
@@ -234,5 +237,30 @@ void main() {
     await tester.tap(find.byTooltip('重新读取'));
     await tester.pumpAndSettle();
     expect(backend.count('GET', '/sessions/s1'), 2);
+  });
+
+  testWidgets('未绑定监督者时明确说明不会被自动审查', (tester) async {
+    final backend = _Backend();
+    await _pump(tester, backend);
+
+    expect(backend.count('GET', '/supervisors/sessions/s1/supervisor'), 1);
+    expect(find.textContaining('未绑定监督者'), findsOneWidget);
+  });
+
+  testWidgets('绑定了监督者时显示名称、模式与审查目标数', (tester) async {
+    final backend = _Backend(supervisor: {
+      'id': 'sup-1',
+      'name': '审查员A',
+      'mode': 'remind',
+      'enabled': true,
+      'auto_pause': true,
+      'target_session_ids': ['s1', 's2'],
+    });
+    await _pump(tester, backend);
+
+    expect(find.textContaining('审查员A'), findsOneWidget);
+    expect(find.textContaining('模式 remind'), findsOneWidget);
+    expect(find.textContaining('审查 2 个目标会话'), findsOneWidget);
+    expect(find.textContaining('自动暂停'), findsOneWidget);
   });
 }
