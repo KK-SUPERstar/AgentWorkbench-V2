@@ -311,7 +311,7 @@ class ChatHeader extends StatelessWidget {
       speakerName ??= members.first.name;
     }
     return Container(
-      height: 46,
+      height: 50,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: colors.surface,
