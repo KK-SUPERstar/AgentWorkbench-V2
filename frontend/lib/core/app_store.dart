@@ -228,6 +228,7 @@ final ok = await supervisor.start();
     if (id != null) {
       await loadContext(id);
       await loadIndexStatus(id);
+      await loadSessionMetrics(id);
     }
   }
 
@@ -473,6 +474,21 @@ void setPage(int value) {
     final api = _api;
     if (api == null) return;
     await api.post('/sessions/$id/continue');
+  }
+
+  // ---- 真实运行指标（Composer 指标栏） -------------------------------
+  final Map<String, Map<String, dynamic>> _sessionMetrics = {};
+
+  Map<String, dynamic>? sessionMetricsOf(String id) => _sessionMetrics[id];
+
+  Future<void> loadSessionMetrics(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _sessionMetrics[id] = await api.sessionMetrics(id);
+    } catch (_) {
+      // 指标失败不阻断输入；指标栏显示 —。
+    }
   }
 
   // ---- 多 Agent 群组 ------------------------------------------------------

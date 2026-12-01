@@ -219,6 +219,49 @@ async def execution_events(
     return items(service.execution_events(session_id, kind=kind, limit=limit))
 
 
+@router.get("/sessions/{session_id}/metrics")
+async def session_metrics(session_id: str, service: AppService = Depends(get_service)) -> dict:
+    """Real runtime metrics for the composer bar.
+
+    Unavailable fields are null (the UI shows —, never fake numbers):
+    - tok/s needs generation wall-time; no endpoint exposes it.
+    - context usage needs live conversation length; not exposed either.
+    """
+    import json
+
+    session = service.get_session(session_id)
+    if session is None:
+        raise KeyError("会话不存在")
+    repo = service.repo
+    turns = repo.turns.list_by_session(session_id, limit=500)
+    turn_count = len(turns)
+    steps = 0
+    for turn in turns:
+        usage = turn.usage or {}
+        if isinstance(usage, str):
+            try:
+                usage = json.loads(usage)
+            except ValueError:
+                usage = {}
+        steps += int(usage.get("requests") or 0) + int(usage.get("tool_calls") or 0)
+    try:
+        from agent_workbench.runtime.budget import UsageAggregationService
+
+        summary = UsageAggregationService(repo).usage_summary(
+            scope_kind="session", scope_id=session_id,
+        )
+    except Exception:  # noqa: BLE001 - metrics must never break the composer
+        summary = None
+    return {
+        "session_id": session_id,
+        "turn_count": turn_count,
+        "step_count": steps,
+        "usage": summary,
+        "tok_per_second": None,
+        "context_usage": None,
+    }
+
+
 @router.get("/sessions/{session_id}/pending")
 async def pending(session_id: str, service: AppService = Depends(get_service)) -> dict:
     return {"session_id": session_id, "pending": service.pending_count(session_id)}
