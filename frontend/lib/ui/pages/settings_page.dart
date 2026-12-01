@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
@@ -8,6 +8,7 @@ import '../dialogs/accounts_dialog.dart';
 import '../dialogs/agent_dialog.dart';
 import '../dialogs/model_dialog.dart';
 import '../dialogs/system_diagnostics_dialog.dart';
+import '../font_scaler.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -313,7 +314,10 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
-    return ListView(
+    // 字号由 store 持有，改完必须立刻重画本页（滑块位置、百分比文字）。
+    return ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) => ListView(
       padding: const EdgeInsets.all(20),
       children: [
         const SectionHeader(title: '设置', subtitle: '主题、语言、运行时、守卫策略、账号与后端进程'),
@@ -353,6 +357,77 @@ class _SettingsPageState extends State<SettingsPage> {
                 onChanged: _busy ? null : (value) => _setSetting('language', value ?? 'system'),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text('全局字号', style: TextStyle(fontSize: 11, color: colors.text2)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Slider(
+                  value: widget.store.fontScale,
+                  min: FontScalePresets.min,
+                  max: FontScalePresets.max,
+                  divisions: ((FontScalePresets.max - FontScalePresets.min) / FontScalePresets.step).round(),
+                  label: FontScalePresets.label(widget.store.fontScale),
+                  onChanged: (value) => widget.store.previewFontScale(value),
+                  onChangeEnd: (value) => widget.store.setFontScale(value),
+                ),
+              ),
+              SizedBox(
+                width: 56,
+                child: Text(
+                  FontScalePresets.label(widget.store.fontScale),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 10, color: colors.text3),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            '影响全界面文字，缩放参与布局（换行/行高跟着变），不是整体拉伸。',
+            style: TextStyle(fontSize: 9.5, color: colors.text3),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final preset in FontScalePresets.quick)
+                OutlinedButton(
+                  onPressed: () => widget.store.setFontScale(preset.value),
+                  child: Text(preset.label, style: const TextStyle(fontSize: 10)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Text('等宽区域字号', style: TextStyle(fontSize: 11, color: colors.text2)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Slider(
+                  value: widget.store.monoFontScale,
+                  min: FontScalePresets.min,
+                  max: FontScalePresets.max,
+                  divisions: ((FontScalePresets.max - FontScalePresets.min) / FontScalePresets.step).round(),
+                  label: FontScalePresets.label(widget.store.monoFontScale),
+                  onChanged: (value) => widget.store.previewMonoFontScale(value),
+                  onChangeEnd: (value) => widget.store.setMonoFontScale(value),
+                ),
+              ),
+              SizedBox(
+                width: 56,
+                child: Text(
+                  FontScalePresets.label(widget.store.monoFontScale),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 10, color: colors.text3),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            '只管输入框与代码/日志等宽区域，独立于全局字号。',
+            style: TextStyle(fontSize: 9.5, color: colors.text3),
           ),
         ]),
         const SizedBox(height: 10),
@@ -523,6 +598,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       ],
+      ),
     );
   }
 

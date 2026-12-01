@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
+import '../font_scaler.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -97,23 +98,25 @@ class _ComposerState extends State<Composer> {
                               },
                             ),
                           },
-                          child: TextField(
-                            controller: _controller,
-                            focusNode: _focus,
-                            enabled: !readonly,
-                            minLines: 1,
-                            maxLines: 6,
-                            style: TextStyle(fontSize: 12.5, color: colors.text),
-                            decoration: InputDecoration(
-                              hintText: readonly
-                                  ? '请选择会话'
-                                  : (session.workspacePath == null
-                                      ? '输入消息（本地工具需先绑定工作目录）'
-                                      : '输入消息 · Enter 发送，Shift+Enter 换行'),
-                              border: InputBorder.none,
-                              filled: false,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                          child: MonoScope(
+                            child: TextField(
+                              controller: _controller,
+                              focusNode: _focus,
+                              enabled: !readonly,
+                              minLines: 1,
+                              maxLines: 6,
+                              style: TextStyle(fontSize: 12.5, color: colors.text),
+                              decoration: InputDecoration(
+                                hintText: readonly
+                                    ? '请选择会话'
+                                    : (session.workspacePath == null
+                                        ? '输入消息（本地工具需先绑定工作目录）'
+                                        : '输入消息 · Enter 发送，Shift+Enter 换行'),
+                                border: InputBorder.none,
+                                filled: false,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              ),
                             ),
                           ),
                         ),

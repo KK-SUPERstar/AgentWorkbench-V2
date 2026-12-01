@@ -44,6 +44,8 @@ SocketState _socketState = SocketState.disconnected;
   double _sidebarWidth = 292;
   double _inspectorWidth = 320;
   bool _inspectorVisible = false;
+  double _fontScale = 1.0;
+  double _monoFontScale = 1.0;
   String? _workspacePromptSession;
   int _workspacePromptSeq = 0;
   String? _memoryFocusSpaceId;
@@ -248,6 +250,8 @@ void setPage(int value) {
   double get sidebarWidth => _sidebarWidth;
   double get inspectorWidth => _inspectorWidth;
   bool get inspectorVisible => _inspectorVisible;
+  double get fontScale => _fontScale;
+  double get monoFontScale => _monoFontScale;
 
   /// Session that just reported `workspace_required`; the shell prompts for a
   /// working directory and calls [setWorkspace] on confirm.
@@ -312,10 +316,38 @@ void setPage(int value) {
     notifyListeners();
   }
 
+  /// 拖动过程中只改内存并重绘，不发请求——否则每一帧都会落一次 PUT。
+  void previewFontScale(double value) {
+    _fontScale = value.clamp(0.85, 1.5).toDouble();
+    notifyListeners();
+  }
+
+  /// 松手（或点预设）时落一次持久化。
+  Future<void> setFontScale(double value) async {
+    final clamped = value.clamp(0.85, 1.5).toDouble();
+    _fontScale = clamped;
+    notifyListeners();
+    await _saveSetting('font_scale', clamped.toStringAsFixed(2));
+  }
+
+  void previewMonoFontScale(double value) {
+    _monoFontScale = value.clamp(0.85, 1.5).toDouble();
+    notifyListeners();
+  }
+
+  Future<void> setMonoFontScale(double value) async {
+    final clamped = value.clamp(0.85, 1.5).toDouble();
+    _monoFontScale = clamped;
+    notifyListeners();
+    await _saveSetting('mono_font_scale', clamped.toStringAsFixed(2));
+  }
+
   Future<void> saveLayout() async {
     await _saveSetting('sidebar_width', '${_sidebarWidth.round()}');
     await _saveSetting('inspector_width', '${_inspectorWidth.round()}');
     await _saveSetting('layout_inspector_visible', _inspectorVisible ? '1' : '0');
+    await _saveSetting('font_scale', _fontScale.toStringAsFixed(2));
+    await _saveSetting('mono_font_scale', _monoFontScale.toStringAsFixed(2));
   }
 
   Future<void> _saveSetting(String key, String value) async {
@@ -348,6 +380,10 @@ void setPage(int value) {
     if (inspector != null) _inspectorWidth = inspector.clamp(260.0, 520.0).toDouble();
     final visible = await read('layout_inspector_visible');
     if (visible.isNotEmpty) _inspectorVisible = visible == '1' || visible.toLowerCase() == 'true';
+    final fontScale = double.tryParse(await read('font_scale'));
+    if (fontScale != null) _fontScale = fontScale.clamp(0.85, 1.5).toDouble();
+    final monoFontScale = double.tryParse(await read('mono_font_scale'));
+    if (monoFontScale != null) _monoFontScale = monoFontScale.clamp(0.85, 1.5).toDouble();
     notifyListeners();
   }
 
