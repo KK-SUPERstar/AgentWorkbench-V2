@@ -98,7 +98,7 @@
 
 | 编号 | 缺口 | 路由 | 阶段 |
 |---|---|---|---|
-| **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | H3 |
+| **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | ✅ 2026-12-01 已接入 `session_info_dialog.dart`（见 §5.8） |
 | **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | H3/H6 |
 | **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | H3 |
 | **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
@@ -211,6 +211,27 @@ Agent 归档原本在界面上「有按钮但门禁看不见」：`agent_dialog`
 点击另一个空间把详情请求切过去且不残留旧值；搜索提交发出带 `q` 的检索并渲染命中；
 点命中跳到所属空间并清空命中块；文件页签列出文件与字数；从文件页签打开 scope 进入对话框并读回内容；
 无文件时给空态而不是空白列表。
+
+### 5.8 R2-G7 已完成（2026-12-01）
+
+会话的「改名 / 记忆开关 / 权限明细 / 恢复归档」此前都没有界面：名称只能由后端生成，
+权限只从 `/context` 里顺带读出布尔值，看不到凭据人和时间；归档后的会话在默认列表消失且无法恢复。
+
+新增 `session_info_dialog.dart`，从会话头部 `Icons.info_outline` 进入，一个面板覆盖四个接口：
+
+| 能力 | 后端 | 交互 |
+|---|---|---|
+| 会话详情 | `GET /sessions/{id}` | 打开即拉，显示路由 / 模型 / Agent / 工作区 / 状态 / 最近更新 |
+| 重命名与记忆开关 | `PATCH /sessions/{id}` | 保存名称、切换记忆注入；只传变化字段，名称未变则不发请求 |
+| 权限明细 | `GET /sessions/{id}/permissions` | 权限布尔项 + 每条授权记录（凭据人 / 时间 / 是否撤销 / 原因） |
+| 恢复归档 | `POST /sessions/{id}/unarchive` | 仅归档会话显示；可选「同时恢复订阅」，按勾选传 `restore_subscriptions` |
+
+`ApiClient` 相应新增 `updateSession` / `sessionPermissions` / `unarchiveSession`，路径写死，
+不再用字符串拼接，门禁能静态看见。
+
+测试 `frontend/test/session_info_test.dart`（8 例）：打开即两次 GET；改名发出 `PATCH name` 并回调外部刷新；
+名称未变不发请求；空名称被拒绝；记忆开关发出 `memory_enabled`；归档会话按勾选带
+`restore_subscriptions=true`；未归档会话不显示恢复按钮；读取 500 时显示错误并可从头部重试。
 
 ## 6. 门禁与验收接入
 

@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../dialogs/session_diagnostics_dialog.dart';
+import '../dialogs/session_info_dialog.dart';
 import '../workbench/composer.dart';
 import '../workbench/error_card.dart';
 import '../workbench/markdown_text.dart';
@@ -221,6 +222,12 @@ setState(() {});
             sessionId: session.id,
             sessionName: session.name,
           ),
+          onOpenInfo: () => showSessionInfo(
+            context,
+            store: store,
+            session: session,
+            onChanged: () => store.refreshSessions(),
+          ),
         ),
         if (_error != null)
           Padding(
@@ -297,6 +304,7 @@ class _Header extends StatelessWidget {
     required this.memoryAuthorized,
     required this.permissions,
     required this.onOpenDiagnostics,
+    required this.onOpenInfo,
     this.onOpenWindow,
   });
 
@@ -305,6 +313,7 @@ class _Header extends StatelessWidget {
   final Map<String, bool> permissions;
   final VoidCallback? onOpenWindow;
   final VoidCallback onOpenDiagnostics;
+  final VoidCallback onOpenInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -357,6 +366,17 @@ class _Header extends StatelessWidget {
               padding: const EdgeInsets.all(4),
               constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
               icon: Icon(Icons.monitor_heart_outlined, color: colors.text3),
+            ),
+          ),
+          Tooltip(
+            message: '会话信息：重命名 / 记忆注入 / 权限明细 / 恢复归档',
+            child: IconButton(
+              onPressed: onOpenInfo,
+              iconSize: 15,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              icon: Icon(Icons.info_outline, color: colors.text3),
             ),
           ),
           if (onOpenWindow != null) ...[
