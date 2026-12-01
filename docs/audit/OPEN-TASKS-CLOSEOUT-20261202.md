@@ -8,7 +8,7 @@
 
 | ID | 事项 | 结果 | 证据 |
 |---|---|---|---|
-| 一-1 / 二-1 | 桌面端闪退：升级 Flutter 引擎 | **阻塞（本机不可执行）** | 本地 SDK 已是 `3.50.1`（2026-11-18 构建，13 天前，stable 最新一批）；`git fetch origin stable` 报 `Failed to connect to github.com:443`，无法拉取更新。闪退触发面已用首屏减量压低（见二-2），但引擎本身未升级 |
+| 一-1 / 二-1 | 桌面端闪退：升级 Flutter 引擎 | **阻塞（无更高 stable）** | 本地 SDK `3.50.1`（rev `ae9b586f34a`，2026-11-19）；官方镜像 `releases_windows.json` 的 `current_release.stable` 正是该 hash，即已是当前最新 stable，无 stable 可升。`git fetch origin stable` 报 `Connection was reset`（端口 443 可通，TLS 拉取被重置）；beta/master 不作为 P0 基线。闪退触发面已用首屏减量压低（见二-2），引擎本身未升级 |
 | 一-2 | 盯 A 线定时任务 | **已消解** | `list_cron_jobs(enabled=true)` 返回 0 个任务，没有可停用的任务 |
 | 一-3 | 两个已合并分支 ref | **已消解** | `git branch -D` 报 `not found`；此前已被清理，当前只剩 `main` 与 `verify/flutter-legacy-ia-20261202` |
 | 二-2 | 工作台首屏减量 | **已完成** | 首屏改走统一消息接口 `limit=120`（游标分页），失败回退 `sessions` 的 `tail=true`；`workbench_page.dart` 常量 `_initialMessageLimit=120` |
@@ -46,7 +46,7 @@
 ## 4. 残余风险
 
 1. 消息详情弹层：已有真实启动截图 `artifacts/acceptance/open-tasks/message-detail-final/page0.png`（真实 message_id / status / 投递 0）+ widget 测试 `frontend/test/message_detail_dialog_test.dart`（点击按钮后真实打 `GET /messages/{}` 与 `/deliveries`）。截图由 `--probe=message-detail` 启动钩子自动打开弹层，不是鼠标点击，点击语义由 widget 测试覆盖。
-2. 闪退根因未消：引擎无法升级，只有首屏减量与游标分页降低触发概率；长会话仍可能概率性崩溃。
+2. 闪退根因未消：`3.50.1` 已是官方最新 stable（镜像 `current_release.stable` 同 hash），无 stable 可升；只有首屏减量与游标分页降低触发概率，长会话仍可能概率性崩溃。
 3. 删除监督器配置时归档会话只有代码审阅，没有专门单测；告警跳转与 severity 计数已有 widget 测试 `frontend/test/supervision_alert_jump_test.dart`。
 
 ## 5. 监督终验（只读监督 Agent，R3）
