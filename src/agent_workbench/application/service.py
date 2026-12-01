@@ -754,8 +754,8 @@ class AppService:
         return await self.memory.read(scope, name)
 
     def _check_memory_editable(self, scope: str) -> None:
-        if scope.startswith("session-") and self.repo.db.scalar(
-            "SELECT 1 FROM session_deletions WHERE session_id=?", (scope.removeprefix("session-"),)
+        if scope.startswith("session-") and self.repo.session_deletions.exists(
+            scope.removeprefix("session-")
         ):
             raise ValueError("会话正在删除或已删除")
 
@@ -1309,35 +1309,9 @@ class AppService:
     def harness_guard_events(
         self, session_id: str | None = None, turn_id: str | None = None, limit: int = 200,
     ) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM harness_guard_events WHERE 1=1"
-        params: list[Any] = []
-        if session_id:
-            sql += " AND session_id=?"
-            params.append(session_id)
-        if turn_id:
-            sql += " AND turn_id=?"
-            params.append(turn_id)
-        sql += " ORDER BY at DESC, rowid DESC LIMIT ?"
-        params.append(max(1, int(limit)))
-        rows = self.repo.db.query(sql, params)
-        events: list[dict[str, Any]] = []
-        for row in rows:
-            try:
-                detail = json.loads(row["detail_json"]) if row["detail_json"] else {}
-            except (TypeError, ValueError):
-                detail = {}
-            events.append({
-                "id": row["id"],
-                "session_id": row["session_id"],
-                "turn_id": row["turn_id"],
-                "kind": row["kind"],
-                "tool_name": row["tool_name"],
-                "fingerprint": row["fingerprint"],
-                "count": int(row["count"] or 1),
-                "detail": detail,
-                "at": row["at"],
-            })
-        return events
+        return self.repo.harness.guard_events(
+            session_id=session_id, turn_id=turn_id, limit=limit
+        )
 
     def harness_guard_settings(self) -> dict[str, Any]:
         """Guard thresholds as surfaced to diagnostics; persisted under engine `guard`."""
@@ -1370,28 +1344,10 @@ class AppService:
         return self.harness_guard_settings()
 
     def harness_settings_get(self, engine: str) -> dict[str, Any]:
-        rows = self.repo.db.query(
-            "SELECT key, value_json, updated_at FROM harness_settings WHERE engine=?",
-            (engine,),
-        )
-        result: dict[str, Any] = {}
-        for row in rows:
-            try:
-                result[row["key"]] = json.loads(row["value_json"])
-            except (TypeError, ValueError):
-                result[row["key"]] = None
-        return result
+        return self.repo.harness.settings(engine)
 
     def harness_settings_set(self, engine: str, key: str, value: Any) -> None:
-        self.repo.db.execute(
-            """
-            INSERT INTO harness_settings(engine, key, value_json, updated_at)
-            VALUES (?,?,?,?)
-            ON CONFLICT(engine, key) DO UPDATE SET
-                value_json=excluded.value_json, updated_at=excluded.updated_at
-            """,
-            (engine, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), utc_now()),
-        )
+        self.repo.harness.set_setting(engine, key, value)
 
     # ---- H2 tool capability surface (moved to HarnessService in R2.1) -----
 
@@ -1443,17 +1399,8 @@ class AppService:
     def list_turn_errors(self, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         limit = max(1, int(limit))
         if session_id:
-            rows = self.repo.db.query(
-                "SELECT * FROM turn_errors WHERE session_id=? "
-                "ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                (session_id, limit),
-            )
-        else:
-            rows = self.repo.db.query(
-                "SELECT * FROM turn_errors ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                (limit,),
-            )
-        return [self.repo.turn_errors._row(r) for r in rows]
+            return self.repo.turn_errors.list_recent_for_session(session_id, limit)
+        return self.repo.turn_errors.list_recent(limit)
 
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
         """Delegates to :class:`HarnessService`; signature frozen."""
