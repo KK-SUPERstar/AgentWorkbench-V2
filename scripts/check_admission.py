@@ -163,34 +163,80 @@ def flutter_available() -> bool:
     return FLUTTER.exists()
 
 
-def check_flutter(kind: str, snapshot: Path, ref: str) -> dict:
-    """前端检查在主树跑：快照里没有 .dart_tool，重新 pub get 成本高。
+def _temp_tree(ref: str) -> Path:
+    """为任意提交建一个一次性 worktree，用来真跑前端检查。"""
+    path = Path(tempfile.gettempdir()) / f"aw-fe-{ref[:8]}"
+    subprocess.run(
+        ["git", "worktree", "remove", str(path), "--force"],
+        cwd=str(REPO), capture_output=True,
+    )
+    proc = subprocess.run(
+        ["git", "worktree", "add", "--detach", str(path), ref],
+        cwd=str(REPO), capture_output=True, text=True, encoding="utf-8",
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"git worktree add 失败: {proc.stderr.strip()[:300]}")
+    return path
 
-    因此只在 ref 等于当前 HEAD 且主树没有未提交改动时执行，否则 SKIP 并写原因，
-    绝不把"没跑"写成通过。
+
+def _drop_tree(path: Path) -> None:
+    subprocess.run(
+        ["git", "worktree", "remove", str(path), "--force"],
+        cwd=str(REPO), capture_output=True,
+    )
+    subprocess.run(["git", "worktree", "prune"], cwd=str(REPO), capture_output=True)
+
+
+def check_flutter(kind: str, ref: str, allow_temp_tree: bool = True) -> dict:
+    """前端检查：ref 等于 HEAD 且代码干净时直接跑主树，否则建临时 worktree 真跑。
+
+    绝不用主树的代码冒充快照；跑不了就 SKIP 并写原因，不当作通过。
     """
     if not flutter_available():
         return {"name": kind, "status": "SKIP", "detail": "flutter 未安装", "returncode": 0,
                 "stdout": "", "stderr": "", "seconds": 0}
+
     head = git("rev-parse", "HEAD").strip()
     full_ref = git("rev-parse", ref).strip()
     dirty = dirty_tracked()
-    if head != full_ref or dirty:
-        return {
-            "name": kind,
-            "status": "SKIP",
-            "detail": f"ref!=HEAD 或主树有改动（head={head[:8]} ref={full_ref[:8]} dirty={len(dirty)}），"
-            "为避免用主树代码冒充快照，跳过",
-            "returncode": 0,
-            "stdout": "",
-            "stderr": "",
-            "seconds": 0,
-        }
+
+    if head == full_ref and not dirty:
+        target = REPO / "frontend"
+        cleanup = None
+        note = "主树（与快照同码）"
+    elif allow_temp_tree:
+        try:
+            tree = _temp_tree(full_ref)
+        except RuntimeError as exc:
+            return {"name": kind, "status": "SKIP", "detail": str(exc), "returncode": 0,
+                    "stdout": "", "stderr": "", "seconds": 0}
+        target = tree / "frontend"
+        cleanup = tree
+        note = f"临时树 {tree.name}"
+        pub = run([str(FLUTTER), "pub", "get", "--offline"], cwd=target)
+        if pub["returncode"] != 0:
+            _drop_tree(tree)
+            return {"name": kind, "status": "SKIP",
+                    "detail": f"临时树 pub get 失败: {pub['stderr'][-200:]}",
+                    "returncode": 0, "stdout": "", "stderr": "", "seconds": pub["seconds"]}
+    else:
+        return {"name": kind, "status": "SKIP",
+                "detail": f"ref!=HEAD 或主树有改动（head={head[:8]} ref={full_ref[:8]} dirty={len(dirty)}），"
+                          "且已禁用临时树",
+                "returncode": 0, "stdout": "", "stderr": "", "seconds": 0}
+
     cmd = [str(FLUTTER), "analyze"] if kind == "flutter-analyze" else [str(FLUTTER), "test"]
-    res = run(cmd, cwd=REPO / "frontend")
+    try:
+        res = run(cmd, cwd=target)
+    finally:
+        if cleanup is not None:
+            _drop_tree(cleanup)
+
     ok = res["returncode"] == 0
-    detail = res["stdout"].strip().splitlines()[-1] if res["stdout"].strip() else res["stderr"][-300:]
-    return {"name": kind, "status": "PASS" if ok else "FAIL", "detail": detail, **res}
+    lines = [ln for ln in res["stdout"].splitlines() if ln.strip()]
+    detail = lines[-1] if lines else res["stderr"][-300:]
+    return {"name": kind, "status": "PASS" if ok else "FAIL",
+            "detail": f"[{note}] {detail}", **res}
 
 
 def check_build(snapshot: Path, ref: str) -> dict:
@@ -220,6 +266,8 @@ def main() -> int:
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--fast", action="store_true")
     parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--no-frontend-snapshot", action="store_true",
+                        help="禁止为 ref 建临时树，前端检查在 ref!=HEAD 时直接 SKIP")
     parser.add_argument("--out", default="")
     args = parser.parse_args()
 
@@ -231,7 +279,7 @@ def main() -> int:
 
     print(f"=== admission: ref={ref} mode={'full' if args.full else 'fast'} ===")
     if dirty_tracked():
-        print(f"! 主树有 {len(dirty_tracked())} 处未提交改动（不阻断检查，但前端检查会 SKIP）")
+        print(f"! 主树有 {len(dirty_tracked())} 处未提交改动（前端检查将改走一次性临时树）")
 
     snapshot = export_snapshot(full_ref)
     results = [check_hygiene(full_ref), check_gate(snapshot)]
@@ -239,9 +287,9 @@ def main() -> int:
     if args.full:
         results.append(check_pytest(snapshot))
 
-    results.append(check_flutter("flutter-analyze", snapshot, full_ref))
+    results.append(check_flutter("flutter-analyze", full_ref, not args.no_frontend_snapshot))
     if args.full:
-        results.append(check_flutter("flutter-test", snapshot, full_ref))
+        results.append(check_flutter("flutter-test", full_ref, not args.no_frontend_snapshot))
         if not args.skip_build:
             results.append(check_build(snapshot, full_ref))
 
