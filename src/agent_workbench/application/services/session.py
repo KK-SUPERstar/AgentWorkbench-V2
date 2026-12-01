@@ -325,3 +325,158 @@ class SessionService(ServiceBase):
             self.repo.subscriptions.restore_for_session(session_id)
             self.event_bus.emit("subscription", session_id, status="watching")
         self.event_bus.emit("session_updated", session_id)
+
+    # ---- agent profiles (configuration resources, never runtime) ---------
+    def list_agents(self, *, include_archived: bool = False, search: str = "") -> list[AgentProfile]:
+        return self.repo.agents.list(include_archived=include_archived, search=search)
+
+    def get_agent(self, agent_id: str) -> AgentProfile | None:
+        return self.repo.agents.get(agent_id)
+
+    def create_agent(
+        self,
+        *,
+        name: str,
+        model_config_id: str,
+        role: str = "worker",
+        description: str = "",
+        system_prompt: str = "",
+        tool_policy: dict[str, Any] | None = None,
+        permissions: dict[str, bool] | None = None,
+        default_workspace: str | None = None,
+        adapter_type: str = "pydantic_ai",
+        memory_scope: str = "session",
+    ) -> AgentProfile:
+        if adapter_type not in ("pydantic_ai", "codex", "web_playwright"):
+            raise ValueError("可用路线：API Agent、Native Agent（Codex）、Web Agent")
+        if adapter_type == "codex":
+            # Native route owns its model; the profile row must say so instead
+            # of borrowing whatever API model happened to be selected in the UI.
+            model = self.models.ensure_codex_model()
+        elif adapter_type == "web_playwright":
+            model = self.models.ensure_web_model()
+        else:
+            model = self.repo.models.get(model_config_id)
+            if model is None:
+                raise KeyError("模型配置不存在")
+            if self.models.is_route_placeholder(model):
+                raise ValueError("Codex / Web 路线占位模型不能绑定 API Agent，请选择 API 模型")
+        workspace = resolve_workspace(default_workspace)
+        perms = dict(DEFAULT_PERMISSIONS)
+        if permissions:
+            perms.update({k: bool(v) for k, v in permissions.items()})
+        if not workspace and (perms.get("write") or perms.get("terminal")):
+            raise ValueError("开启写入或终端权限前必须选择工作目录")
+        if memory_scope not in ("session", "agent", "workspace", "collaboration"):
+            raise ValueError("memory_scope 必须是 session/agent/workspace/collaboration")
+        agent = AgentProfile(
+            id=new_id("agent"),
+            name=name.strip() or "未命名 Agent",
+            role=role.strip() or "worker",
+            description=description.strip(),
+            model_config_id=model.id,
+            adapter_type=adapter_type,
+            system_prompt=system_prompt,
+            tool_policy=dict(tool_policy or {}),
+            permissions=perms,
+            default_workspace=workspace,
+            memory_scope=memory_scope,
+        )
+        self.repo.agents.create(agent)
+        self.event_bus.emit("agent_created", None, agent=dataclasses.asdict(agent))
+        return agent
+
+    def update_agent(self, agent: AgentProfile) -> AgentProfile:
+        if self.repo.agents.get(agent.id) is None:
+            raise KeyError("Agent 不存在")
+        if agent.adapter_type == "codex":
+            agent.model_config_id = self.models.ensure_codex_model().id
+        elif agent.adapter_type == "web_playwright":
+            agent.model_config_id = self.models.ensure_web_model().id
+        else:
+            model = self.repo.models.get(agent.model_config_id)
+            if model is None:
+                raise KeyError("模型配置不存在")
+            if self.models.is_route_placeholder(model):
+                raise ValueError("Codex / Web 路线占位模型不能绑定 API Agent，请选择 API 模型")
+        agent.default_workspace = resolve_workspace(agent.default_workspace)
+        if not agent.default_workspace and (agent.permissions.get("write") or agent.permissions.get("terminal")):
+            raise ValueError("开启写入或终端权限前必须选择工作目录")
+        updated = self.repo.agents.update(agent)
+        self.event_bus.emit("agent_updated", None, agent=dataclasses.asdict(updated))
+        return updated
+
+    def archive_agent(self, agent_id: str) -> None:
+        self.repo.agents.set_archived(agent_id, True)
+        self.event_bus.emit("agent_archived", None, agent_id=agent_id)
+
+    def unarchive_agent(self, agent_id: str) -> None:
+        self.repo.agents.set_archived(agent_id, False)
+        self.event_bus.emit("agent_updated", None, agent_id=agent_id)
+
+    def delete_agent(self, agent_id: str) -> None:
+        self.repo.agents.delete(agent_id)
+        self.event_bus.emit("agent_deleted", None, agent_id=agent_id)
+
+    # ---- web accounts ---------------------------------------------------
+    def list_web_accounts(self):
+        from agent_workbench.adapters.web_profiles import WebAccountStore
+
+        return WebAccountStore().list()
+
+    def create_web_account(
+        self,
+        *,
+        label: str,
+        url: str,
+        platform: str = "open-webui",
+        user_data_dir: str | None = None,
+    ):
+        from agent_workbench.adapters.web_profiles import WebAccountStore
+
+        return WebAccountStore().create(
+            label=label, url=url, platform=platform, user_data_dir=user_data_dir
+        )
+
+    def delete_web_account(self, account_id: str) -> bool:
+        from agent_workbench.adapters.web_profiles import WebAccountStore
+
+        return WebAccountStore().delete(account_id)
+
+    def web_account_busy(self, account_id: str) -> bool:
+        from agent_workbench.adapters.web_agent import POOL
+
+        return POOL.busy(account_id)
+
+    # ---- chat -----------------------------------------------------------
+    def send_message(self, session_id: str, text: str) -> None:
+        self.runtime.submit_user_message(session_id, text)
+
+    def stop_session(self, session_id: str) -> bool:
+        return self.runtime.stop_session(session_id)
+
+    def messages(self, session_id: str):
+        return self.repo.messages.list(session_id)
+
+    def tool_calls(self, session_id: str):
+        return self.repo.tool_calls.list_by_session(session_id)
+
+    def execution_events(self, session_id: str | None = None, *, kind: str | None = None, limit: int = 200):
+        return self.repo.execution_events.list(session_id=session_id, kind=kind, limit=limit)
+
+    def pending_count(self, session_id: str) -> int:
+        return self.runtime.pending_count(session_id)
+
+    # ---- uncertain turn verification -------------------------------------
+    def pending_turn_verifications(self) -> list[dict[str, Any]]:
+        return self.repo.turns.list_turn_verifications("pending")
+
+    def resolve_turn_verification(
+        self, turn_id: str, status: str, *, note: str | None = None
+    ) -> None:
+        self.repo.turns.resolve_turn_verification(
+            turn_id, status=status, resolved_by="user", note=note
+        )
+        self.event_bus.emit(
+            "turn_verification", None, status=status, turn_id=turn_id, note=note,
+        )
