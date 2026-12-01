@@ -80,7 +80,8 @@ class AppService:
         from agent_workbench.application.services import build_services
 
         self.services = build_services(
-            repo=repo, runtime=runtime, event_bus=event_bus, credentials=credentials
+            repo=repo, runtime=runtime, event_bus=event_bus, credentials=credentials,
+            supervisor=self.supervisor, send_message=self.send_message,
         )
 
     @classmethod
@@ -931,39 +932,39 @@ class AppService:
             "turn_verification", None, status=status, turn_id=turn_id, note=note,
         )
 
-    # ---- supervisor ------------------------------------------------------
+    # ---- supervisor (moved to SupervisionService in R2.2) -----------------
     def list_supervisors(self) -> list[dict[str, Any]]:
-        return self.supervisor.list_supervisors()
+        return self.services.supervision.list_supervisors()
 
     def create_supervisor(self, **kwargs) -> dict[str, Any]:
-        return self.supervisor.create_supervisor(**kwargs)
+        return self.services.supervision.create_supervisor(**kwargs)
 
     def update_supervisor(self, supervisor_id: str, **changes) -> dict[str, Any]:
-        return self.supervisor.update_supervisor(supervisor_id, **changes)
+        return self.services.supervision.update_supervisor(supervisor_id, **changes)
 
     def delete_supervisor(self, supervisor_id: str) -> None:
-        self.supervisor.delete_supervisor(supervisor_id)
+        self.services.supervision.delete_supervisor(supervisor_id)
 
     def supervisor_alerts(self, supervisor_id: str | None = None, limit: int = 100):
-        return self.supervisor.alerts(supervisor_id=supervisor_id, limit=limit)
+        return self.services.supervision.supervisor_alerts(
+            supervisor_id=supervisor_id, limit=limit
+        )
 
     def supervisor_digest(self, supervisor_id: str, target_session_id: str | None = None) -> str:
-        return self.supervisor.digest(supervisor_id, target_session_id)
+        return self.services.supervision.supervisor_digest(supervisor_id, target_session_id)
 
     def is_supervisor_session(self, session_id: str) -> bool:
-        return self.supervisor.is_supervisor_session(session_id)
+        return self.services.supervision.is_supervisor_session(session_id)
 
     def supervisor_for_session(self, session_id: str) -> dict[str, Any] | None:
-        return self.supervisor.supervisor_for_session(session_id)
+        return self.services.supervision.supervisor_for_session(session_id)
 
     def send_supervisor_question(
         self, session_id: str, question: str, target_session_id: str | None = None,
     ) -> None:
-        config = self.supervisor.supervisor_for_session(session_id)
-        if config is None:
-            self.send_message(session_id, question)
-            return
-        self.supervisor.ask(config["id"], question, target_session_id)
+        self.services.supervision.send_supervisor_question(
+            session_id, question, target_session_id
+        )
 
     # ---- memory ---------------------------------------------------------
     async def list_memory_records(self, scope_prefix: str | None = None):
@@ -1677,4 +1678,5 @@ class AppService:
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
         """Delegates to :class:`HarnessService`; signature frozen."""
         return self.services.harness.latest_turn_error(session_id)
+
 
