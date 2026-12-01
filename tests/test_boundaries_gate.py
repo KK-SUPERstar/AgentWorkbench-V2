@@ -36,6 +36,7 @@ def test_gate_passes_on_current_tree():
     assert payload["unknown_events"] == []
     assert payload["dynamic_emits"] == []
     assert payload["cycles"] == []
+    assert payload["state_writes"] == []
     assert payload["event_kinds"] >= 38
 
 
@@ -168,4 +169,41 @@ def test_application_facade_within_r2_target():
     assert result.returncode == 0, result.stdout + result.stderr
     payload = json.loads(result.stdout)
     assert payload["sizes"]["application/service.py"] <= 400
+
+
+def test_gate_detects_pipeline_state_write(tmp_path: Path):
+    """R2.4：执行管线一旦直接写 turn/session 状态，门禁必须失败。
+
+    这条规则不能只写在计划文档里——否则「单一写入者」就是一句没有执行力的口号。
+    """
+    import shutil
+
+    root = tmp_path / "src" / "agent_workbench"
+    shutil.copytree(REPO / "src" / "agent_workbench", root)
+    pipeline = root / "runtime" / "execution_pipeline.py"
+    pipeline.write_text(
+        pipeline.read_text(encoding="utf-8")
+        + "\n\ndef _leak(host):\n    host.repo.turns.finish('t1', 'completed')\n",
+        encoding="utf-8",
+    )
+
+    result = _run("--json", "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert any("execution_pipeline.py" in item for item in payload["state_writes"])
+    assert "turns.finish" in payload["state_writes"][0]
+
+
+def test_lifecycle_keeps_state_write_ownership():
+    """状态写入留在 lifecycle：管线只准调 lifecycle，worker 不再直写。"""
+    prelude = (REPO / "src" / "agent_workbench" / "runtime" / "turn_lifecycle.py").read_text(
+        encoding="utf-8"
+    )
+    assert "turns.finish" in prelude
+    worker = (REPO / "src" / "agent_workbench" / "runtime" / "session_worker.py").read_text(
+        encoding="utf-8"
+    )
+    assert "repo.turns.finish" not in worker
+    assert "repo.sessions.set_status" not in worker
 
