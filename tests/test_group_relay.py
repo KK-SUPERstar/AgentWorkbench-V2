@@ -236,6 +236,35 @@ async def test_pause_resume_stop_chain_writes_status(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_finish_group_is_idempotent_on_terminal(tmp_path):
+    """重复 stop 不重复写终态、不重复 emit（A7 遗留修）。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    emitted = []
+    real_emit = manager.event_bus.emit
+
+    def _recording_emit(kind, session_id=None, **kwargs):
+        emitted.append((kind, kwargs.get("status")))
+        return real_emit(kind, session_id, **kwargs)
+
+    manager.event_bus.emit = _recording_emit
+    try:
+        group = await _make_group(repo, manager, name="幂等群")
+        manager.stop_group(group.id)
+        manager.stop_group(group.id)  # 重复 stop
+        manager.stop_group(group.id)
+
+        row = repo.groups.get(group.id)
+        assert row.status == "stopped"
+        assert row.ended_reason == "用户停止群组"
+        stopped_events = [e for e in emitted if e == ("group", "stopped")]
+        assert len(stopped_events) == 1, "终态只 emit 一次，重复 stop 幂等"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_start_group_denied_after_finished(tmp_path):
     """已结束（ended/stopped）的群组不能重新开始；paused 的「开始」回到 active。"""
     repo = _repo(tmp_path)
