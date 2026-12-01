@@ -5,7 +5,9 @@ import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../workbench/chat_composer.dart';
+import '../workbench/chat_scaffold.dart';
 import '../workbench/markdown_text.dart';
+import '../workbench/message_timeline.dart';
 
 /// 多 Agent 群组页：列表 + 创建 + 共享聊天 + 成员管理 + 控制。
 ///
@@ -377,44 +379,6 @@ class _GroupDetailState extends State<_GroupDetail> {
             members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
         // 流式输出：当前发言者的 live turn（assistant_delta 实时累积）
         final live = store.liveFor(currentSpeaker);
-        Widget? liveBubble;
-        if (live != null && live.running && live.text.trim().isNotEmpty) {
-          final speakerName = members.firstWhere((m) => m.sessionId == currentSpeaker,
-              orElse: () => members.first).name;
-          liveBubble = Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.lime.withValues(alpha: 0.4)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.smart_toy_outlined, size: 13),
-                    const SizedBox(width: 4),
-                    Text(speakerName,
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 6, height: 6,
-                      decoration: BoxDecoration(color: colors.lime, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(store.t('生成中', 'streaming'),
-                        style: TextStyle(fontSize: 9, color: colors.lime)),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(live.text.trim(),
-                    style: TextStyle(fontSize: 12.5, color: colors.text)),
-              ],
-            ),
-          );
-        }
         return Column(
       children: [
         Container(
@@ -531,74 +495,54 @@ class _GroupDetailState extends State<_GroupDetail> {
           ),
         ),
         Expanded(
-          child: Column(
-            children: [
-              if (messages.isEmpty && liveBubble == null)
-                const EmptyState(
-                  icon: Icons.forum_outlined,
-                  title: '暂无消息',
-                  detail: '用户输入或 Agent 接力后这里会实时展示',
-                )
-              else
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    itemCount: messages.length + (liveBubble == null ? 0 : 1),
-                    itemBuilder: (context, index) {
-                      if (liveBubble != null && index == messages.length) {
-                        return liveBubble;
-                      }
-                      final message = messages[index];
-                      final isUser = message['role'] == 'user';
-                      final sender = message['sender'] as String? ?? '';
-                      final content = (message['content'] as String? ?? '').trim();
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: isUser ? colors.surface2 : colors.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: colors.lineSoft),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
-                                    size: 13, color: isUser ? colors.text2 : colors.lime),
-                                const SizedBox(width: 4),
-                                Text(isUser ? store.t('用户', 'You') : sender,
-                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
-                                const SizedBox(width: 6),
-                                if (!isUser)
-                                  Pill(
-                                    label: message['role'] == 'agent' ? store.t('发言', 'speaking') : '',
-                                    tone: Tone.idle,
-                                  ),
-                                const Spacer(),
-                                Text(_shortTime(message['created_at'] as String? ?? ''),
-                                    style: TextStyle(fontSize: 9, color: colors.text3)),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            _CollapsibleText(text: content),
-                          ],
-                        ),
-                      );
-                    },
+          child: ChatScaffold(
+            mode: ChatComposerMode.group,
+            members: members,
+            title: group.name,
+            subtitle:
+                '${progress['delivery_count'] ?? 0} 轮接力'
+                '${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
+                '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
+            groupProgress: progress,
+            items: [
+              for (final m in messages)
+                TimelineItem(
+                  kind: TimelineItemKind.message,
+                  at: (m['created_at'] as String? ?? ''),
+                  message: MessageModel(
+                    id: m['id'] as String? ?? '',
+                    role: (m['role'] as String?) ?? 'agent',
+                    kind: (m['kind'] as String?) ?? 'text',
+                    content: (m['content'] as String?) ?? '',
+                    createdAt: (m['created_at'] as String?) ?? '',
+                  ),
+                ),
+              if (live != null && live.running && live.text.trim().isNotEmpty)
+                TimelineItem(
+                  kind: TimelineItemKind.message,
+                  at: DateTime.now().toUtc().toIso8601String(),
+                  message: MessageModel(
+                    id: 'live',
+                    role: 'assistant',
+                    kind: 'text',
+                    content: live.text,
+                    createdAt: DateTime.now().toUtc().toIso8601String(),
                   ),
                 ),
             ],
+            onSend: (text) {
+              store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
+            },
           ),
         ),
         Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           color: colors.surface,
-          child: Column(
+          child: Row(
             children: [
-              SizedBox(
-                height: 64,
+              Expanded(
+                child: SizedBox(
+                height: 56,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
@@ -606,25 +550,11 @@ class _GroupDetailState extends State<_GroupDetail> {
                       _memberChip(store: store, group: group, index: index, member: members[index]),
                   ],
                 ),
+                ),
               ),
-              // 统一 ChatComposer（群组模式：成员选择器 + 群组指标）
-              ChatComposer(
-                mode: ChatComposerMode.group,
-                members: members,
-                groupProgress: progress,
-                running: store.liveFor(currentSpeaker)?.running == true,
-                onSend: (text) {
-                  store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
-                },
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Text(store.t('成员', 'Members'),
-                      style: TextStyle(fontSize: 10, color: colors.text3)),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () async {
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: () async {
                       final id = await showDialog<String>(
                         context: context,
                         builder: (context) => _AddMemberDialog(store: store, groupId: group.id, existing: senderIds),
@@ -632,8 +562,6 @@ class _GroupDetailState extends State<_GroupDetail> {
                       if (id != null) store.addGroupMember(group.id, id, 'speaker');
                     },
                     child: Text(store.t('＋ 添加成员', '+ Member'), style: const TextStyle(fontSize: 10.5)),
-                  ),
-                ],
               ),
             ],
           ),
@@ -817,9 +745,4 @@ class _AddMemberDialog extends StatelessWidget {
       ],
     );
   }
-}
-
-String _shortTime(String value) {
-  if (value.length < 16) return value;
-  return value.substring(5, 16).replaceAll('T', ' ');
 }
