@@ -128,9 +128,7 @@
    "method": "GET",
    "path": "/harness/budget/{}/{}",
    "kind": "status",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "gap_reason": "引擎级预算无展示"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -160,17 +158,13 @@
    "method": "GET",
    "path": "/harness/settings/{}",
    "kind": "status",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "gap_reason": "引擎级设置无配置界面"
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
   },
   {
    "method": "PUT",
    "path": "/harness/settings/{}",
    "kind": "configuration",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "gap_reason": "引擎级设置无法修改"
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
   },
   {
    "method": "GET",
@@ -182,9 +176,7 @@
    "method": "GET",
    "path": "/harness/usage/{}/{}",
    "kind": "status",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "gap_reason": "引擎级用量无展示"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "GET",
@@ -962,34 +954,6 @@
   }
  ],
  "known_gaps": [
-  {
-   "method": "GET",
-   "path": "/harness/budget/{}/{}",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "reason": "引擎级预算无展示"
-  },
-  {
-   "method": "GET",
-   "path": "/harness/settings/{}",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "reason": "引擎级设置无配置界面"
-  },
-  {
-   "method": "PUT",
-   "path": "/harness/settings/{}",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "reason": "引擎级设置无法修改"
-  },
-  {
-   "method": "GET",
-   "path": "/harness/usage/{}/{}",
-   "gap": "R2-G10",
-   "stage": "H3",
-   "reason": "引擎级用量无展示"
-  },
   {
    "method": "GET",
    "path": "/system/crash",

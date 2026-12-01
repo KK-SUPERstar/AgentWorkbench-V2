@@ -96,12 +96,14 @@
 其中 20 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
 `R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
+> 截至 R2-G10 收口，白名单剩 **3 条**（`3 detected / 3 registered`，`RESULT: PASS`），全部属 R2-G11。
+
 | 编号 | 缺口 | 路由 | 阶段 |
 |---|---|---|---|
 | **R2-G7** | 会话生命周期动作不完整 | `GET|PATCH /sessions/{id}`、`POST /sessions/{id}/unarchive`、`GET /sessions/{id}/permissions` | ✅ 2026-12-01 已接入 `session_info_dialog.dart`（见 §5.8） |
 | **R2-G8** | 历史回放类接口无入口 | `GET /sessions/{id}/tool-calls`、`/signals`、`GET /system/logs/trace/{id}` | ✅ 2026-12-01 已接入诊断面板（见 §5.9） |
 | **R2-G9** | Supervisor 视角缺失 | `GET /supervisors/sessions/{id}/supervisor`、`GET /supervisors/{id}/alerts` | ✅ 2026-12-01 已接入（见 §5.10） |
-| **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | H3 |
+| **R2-G10** | 引擎级设置与预算无界面 | `GET|PUT /harness/settings/{engine}`、`GET /harness/budget|usage/{scope_kind}/{scope_id}` | ✅ 2026-12-01 已接入（见 §5.11） |
 | **R2-G11** | 系统诊断信息未接入 | `GET /system/info|stats|crash` | H6 |
 
 白名单按**身份指纹**冻结（`METHOD` + 归一化路径），不是数量上限：不能新增、不能等量替换，
@@ -265,6 +267,31 @@ banner 并可重试，不静默空列表。`ApiClient` 新增 `sessionSignals` /
 测试 `frontend/test/session_info_test.dart` 扩到 10 例（新增未绑定说明、绑定后显示名称/模式/目标数），
 `frontend/test/supervision_alerts_test.dart` 4 例：选中监督器即拉自己的告警；全局流里的告警不会
 冒充成本监督器的告警；切换监督器换请求且不残留旧数据；读取失败显示错误并可重试。
+
+### 5.11 R2-G10 已完成（2026-12-01）
+
+引擎级设置与用量此前只有后端能力，没有任何界面；调用方还是手工 curl。
+
+| 能力 | 后端 | 落点 |
+|---|---|---|
+| 引擎设置读取 | `GET /harness/settings/{engine}` | 设置页「引擎设置」卡片：引擎名输入框（默认 `guard`）+ 读取按钮 + 键列表，每行显示 `_shortJson` 摘要与「编辑」 |
+| 引擎设置写入 | `PUT /harness/settings/{engine}` | 「编辑」弹 JSON 对话框，`jsonDecode` 成功才发 PUT（body `{key, value}`），成功后重读；解析失败只在页面报「值不是合法 JSON」且**不发请求** |
+| 会话预算 | `GET /harness/budget/{scope_kind}/{id}` | 会话诊断面板第 6 页签「用量与预算」：输入/输出/缓存读/缓存写/cost 五行汇总 + `by_provider` / `by_model` 分桶 |
+| 分桶用量 | `GET /harness/usage/{scope_kind}/{id}` | 同页签下半部，独立按 provider 分桶展示 |
+
+**成本三态**必须区分：`known` 显示金额、`partial` 显示金额并注明「部分记录缺价格」、
+`unknown` 显示「未知（无价格记录，不按 0 计算）」。`unknown` 渲染成 `$0` 属于伪造指标，测试
+`成本状态未知时不显示成 0 美元` 专门锁这条。
+
+测试 `frontend/test/harness_console_test.dart` 6 例：诊断面板按会话作用域拉 budget+usage 并显示
+`session / s1`、1200/300、`$0.42`；unknown 不出现 `$0`；partial 有注明；设置页默认读 `guard` 并渲染
+真实键（`policy`/`max_rounds`）；编辑 `max_rounds` 为 `7` 后 PUT 的 `value` 是数字类型而非字符串；
+非法 JSON 不发 PUT 且说明失败环节。
+
+**实现坑**：`_EngineValueDialog` 若把构造参数命名为 `key` 会与 `Widget.key` 冲突（`key` 必须是
+`Key?`），编译报 `The return type of the method ... is 'String'`；字段名改用 `settingKey`。
+对话框内的 `TextEditingController` 也必须由对话框自己的 `State` 释放——在 `showDialog` 之后立刻
+`dispose` 会在退场动画期间被 `TextField` 使用。
 
 ## 6. 门禁与验收接入
 

@@ -48,6 +48,8 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
   int _pending = 0;
   List<ToolCallModel> _toolCalls = const [];
   List<Map<String, dynamic>> _signals = const [];
+  Map<String, dynamic> _budget = const {};
+  Map<String, dynamic> _usage = const {};
   bool _busy = false;
   String? _error;
 
@@ -68,12 +70,14 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
       _error = null;
     });
     try {
-      final results = await Future.wait<Object>([
+      final results = await Future.wait<dynamic>([
         api.sessionEvents(widget.sessionId),
         api.sessionErrors(widget.sessionId),
         api.sessionPending(widget.sessionId),
         api.toolCalls(widget.sessionId),
         api.sessionSignals(widget.sessionId),
+        api.get('/harness/budget/session/${widget.sessionId}'),
+        api.get('/harness/usage/session/${widget.sessionId}'),
       ]);
       if (!mounted) return;
       setState(() {
@@ -82,6 +86,8 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
         _pending = results[2] as int;
         _toolCalls = results[3] as List<ToolCallModel>;
         _signals = results[4] as List<Map<String, dynamic>>;
+        _budget = (results[5] as Map?)?.cast<String, dynamic>() ?? const {};
+        _usage = (results[6] as Map?)?.cast<String, dynamic>() ?? const {};
       });
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -118,7 +124,7 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
             if (_error != null) _errorBanner(colors),
             Expanded(
               child: DefaultTabController(
-                length: 5,
+                length: 6,
                 child: Column(
                   children: [
                     TabBar(
@@ -133,6 +139,7 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
                         Tab(text: '待处理'),
                         Tab(text: '工具调用 (${_toolCalls.length})'),
                         Tab(text: '协作信号 (${_signals.length})'),
+                        Tab(text: '用量与预算'),
                       ],
                     ),
                     Expanded(
@@ -143,6 +150,7 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
                           _pendingTab(colors),
                           _toolCallsTab(colors),
                           _signalsTab(colors),
+                          _budgetTab(colors),
                         ],
                       ),
                     ),
@@ -521,6 +529,109 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
         );
       },
     );
+  }
+
+  /// 用量与预算都来自后端聚合（`/harness/budget|usage/session/{id}`）。
+  /// 成本状态可能是 known / partial / unknown，unknown 绝不能显示成 $0。
+  Widget _budgetTab(AppColors colors) {
+    final costStatus = _budget['cost_status']?.toString() ?? 'unknown';
+    final cost = _budget['cost_usd'];
+    final costText = switch (costStatus) {
+      'known' => '\$${_money(cost)}',
+      'partial' => '\$${_money(cost)}（部分记录缺价格）',
+      _ => '未知（无价格记录，不按 0 计算）',
+    };
+    final budgetRows = <(String, String)>[
+      ('输入 Token', '${_int(_budget['input_tokens'])}'),
+      ('输出 Token', '${_int(_budget['output_tokens'])}'),
+      ('缓存读 / 写', '${_int(_budget['cache_read_tokens'])} / ${_int(_budget['cache_write_tokens'])}'),
+      ('请求数', '${_int(_budget['requests'])}'),
+      ('成本', costText),
+    ];
+    final providers = (_budget['by_provider'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final models = (_budget['by_model'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final usageBuckets = _usage.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      children: [
+        Text('会话作用域：session / ${widget.sessionId}',
+            style: TextStyle(fontSize: 10, color: colors.text3)),
+        const SizedBox(height: 6),
+        SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final row in budgetRows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 96,
+                        child: Text(row.$1, style: TextStyle(fontSize: 10.5, color: colors.text3)),
+                      ),
+                      Expanded(
+                        child: Text(row.$2, style: TextStyle(fontSize: 11, color: colors.text2)),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('按 provider', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
+        const SizedBox(height: 4),
+        if (providers.isEmpty)
+          Text('没有 provider 维度的记录', style: TextStyle(fontSize: 10, color: colors.text3))
+        else
+          for (final entry in providers.entries) _bucketRow(colors, entry.key, entry.value),
+        const SizedBox(height: 10),
+        Text('按 model', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
+        const SizedBox(height: 4),
+        if (models.isEmpty)
+          Text('没有 model 维度的记录', style: TextStyle(fontSize: 10, color: colors.text3))
+        else
+          for (final entry in models.entries) _bucketRow(colors, entry.key, entry.value),
+        const SizedBox(height: 10),
+        Text('用量分桶（/harness/usage，默认按 provider）',
+            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
+        const SizedBox(height: 4),
+        if (usageBuckets.isEmpty)
+          Text('该会话还没有写入任何用量记录', style: TextStyle(fontSize: 10, color: colors.text3))
+        else
+          for (final entry in usageBuckets) _bucketRow(colors, entry.key, entry.value),
+      ],
+    );
+  }
+
+  Widget _bucketRow(AppColors colors, String name, dynamic value) {
+    final row = value is Map ? value.cast<String, dynamic>() : const <String, dynamic>{};
+    final requests = _int(row['requests']);
+    final tokens = _int(row['input_tokens']) + _int(row['output_tokens']);
+    final status = row['cost_status']?.toString() ?? 'unknown';
+    final cost = status == 'unknown' ? '成本未知' : '\$${_money(row['cost_usd'])}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 150,
+            child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: colors.text2)),
+          ),
+          Text('$requests 次 · $tokens token · $cost',
+              style: TextStyle(fontSize: 9.5, color: colors.text3)),
+        ],
+      ),
+    );
+  }
+
+  static int _int(Object? value) => value is num ? value.toInt() : 0;
+
+  static String _money(Object? value) {
+    if (value is num) return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 4);
+    return '—';
   }
 
   /// payload 只在列表里给一眼能看懂的摘要，完整内容留在数据库里，避免把
