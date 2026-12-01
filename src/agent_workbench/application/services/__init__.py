@@ -32,6 +32,7 @@ def build_services(
     repo: Repository,
     runtime: Any | None = None,
     event_bus: EventBus | None = None,
+    credentials: Any | None = None,
 ) -> Services:
     """Instantiate the seven services with only the shared ports."""
     kwargs: dict[str, Any] = {"repo": repo, "runtime": runtime, "event_bus": event_bus}
@@ -41,7 +42,7 @@ def build_services(
         memory=MemoryDomainService(**kwargs),
         collaboration=CollaborationService(**kwargs),
         supervision=SupervisionService(**kwargs),
-        model=ModelService(**kwargs),
+        model=ModelService(**kwargs, credentials=credentials),
         harness=HarnessService(**kwargs),
     )
 

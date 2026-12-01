@@ -4,7 +4,7 @@ import dataclasses
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from agent_workbench.config import (
     DEFAULT_MAX_CONCURRENT_INFERENCE,
@@ -43,6 +43,9 @@ from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
 from agent_workbench.storage.repositories import Repository
+
+if TYPE_CHECKING:  # pragma: no cover - typing only, keeps the provider SDK lazy
+    from agent_workbench.providers.probe import ProbeResult
 from agent_workbench.utils.ids import new_id
 
 
@@ -76,7 +79,9 @@ class AppService:
         # except the harness reads that already moved.
         from agent_workbench.application.services import build_services
 
-        self.services = build_services(repo=repo, runtime=runtime, event_bus=event_bus)
+        self.services = build_services(
+            repo=repo, runtime=runtime, event_bus=event_bus, credentials=credentials
+        )
 
     @classmethod
     def create(cls) -> "AppService":
@@ -131,69 +136,31 @@ class AppService:
         await self.supervisor.stop()
         await self.runtime.shutdown()
 
-    # ---- models ---------------------------------------------------------
-    def list_models(self, *, enabled_only: bool = False) -> list[ModelConfig]:
-        return self.repo.models.list(enabled_only=enabled_only)
-
-    # Codex/Web sessions store a bookkeeping row in `models` because
-    # sessions.model_config_id is NOT NULL. Those rows are route placeholders,
-    # not API models: offering them to an API Agent is exactly the route
-    # cross-wiring that let a session claim one adapter and run another.
+    # ---- models (moved to ModelService in R2.2) --------------------------
     ROUTE_PLACEHOLDER_PROVIDERS = frozenset({"codex", "web"})
+    CODEX_MODEL_ID = "codex-app-server"
+    WEB_MODEL_ID = "web-browser"
+
+    def list_models(self, *, enabled_only: bool = False) -> list[ModelConfig]:
+        return self.services.model.list_models(enabled_only=enabled_only)
 
     def is_route_placeholder(self, model: ModelConfig | None) -> bool:
-        if model is None:
-            return False
-        if model.provider in self.ROUTE_PLACEHOLDER_PROVIDERS:
-            return True
-        if str(model.id) in (self.CODEX_MODEL_ID, self.WEB_MODEL_ID):
-            return True
-        return str((model.capabilities or {}).get("route") or "") in {"native", "web"}
+        return self.services.model.is_route_placeholder(model)
 
     def list_api_models(self, *, enabled_only: bool = True) -> list[ModelConfig]:
-        """Only the rows a pydantic_ai session can actually run."""
-        return [
-            model
-            for model in self.list_models(enabled_only=enabled_only)
-            if not self.is_route_placeholder(model)
-        ]
+        return self.services.model.list_api_models(enabled_only=enabled_only)
 
     def get_model(self, model_id: str) -> ModelConfig | None:
-        return self.repo.models.get(model_id)
+        return self.services.model.get_model(model_id)
 
     def save_model(self, config: ModelConfig, api_key: str | None = None) -> ModelConfig:
-        if config.id is None or not config.id:
-            config.id = new_id("model")
-        if api_key:
-            secret_id = config.credential_ref or new_id("cred")
-            self.credentials.save(secret_id, api_key)
-            config.credential_ref = secret_id
-        existing = self.repo.models.get(config.id)
-        if existing is None:
-            return self.repo.models.create(config)
-        return self.repo.models.update(config)
+        return self.services.model.save_model(config, api_key)
 
     def delete_model(self, model_id: str) -> None:
-        config = self.repo.models.get(model_id)
-        if config is None:
-            return
-        self.repo.models.delete(model_id)
-        self.credentials.delete(config.credential_ref)
+        return self.services.model.delete_model(model_id)
 
     async def probe_model(self, config: ModelConfig, api_key: str | None = None) -> ProbeResult:
-        # Probing is an explicit user action; keep the provider SDK out of the
-        # GUI startup import path.
-        from agent_workbench.providers.probe import probe_model
-
-        key = api_key or self.credentials.load(config.credential_ref)
-        result = await probe_model(config, key)
-        if result.ok:
-            merged = dict(config.capabilities or {})
-            merged.update(result.capabilities)
-            config.capabilities = merged
-            if self.repo.models.get(config.id):
-                self.repo.models.update(config)
-        return result
+        return await self.services.model.probe_model(config, api_key)
 
     # ---- agents (configuration resources, never runtime) ----------------
     def list_agents(self, *, include_archived: bool = False, search: str = "") -> list[AgentProfile]:
@@ -298,52 +265,14 @@ class AppService:
         return str(path)
 
     # ---- sessions -------------------------------------------------------
-    CODEX_MODEL_ID = "codex-app-server"
-    WEB_MODEL_ID = "web-browser"
 
     def ensure_codex_model(self) -> ModelConfig:
-        """A bookkeeping row only: Codex brings its own model and auth.
-
-        sessions.model_config_id is NOT NULL, so the native route needs a
-        stable placeholder instead of loosening the schema for one adapter.
-        """
-        existing = self.repo.models.get(self.CODEX_MODEL_ID)
-        if existing is not None:
-            return existing
-        config = ModelConfig(
-            id=self.CODEX_MODEL_ID,
-            display_name="Codex（ChatGPT 账号）",
-            provider="codex",
-            base_url="",
-            model_id="codex",
-            credential_ref=None,
-            context_limit=0,
-            max_output=0,
-            timeout_s=3600.0,
-            capabilities={"route": "native", "owned_by": "codex-app-server"},
-        )
-        self.repo.models.create(config)
-        return config
+        """Delegates to :class:`ModelService`; signature frozen."""
+        return self.services.model.ensure_codex_model()
 
     def ensure_web_model(self) -> ModelConfig:
-        """Bookkeeping row for web sessions; the model lives inside the web page."""
-        existing = self.repo.models.get(self.WEB_MODEL_ID)
-        if existing is not None:
-            return existing
-        config = ModelConfig(
-            id=self.WEB_MODEL_ID,
-            display_name="Web（浏览器账号）",
-            provider="web",
-            base_url="",
-            model_id="web-session",
-            credential_ref=None,
-            context_limit=0,
-            max_output=0,
-            timeout_s=600.0,
-            capabilities={"route": "web", "owned_by": "browser-profile"},
-        )
-        self.repo.models.create(config)
-        return config
+        """Delegates to :class:`ModelService`; signature frozen."""
+        return self.services.model.ensure_web_model()
 
     # ---- web accounts ---------------------------------------------------
     def list_web_accounts(self):
@@ -1799,3 +1728,4 @@ class AppService:
     def latest_turn_error(self, session_id: str) -> dict[str, Any] | None:
         """Delegates to :class:`HarnessService`; signature frozen."""
         return self.services.harness.latest_turn_error(session_id)
+
