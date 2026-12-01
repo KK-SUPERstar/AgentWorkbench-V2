@@ -1,6 +1,6 @@
-"""架构边界门禁（R1-3）。
+"""架构边界门禁（R1-3，R2.4 增第五项）。
 
-四条规则，前三条失败即非零退出，第四条只报告（R2 起可 `--strict-size`）：
+四条规则失败即非零退出，第五条只报告（R2 起可 `--strict-size`）：
 
 1. **SQL 调用点指纹白名单**：``application/`` 与 ``runtime/`` 里每一处直接 SQL 调用
    生成指纹 ``<相对路径>::<函数链>::<方法>::<语句类型>``，与
@@ -10,7 +10,10 @@
    ``agent_workbench.events.catalog`` 登记；动态 emit 只允许显式白名单
    （当前仅 ``runtime/index_builder.py::IndexBuildCoordinator._emit``）。
 3. **模块循环依赖 = 0**（SCC 大小 > 1 即失败）。
-4. **文件规模报告**：``service.py`` / ``session_worker.py`` / ``manager.py`` 行数；
+4. **状态单一写入者（R2.4）**：``runtime/execution_pipeline.py`` 出现
+   ``repo.turns.*`` / ``repo.sessions.*`` 的 ``set_status/set_running/finish/update_status``
+   即失败；状态写入必须回到 ``TurnLifecycle``。
+5. **文件规模报告**：``service.py`` / ``session_worker.py`` / ``manager.py`` 行数；
    R1 只打印，R2 退出标准才收紧。
 
 用法::
@@ -50,6 +53,10 @@ SIZE_SOFT = {
     "runtime/session_worker.py": 1183,
     "runtime/manager.py": 698,
 }
+# R2.4「单一写入者」：turn / session 状态只能由 TurnLifecycle 写，执行管线不得越权。
+STATE_WRITER_FILES = ("runtime/execution_pipeline.py",)
+STATE_OWNERS = {"turns", "sessions"}
+STATE_METHODS = {"set_status", "set_running", "finish", "update_status"}
 
 
 @dataclass
@@ -63,6 +70,7 @@ class Report:
     dynamic_emits: list[str] = field(default_factory=list)
     cycles: list[list[str]] = field(default_factory=list)
     sizes: dict[str, int] = field(default_factory=dict)
+    state_writes: list[str] = field(default_factory=list)
 
 
 def _sql_op(node: ast.AST) -> str:
@@ -236,12 +244,36 @@ def scan_sizes() -> dict[str, int]:
     return out
 
 
+def scan_state_writes() -> list[str]:
+    """R2.4：执行管线不得直接写 turn / session 状态。
+
+    规则建模在调用形态上而不是行号或文本：``repo.turns.finish(...)``、
+    ``host.repo.sessions.set_status(...)`` 一律违规，必须回到 lifecycle。
+    """
+    findings: list[str] = []
+    for rel in STATE_WRITER_FILES:
+        path = SRC / rel
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) or func.attr not in STATE_METHODS:
+                continue
+            if isinstance(func.value, ast.Attribute) and func.value.attr in STATE_OWNERS:
+                findings.append(f"{rel}:{node.lineno} {ast.unparse(func)}")
+    return sorted(findings)
+
+
 def build_report() -> Report:
     report = Report()
     report.sql_fingerprints, report.sql_sites = scan_sql()
     report.event_kinds, report.unknown_events, report.dynamic_emits = scan_events()
     report.cycles = scan_cycles()
     report.sizes = scan_sizes()
+    report.state_writes = scan_state_writes()
     if BASELINE.exists():
         baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
         allowed = set(baseline.get("sql_fingerprints", []))
@@ -345,6 +377,8 @@ def main(argv: list[str] | None = None) -> int:
         violations += len(report.dynamic_emits)
     if report.cycles:
         violations += len(report.cycles)
+    if report.state_writes:
+        violations += len(report.state_writes)
     if args.strict_size:
         for rel, cap in SIZE_TARGETS.items():
             if report.sizes.get(rel, 0) > cap:
@@ -362,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
                 "dynamic_emits": report.dynamic_emits,
                 "cycles": report.cycles,
                 "sizes": report.sizes,
+                "state_writes": report.state_writes,
                 "violations": violations,
             },
             ensure_ascii=False,
@@ -384,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  DYNAMIC EVENT: {item}")
         for comp in report.cycles:
             print(f"  CYCLE: {' <-> '.join(comp)}")
+        for item in report.state_writes:
+            print(f"  STATE WRITE OUTSIDE LIFECYCLE: {item}")
         if report.removed_sql:
             print(f"  removed since baseline (ok, baseline can be tightened): {len(report.removed_sql)}")
         print("RESULT:", "PASS" if violations == 0 else f"FAIL ({violations} violations)")
