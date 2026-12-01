@@ -6,6 +6,7 @@ import '../../core/app_store.dart';
 import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../dialogs/memory_file_dialog.dart';
 
 /// Memory center: spaces, entries, archive, grants, inheritance, members,
 /// audit and settings. Every write goes through the same REST endpoints the
@@ -20,11 +21,14 @@ class MemoryPage extends StatefulWidget {
 }
 
 class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 5, vsync: this);
+  late final TabController _tabs = TabController(length: 6, vsync: this);
   List<Map<String, dynamic>> _spaces = const [];
   List<Map<String, dynamic>> _grants = const [];
   List<Map<String, dynamic>> _audit = const [];
   List<Map<String, dynamic>> _entries = const [];
+  List<Map<String, dynamic>> _files = const [];
+  List<Map<String, dynamic>> _searchHits = const [];
+  Map<String, dynamic>? _spaceDetail;
   Map<String, dynamic> _settings = const {};
   String? _spaceId;
   String _query = '';
@@ -110,12 +114,19 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
       final grants = await api.memoryGrants();
       final audit = await api.get('/memory/audit', query: {'limit': 100});
       final settings = await api.get('/memory/settings');
+      var files = <Map<String, dynamic>>[];
+      try {
+        files = _items(await api.get('/memory/files'));
+      } catch (_) {
+        files = const [];
+      }
       if (!mounted) return;
       setState(() {
         _spaces = spaces;
         _grants = grants;
         _audit = _items(audit);
         _settings = (settings as Map?)?.cast<String, dynamic>() ?? const {};
+        _files = files;
         if (_spaceId == null || !spaces.any((s) => s['id'] == _spaceId)) {
           _spaceId = spaces.isEmpty ? null : spaces.first['id']?.toString();
         }
@@ -126,10 +137,45 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
         widget.store.clearMemoryFocus();
         setState(() => _spaceId = focus);
       }
-      if (_spaceId != null) await _loadEntries(_spaceId!);
+      if (_spaceId != null) {
+        await _loadEntries(_spaceId!);
+        await _loadSpaceDetail(_spaceId!);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
+    }
+  }
+
+  /// 空间详情只补列表里没有的字段（状态、归属、创建时间），不覆盖列表行。
+  Future<void> _loadSpaceDetail(String spaceId) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    Map<String, dynamic>? detail;
+    try {
+      detail = (await api.get('/memory/spaces/$spaceId') as Map?)?.cast<String, dynamic>();
+    } catch (_) {
+      detail = null;
+    }
+    if (!mounted || _spaceId != spaceId) return;
+    setState(() => _spaceDetail = detail);
+  }
+
+  /// 跨空间检索：`/memory/search` 是全库范围，和当前空间内的条目过滤不是一回事。
+  Future<void> _searchAcross(String query) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    final q = query.trim();
+    if (q.isEmpty) {
+      setState(() => _searchHits = const []);
+      return;
+    }
+    try {
+      final hits = _items(await api.get('/memory/search', query: {'q': q}));
+      if (!mounted) return;
+      setState(() => _searchHits = hits);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
     }
   }
 
@@ -405,6 +451,7 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
             Tab(text: '授权'),
             Tab(text: '审计'),
             Tab(text: '设置'),
+            Tab(text: '文件'),
           ],
         ),
         Expanded(
@@ -416,6 +463,7 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
               _grantsTab(colors),
               _auditTab(colors),
               _settingsTab(colors),
+              _filesTab(colors),
             ],
           ),
         ),
@@ -454,8 +502,12 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
                     final selected = id == _spaceId;
                     return GestureDetector(
                       onTap: () {
-                        setState(() => _spaceId = id);
+                        setState(() {
+                          _spaceId = id;
+                          _spaceDetail = null;
+                        });
                         _loadEntries(id);
+                        _loadSpaceDetail(id);
                       },
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 4),
@@ -520,6 +572,7 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
                         onSubmitted: (value) {
                           setState(() => _query = value);
                           if (_spaceId != null) _loadEntries(_spaceId!);
+                          _searchAcross(value);
                         },
                       ),
                     ),
@@ -543,6 +596,56 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
                         child: const Text('归档空间', style: TextStyle(fontSize: 10))),
                   ],
                 ),
+                if (_spaceDetail != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '状态 ${_spaceDetail!['status'] ?? '—'} · 归属 ${_spaceDetail!['owner_id'] ?? '—'} · '
+                      '创建 ${relativeTime(_spaceDetail!['created_at']?.toString()).isEmpty ? '—' : relativeTime(_spaceDetail!['created_at']?.toString())}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 9.5, color: colors.text3),
+                    ),
+                  ),
+                if (_searchHits.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  SurfaceCard(
+                    padding: const EdgeInsets.all(9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '跨空间命中 ${_searchHits.length} 条（点击跳到对应空间）',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2),
+                        ),
+                        const SizedBox(height: 4),
+                        for (final hit in _searchHits.take(5))
+                          InkWell(
+                            onTap: () {
+                              final id = hit['space_id']?.toString();
+                              if (id == null || !_spaces.any((s) => s['id']?.toString() == id)) return;
+                              setState(() {
+                                _spaceId = id;
+                                _spaceDetail = null;
+                                _searchHits = const [];
+                              });
+                              _loadEntries(id);
+                              _loadSpaceDetail(id);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Text(
+                                '${hit['space_id'] ?? ''} · ${hit['title'] ?? hit['content'] ?? ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 9.5, color: colors.text3),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 Expanded(
                   child: _entries.isEmpty
@@ -934,6 +1037,104 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
         ),
       ],
     );
+  }
+
+  Widget _filesTab(AppColors colors) {
+    final total = _files.length;
+    final chars = _files.fold<int>(0, (sum, row) => sum + (row['content']?.toString().length ?? 0));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$total 个 MEMORY.md 文件 · 合计 $chars 字 · 仅列出已落盘的文件',
+                  style: TextStyle(fontSize: 10.5, color: colors.text3),
+                ),
+              ),
+              TextButton(
+                onPressed: _busy ? null : _reloadFiles,
+                child: const Text('重新读取', style: TextStyle(fontSize: 10)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _files.isEmpty
+              ? const EmptyState(
+                  icon: Icons.description_outlined,
+                  title: '还没有写入任何记忆文件',
+                  detail: '记忆内容在第一次写入时落盘；空列表说明既没有手动写入，也没有自动归档',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  itemCount: _files.length,
+                  itemBuilder: (context, index) {
+                    final row = _files[index];
+                    final scope = row['scope']?.toString() ?? '';
+                    final content = row['content']?.toString() ?? '';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SurfaceCard(
+                        padding: const EdgeInsets.fromLTRB(11, 8, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${row['name'] ?? 'MEMORY.md'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.text),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$scope · ${content.length} 字 · ${content.isEmpty ? '空文件' : content.split('\n').first}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 9.5, color: colors.text3),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => _openFile(scope),
+                              child: const Text('打开', style: TextStyle(fontSize: 10)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _reloadFiles() async {
+    final api = widget.store.api;
+    if (api == null) return;
+    try {
+      final files = _items(await api.get('/memory/files'));
+      if (!mounted) return;
+      setState(() => _files = files);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Future<void> _openFile(String scope) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => MemoryFileDialog(store: widget.store, initialScope: scope),
+    );
+    await _reloadFiles();
   }
 
   Widget _settingsTab(AppColors colors) {
