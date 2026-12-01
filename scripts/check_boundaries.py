@@ -274,12 +274,25 @@ def write_baseline(report: Report) -> None:
     print(f"baseline written: {BASELINE} ({len(report.sql_fingerprints)} fingerprints)")
 
 
+def configure(repo: Path | None = None, baseline: Path | None = None) -> None:
+    """把扫描根与基线路径做成可注入的，测试用临时副本即可验证负例。"""
+    global REPO, SRC, BASELINE
+    if repo is not None:
+        REPO = Path(repo).resolve()
+        SRC = REPO / "src" / "agent_workbench"
+    if baseline is not None:
+        BASELINE = Path(baseline).resolve()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AgentWorkbench architecture boundary gate")
     parser.add_argument("--write-baseline", action="store_true")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--strict-size", action="store_true")
+    parser.add_argument("--root", type=Path, default=None, help="扫描根目录（默认仓库根）")
+    parser.add_argument("--baseline", type=Path, default=None, help="白名单基线路径（默认 docs/audit/gate-baseline.json）")
     args = parser.parse_args(argv)
+    configure(args.root, args.baseline)
 
     report = build_report()
     if args.write_baseline:

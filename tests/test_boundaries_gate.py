@@ -49,19 +49,42 @@ def test_baseline_shape_is_usable():
 
 
 def test_gate_detects_unregistered_sql(tmp_path: Path):
-    """把基线换成空集后必须报出新增 SQL，证明门禁不是恒真。"""
+    """清空指纹的**临时副本**必须报出新增 SQL，证明门禁不是恒真。
+
+    负例只碰 tmp 目录：受跟踪的 docs/audit/gate-baseline.json 全程只读，
+    测试被强杀也不会留下脏基线。
+    """
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    empties = dict(baseline)
-    empties["sql_fingerprints"] = []
-    original = BASELINE.read_text(encoding="utf-8")
-    try:
-        BASELINE.write_text(json.dumps(empties, ensure_ascii=False), encoding="utf-8")
-        result = _run("--json")
-        assert result.returncode == 1
-        payload = json.loads(result.stdout)
-        assert payload["new_sql"], "空基线应当把现有 SQL 全部视为新增"
-    finally:
-        BASELINE.write_text(original, encoding="utf-8")
+    baseline["sql_fingerprints"] = []
+    probe = tmp_path / "empty-baseline.json"
+    probe.write_text(json.dumps(baseline, ensure_ascii=False), encoding="utf-8")
+
+    result = _run("--json", "--baseline", str(probe))
+
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert payload["new_sql"], "空基线应当把现有 SQL 全部视为新增"
+    # 受跟踪基线未被触碰
+    assert json.loads(BASELINE.read_text(encoding="utf-8"))["sql_fingerprints"]
+
+
+def test_gate_scan_root_is_injectable(tmp_path: Path):
+    """--root 指向临时副本：新增一个 SQL 调用点必须被报出来。"""
+    import shutil
+
+    src = REPO / "src" / "agent_workbench"
+    copy = tmp_path / "src" / "agent_workbench"
+    shutil.copytree(src, copy)
+    (copy / "application" / "zz_probe.py").write_text(
+        "def probe(conn):\n    conn.execute('INSERT INTO probe (x) VALUES (1)')\n",
+        encoding="utf-8",
+    )
+
+    result = _run("--json", "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert any("zz_probe.py" in item for item in payload["new_sql"])
 
 
 @pytest.mark.parametrize("rel,cap", [("application/service.py", 400), ("runtime/session_worker.py", 500)])

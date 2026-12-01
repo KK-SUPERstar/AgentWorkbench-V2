@@ -58,12 +58,16 @@ Get-ChildItem application,runtime -Recurse -Filter *.py | Select-String 'db\.(qu
 | # | 任务 | 产出 | 验收 |
 |---|---|---|---|
 | R1-1 | `events/catalog.py`：登记 **42 种 kind**（38 个 `emit` 字面量 + 4 个 `harness_index_*` 动态）、`category/critical/owner/recovery/summary` 五字段、`CRITICAL_KINDS` 16 个（与 H1 journal 集合逐字一致）、`OBSERVABLE_KINDS` | 新模块 + `tests/test_event_catalog.py` | AST 扫描全部 emit 站点 100% 命中已登记 kind；动态 emit 仅允许 `runtime/index_builder.py::_emit`；未登记即测试失败 |
-| R1-2 | 四状态合法迁移表（Session/Turn/Task/Collaboration） | 表 + 校验函数（只告警） | 迁移用例覆盖正常/非法/幂等三类 |
+| R1-2 | **五实体**合法迁移表（Session / Turn / Task / Delivery / Collaboration） | 表 + 校验函数（只告警） | 迁移用例覆盖正常/非法/幂等三类；`warn_transition()` 连 logger 故障也不抛错 |
 | R1-3 | 边界门禁脚本 `scripts/check_boundaries.py`（入库） | 脚本 + `docs/audit/gate-baseline.json` | **SQL 调用点指纹白名单**：基线 42 调用点 / 22 指纹 / 7 文件；新增指纹即 FAIL，删除只打印；未登记事件 0；SCC 0 |
 | R1-4 | `TurnFinalizer` 收敛三条尾路径 | `runtime/turn_finalizer.py` | `_finalize_cancelled(910)`、`_finalize_error(967)`、`_finalize_failed(1087)` 行为等价，现有恢复类用例全绿 |
 | R1-5 | 基线快照入库 | `docs/audit/gate-baseline.json`（**入库**） | 含 `commit`、`sql_sites=42`、22 条指纹、事件 kinds、`size_baseline`；`--write-baseline` 才能刷新 |
 
-**R1 退出标准**：`pytest -q` ≥305 passed / 0 failed；门禁脚本 0 失败；事件 catalog 覆盖 100%；`git revert` 单提交可回滚且行为不变。
+**R1 退出标准**：`pytest -q` **≥356 passed / 0 failed**（R1 基线，含新增 51 例）；门禁脚本 0 失败；事件 catalog 覆盖 100%；`git revert` 单提交可回滚且行为不变。冻结标签 `r1-freeze-20261201` → `44a70b0`。
+
+**事件口径**：42 是 EventBus 目录（38 个直接 `emit` 字面量 + 4 个 `harness_index_*` 经 `_emit` 转发）；52 是 R0 审计正则快照，多出的 10 个全部是 `adapters/` 内部流事件（`approval`、`cancelled`、`completed`、`dom`、`login_required`、`status`、`text_delta`、`thread_status`、`turn_completed`、`warning`），逐条行号见 `EVENT-COUNT-RECONCILIATION.md`。对外只引用 42。
+
+**Hook 失败策略**（R3 落骨架时执行）：安全类 **Fail-closed** —— `before_turn` / `before_tool` 的权限与门控钩子异常即视为拒绝，不得执行工具；观察类 **Fail-open** —— `after_tool` / `after_turn` / `on_error` / `on_context_build` 异常只写 `harness_hook_failed` 并继续轮次。
 
 ### 4.2 R2（拆门面与运行时）——按新行数调整
 
