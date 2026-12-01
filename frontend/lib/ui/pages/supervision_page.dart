@@ -699,7 +699,7 @@ class _SupervisorDialogState extends State<_SupervisorDialog> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                initialValue: _modelId.isEmpty ? null : _modelId,
+                initialValue: widget.models.any((m) => m.id == _modelId) ? _modelId : null,
                 decoration: const InputDecoration(labelText: '监督模型', isDense: true),
                 items: [
                   for (final model in widget.models)
