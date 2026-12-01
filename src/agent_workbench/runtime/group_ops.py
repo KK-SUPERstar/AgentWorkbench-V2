@@ -417,9 +417,10 @@ class GroupOpsMixin:
             if turn is not None and (turn.collaboration_id == group.collaboration_id):
                 raise ValueError("该成员正在执行群组轮次，不能移除")
         self.repo.groups.remove_member(group_id, session_id)
-        cancelled = self.repo.deliveries.cancel_for_recipient_sessions(
+        pending = self.repo.deliveries.cancel_pending_for_recipients(
             [session_id], "成员已移出群组，待执行投递取消"
         )
+        cancelled = len(pending)
         collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
         if collab is not None:
             self.repo.collab_edges.clear(collab.id)
@@ -429,11 +430,20 @@ class GroupOpsMixin:
                     self.repo.collab_edges.add(collab.id, member.session_id, members[index + 1].session_id)
         self.event_bus.emit("group", None, status="member_removed", group_id=group_id,
                             member_session_id=session_id, cancelled_deliveries=cancelled)
-        if cancelled:
+        for item in pending:
+            # 前端按 message_id 定位消息；没有它就只能整条丢弃这张取消帧。
+            message_id = item.get("message_id")
+            conversation_id = None
+            if message_id:
+                message = self._conversations.get(message_id)
+                if message is not None:
+                    conversation_id = message.conversation_id
+                self._conversations.update_status(message_id, "cancelled")
             self.event_bus.emit(
                 "message.cancelled", None, group_id=group_id,
-                member_session_id=session_id, cancelled=cancelled,
-                reason="成员移除",
+                member_session_id=session_id, delivery_id=item.get("delivery_id"),
+                message_id=message_id, conversation_id=conversation_id,
+                cancelled=cancelled, reason="成员移除",
             )
 
     def reorder_members(self, group_id: str, ordered_session_ids: list[str]) -> None:

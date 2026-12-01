@@ -1256,17 +1256,36 @@ class DeliveryRepository:
 
     def cancel_for_recipient_sessions(self, session_ids: list[str], reason: str) -> int:
         """成员被移除时取消其尚未执行的投递（只动 queued，不打断已开始执行）。"""
+        return len(self.cancel_pending_for_recipients(session_ids, reason))
+
+    def cancel_pending_for_recipients(
+        self, session_ids: list[str], reason: str
+    ) -> list[dict[str, Any]]:
+        """同 :meth:`cancel_for_recipient_sessions`，但返回被取消的投递（含 message_id）。
+
+        事件层需要 ``message_id`` 才能让前端把消息标成取消；先查后改在同一事务里，
+        避免先 UPDATE 再按条件反查导致漏行/多行。
+        """
         ids = [sid for sid in dict.fromkeys(session_ids) if sid]
         if not ids:
-            return 0
+            return []
         placeholders = ",".join("?" for _ in ids)
         with self.db.transaction() as conn:
-            cursor = conn.execute(
+            rows = conn.execute(
+                f"SELECT id, message_id FROM deliveries "
+                f"WHERE status='queued' AND recipient_session_id IN ({placeholders})",
+                tuple(ids),
+            ).fetchall()
+            if not rows:
+                return []
+            conn.execute(
                 f"UPDATE deliveries SET status='cancelled', error=?, completed_at=? "
                 f"WHERE status='queued' AND recipient_session_id IN ({placeholders})",
                 (reason, utc_now(), *ids),
             )
-            return int(cursor.rowcount or 0)
+            return [
+                {"delivery_id": row["id"], "message_id": row["message_id"]} for row in rows
+            ]
 
     def retry_failed(self, delivery_id: str) -> bool:
         """失败/不确定的投递回到队列；已完成或已取消的不允许重试。"""

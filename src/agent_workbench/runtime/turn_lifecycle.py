@@ -23,6 +23,7 @@ from typing import Any
 
 from agent_workbench.domain.entities import Session, Turn
 from agent_workbench.domain.enums import MessageKind, MessageRole, SessionStatus, TurnStatus
+from agent_workbench.messaging.conversations import ConversationStore
 from agent_workbench.providers.errors import classify, is_cancellation
 from agent_workbench.providers.retry import RetryExhausted
 from agent_workbench.runtime.side_effects import SideEffectManager
@@ -65,6 +66,41 @@ class TurnLifecycle:
             finalizer = TurnFinalizer(self)
             self._turn_finalizer = finalizer
         return finalizer
+
+    @property
+    def conversations(self) -> ConversationStore:
+        store = getattr(self, "_conversation_store", None)
+        if store is None:
+            store = ConversationStore(self.repo.db)
+            self._conversation_store = store
+        return store
+
+    def message_payload(self, turn: Turn, status: str, **extra: Any) -> dict[str, Any] | None:
+        """把 Turn 的推进写回统一消息，返回可广播的帧字段。
+
+        只有由投递触发的 Turn（``source_delivery_id`` 非空）才对应一条消息；
+        普通用户提问没有 message_id，返回 None，调用方不发半条帧。
+        事件名必须由调用方字面量给出，这里不做动态 emit。
+        """
+        delivery_id = getattr(turn, "source_delivery_id", None)
+        if not delivery_id:
+            return None
+        delivery = self.repo.deliveries.get(delivery_id)
+        message_id = getattr(delivery, "message_id", None) if delivery is not None else None
+        if not message_id:
+            return None
+        message = self.conversations.get(message_id)
+        self.conversations.update_status(message_id, status)
+        return {
+            "turn_id": turn.id,
+            "delivery_id": delivery_id,
+            "message_id": message_id,
+            "conversation_id": message.conversation_id if message is not None else None,
+            # 前端按事件重建消息对象，缺 sequence 会把已有序号覆盖成 0。
+            "sequence": message.sequence if message is not None else None,
+            "status": status,
+            **extra,
+        }
 
     # ---- 1. 会话状态 -----------------------------------------------------
     def set_status(self, status: str) -> None:
@@ -143,6 +179,9 @@ class TurnLifecycle:
             correlation_id=turn.correlation_id, causation_id=turn.causation_id,
             root_turn_id=turn.root_turn_id,
         )
+        payload = self.message_payload(turn, "processing")
+        if payload is not None:
+            self.event_bus.emit("message.processing", self.session_id, **payload)
         return turn
 
     # ---- 3. 轮次完成 -----------------------------------------------------
@@ -151,6 +190,9 @@ class TurnLifecycle:
         # 原文这里直接写 sessions.status（不发事件），随后 _run_agent 末尾
         # 还会再走一次 set_status(IDLE) 发事件。两次写入都要保留。
         self.repo.sessions.set_status(self.session_id, SessionStatus.IDLE.value)
+        payload = self.message_payload(turn, "completed")
+        if payload is not None:
+            self.event_bus.emit("message.completed", self.session_id, **payload)
 
     # ---- 4. 取消 ---------------------------------------------------------
     def cancel_current(self) -> bool:
@@ -181,12 +223,20 @@ class TurnLifecycle:
             self.set_status(SessionStatus.PAUSED.value)
             finalizer.emit_finished(turn, request, TurnStatus.CANCELLED.value, budget_stop=True)
             finalizer.dispose_delivery(request, "requeue", "任务预算暂停，等待恢复")
+            # 预算暂停不是消息终止：投递已回队列，消息状态退回"已投递"，
+            # 否则前端会一直显示处理中。
+            payload = self.message_payload(turn, "delivered", reason="budget_paused")
+            if payload is not None:
+                self.event_bus.emit("message.delivered", self.session_id, **payload)
             return
         finalizer.finish_turn(turn.id, TurnStatus.CANCELLED.value, error="用户停止")
         host._append_note("本轮已由用户停止；已保存的工具调用记录保留。", turn_id=turn.id)
         self.set_status(SessionStatus.IDLE.value)
         finalizer.emit_finished(turn, request, TurnStatus.CANCELLED.value)
         finalizer.dispose_delivery(request, "fail", "用户停止，投递未完成")
+        payload = self.message_payload(turn, "cancelled", reason="用户停止")
+        if payload is not None:
+            self.event_bus.emit("message.cancelled", self.session_id, **payload)
 
     def finalize_failed(self, turn: Turn, request: Any, exc: BaseException) -> None:
         """Backward-compatible wrapper over :meth:`finalize_error`."""
@@ -305,3 +355,6 @@ class TurnLifecycle:
         )
 
         finalizer.dispose_delivery(request, "uncertain" if tool_rows else "fail", summary)
+        payload = self.message_payload(turn, "failed", error=summary)
+        if payload is not None:
+            self.event_bus.emit("message.failed", self.session_id, **payload)
