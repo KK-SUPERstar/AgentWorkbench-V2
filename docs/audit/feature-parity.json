@@ -1,0 +1,1025 @@
+{
+ "note": "Feature parity baseline: every backend route classified, interactive routes bound to a real Flutter entry",
+ "version": 1,
+ "max_known_gaps": 33,
+ "routes": [
+  {
+   "method": "GET",
+   "path": "/",
+   "kind": "internal",
+   "forced_kind_reason": "根路由不属于内部前缀，但确为服务自描述",
+   "owner": "backend",
+   "reason": "根路由只返回服务自描述（name/version/docs），前端不消费"
+  },
+  {
+   "method": "GET",
+   "path": "/agents",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/agents",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/agents/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/agents/{}",
+   "kind": "status",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "gap_reason": "Agent 详情无独立视图，列表字段即全部"
+  },
+  {
+   "method": "PATCH",
+   "path": "/agents/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/agents/{}/archive",
+   "kind": "configuration",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "gap_reason": "Agent 只能建/改/删，不能归档"
+  },
+  {
+   "method": "POST",
+   "path": "/agents/{}/unarchive",
+   "kind": "configuration",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "gap_reason": "Agent 归档后无法恢复"
+  },
+  {
+   "method": "GET",
+   "path": "/codex/accounts",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/codex/accounts/login",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/codex/accounts/login/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/codex/accounts/logout",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/collaborations",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/collaboration_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/collaborations/{}/edges",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations/{}/finish",
+   "kind": "user_action",
+   "gap": "R2-G4",
+   "stage": "H4",
+   "gap_reason": "拓扑页只有 pause/resume/stop，缺 finish"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations/{}/pause",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations/{}/resume",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations/{}/stop",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "WEBSOCKET",
+   "path": "/events",
+   "kind": "status",
+   "ui": "frontend/lib/core/event_socket.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/budget/{}/{}",
+   "kind": "status",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "gap_reason": "引擎级预算无展示"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/guard/events",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/guard/settings",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "PATCH",
+   "path": "/harness/guard/settings",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/index/{}",
+   "kind": "status",
+   "ui": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/settings/{}",
+   "kind": "status",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "gap_reason": "引擎级设置无配置界面"
+  },
+  {
+   "method": "PUT",
+   "path": "/harness/settings/{}",
+   "kind": "configuration",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "gap_reason": "引擎级设置无法修改"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/tools",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/usage/{}/{}",
+   "kind": "status",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "gap_reason": "引擎级用量无展示"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/archives",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/session_dialogs.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/memory/archives/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/session_dialogs.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/archives/{}/import",
+   "kind": "user_action",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "gap_reason": "归档恢复到其他会话无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/audit",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/entries",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/entries",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/memory/entries/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/entries/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/entries/{}/restore",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/files",
+   "kind": "status",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "gap_reason": "记忆文件列表接口无入口，文件内容只能在对话里看到"
+  },
+  {
+   "method": "DELETE",
+   "path": "/memory/files/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/memory_file_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/files/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/memory_file_dialog.dart"
+  },
+  {
+   "method": "PUT",
+   "path": "/memory/files/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/memory_file_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/grants",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/grants",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/grants/prune",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/memory/grants/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/scopes",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/memory_file_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/search",
+   "kind": "status",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "gap_reason": "记忆检索接口无独立入口，记忆页只能按空间逐条浏览"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/settings",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "PATCH",
+   "path": "/memory/settings",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/spaces",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/spaces",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/spaces/{}",
+   "kind": "status",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "gap_reason": "记忆空间详情无入口，只能看列表摘要"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/spaces/{}/archive",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/spaces/{}/inherit",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/spaces/{}/members",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/spaces/{}/members",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/memory/spaces/{}/members/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/models",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/model_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/models",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/model_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/models/api",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/models/ensure/codex",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/new_session_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/models/ensure/web",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/new_session_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/models/probe",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/model_dialog.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/models/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/model_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/models/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/agent_dialog.dart"
+  },
+  {
+   "method": "PUT",
+   "path": "/models/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/model_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/recovery/uncertain",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/recovery/{}/actions",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/recovery/{}/effects",
+   "kind": "status",
+   "gap": "R2-G1",
+   "stage": "R2.6",
+   "gap_reason": "uncertain 裁决缺副作用明细，用户点重试/放弃时看不到已执行的外部操作"
+  },
+  {
+   "method": "POST",
+   "path": "/recovery/{}/resolve",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions",
+   "kind": "status",
+   "ui": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/new_session_dialog.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/sessions/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/shell.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}",
+   "kind": "status",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "gap_reason": "单会话详情接口无调用方，列表数据代替"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sessions/{}",
+   "kind": "user_action",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "gap_reason": "会话重命名/更新接口无入口，标题只能由后端生成"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/archive",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/shell.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/collaborations",
+   "kind": "status",
+   "gap": "R2-G4",
+   "stage": "H4",
+   "gap_reason": "会话维度的协作归属无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/context",
+   "kind": "status",
+   "ui": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/continue",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "continueRequest"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/errors",
+   "kind": "status",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "gap_reason": "错误卡片只消费事件流，未取历史错误"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/events",
+   "kind": "status",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "gap_reason": "会话诊断只能看实时事件流，页面重开即丢"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/inbox",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/messages",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/messages",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/pending",
+   "kind": "status",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "gap_reason": "待确认项只能看实时事件，历史无法回放"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/permissions",
+   "kind": "status",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "gap_reason": "会话权限查看无入口，用户看不到已授予的权限"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/permissions",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "setPermission"
+  },
+  {
+   "method": "DELETE",
+   "path": "/sessions/{}/permissions/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "setPermission"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/retry",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "retryTurn"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/signals",
+   "kind": "status",
+   "gap": "R2-G8",
+   "stage": "H4",
+   "gap_reason": "协作信号历史无入口"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/stop",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/subscriptions",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/subscriptions",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/subscriptions/status",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/tool-calls",
+   "kind": "status",
+   "gap": "R2-G8",
+   "stage": "H3",
+   "gap_reason": "工具调用历史无 REST 回放，仅事件流"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/unarchive",
+   "kind": "user_action",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "gap_reason": "会话恢复归档无入口"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/workspace",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/workbench_page.dart",
+   "via": "setWorkspace"
+  },
+  {
+   "method": "GET",
+   "path": "/settings",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/settings/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
+  },
+  {
+   "method": "PUT",
+   "path": "/settings/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/pages/settings_page.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/subscriptions/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "PATCH",
+   "path": "/subscriptions/{}",
+   "kind": "configuration",
+   "ui": "frontend/lib/ui/dialogs/subscription_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/supervisors",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/alerts/all",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/sessions/{}/supervisor",
+   "kind": "status",
+   "gap": "R2-G9",
+   "stage": "H3",
+   "gap_reason": "会话的 Supervisor 绑定无展示"
+  },
+  {
+   "method": "POST",
+   "path": "/supervisors/sessions/{}/supervisor/question",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/supervisors/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "PATCH",
+   "path": "/supervisors/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/{}/alerts",
+   "kind": "status",
+   "gap": "R2-G9",
+   "stage": "H3",
+   "gap_reason": "Supervisor 告警列表无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/{}/digest",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/supervision_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/system/crash",
+   "kind": "status",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "gap_reason": "崩溃日志无诊断页"
+  },
+  {
+   "method": "GET",
+   "path": "/system/health",
+   "kind": "health",
+   "ui": "frontend/lib/main.dart",
+   "owner": "shell",
+   "reason": "健康检查由 ApiClient.health 轮询，没有独立页面"
+  },
+  {
+   "method": "POST",
+   "path": "/system/heartbeat",
+   "kind": "internal",
+   "forced_kind_reason": "后端 supervisor 心跳，前端不参与",
+   "owner": "backend",
+   "reason": "后端 supervisor 心跳写入，前端不参与"
+  },
+  {
+   "method": "GET",
+   "path": "/system/info",
+   "kind": "status",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "gap_reason": "系统信息页未接入"
+  },
+  {
+   "method": "GET",
+   "path": "/system/logs/trace/{}",
+   "kind": "status",
+   "gap": "R2-G8",
+   "stage": "H6",
+   "gap_reason": "按 trace 反查日志无入口，仅错误卡片看分类日志"
+  },
+  {
+   "method": "GET",
+   "path": "/system/logs/{}",
+   "kind": "status",
+   "ui": "frontend/lib/ui/workbench/error_card.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/system/shutdown",
+   "kind": "internal",
+   "owner": "shell",
+   "reason": "应用退出时由 shell 触发后端关闭，不属于用户可见能力"
+  },
+  {
+   "method": "GET",
+   "path": "/system/stats",
+   "kind": "status",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "gap_reason": "系统统计接口未接入任何页面，运行指标不可见"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks",
+   "kind": "internal",
+   "forced_kind_reason": "POST /tasks 是内部编排入口，不对应界面动作",
+   "owner": "runtime",
+   "reason": "任务只由 Agent 协作链创建，用户不直接建任务"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks-recovery",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}",
+   "kind": "status",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "gap_reason": "任务页无单任务详情视图"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/budget",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/budget-events",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/cancel",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/deliveries",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/pause",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/resume",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/sessions",
+   "kind": "status",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "gap_reason": "跨会话归属无法核对"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/turns",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/usage",
+   "kind": "status",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "gap_reason": "任务用量无法核对"
+  },
+  {
+   "method": "GET",
+   "path": "/verifications/pending",
+   "kind": "status",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/verifications/{}/resolve",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/pages/tasks_page.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/web-accounts",
+   "kind": "status",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/web-accounts",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "DELETE",
+   "path": "/web-accounts/{}",
+   "kind": "user_action",
+   "ui": "frontend/lib/ui/dialogs/accounts_dialog.dart"
+  },
+  {
+   "method": "GET",
+   "path": "/web-accounts/{}/busy",
+   "kind": "status",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "gap_reason": "账号占用状态不预先提示"
+  }
+ ],
+ "exemptions": [],
+ "critical_events": [
+  "turn_started",
+  "assistant_delta",
+  "assistant_done",
+  "assistant_interrupted",
+  "tool_call",
+  "tool_result",
+  "turn_finished",
+  "turn_error",
+  "session_status",
+  "workspace_required",
+  "session_workspace_changed",
+  "harness_index_started",
+  "harness_index_progress",
+  "harness_index_completed",
+  "harness_index_failed",
+  "harness_file_read_advice"
+ ],
+ "events": [
+  {
+   "kind": "turn_started",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "assistant_delta",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "assistant_done",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "assistant_interrupted",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "tool_call",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "tool_result",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "turn_finished",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "turn_error",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "session_status",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "workspace_required",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "session_workspace_changed",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "harness_index_started",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "harness_index_progress",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "harness_index_completed",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "harness_index_failed",
+   "consumer": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "kind": "harness_file_read_advice",
+   "consumer": "frontend/lib/core/app_store.dart"
+  }
+ ],
+ "dynamic_calls": [
+  {
+   "call": "POST /agents/{}/{}",
+   "routes": [
+    "/agents/{}/archive",
+    "/agents/{}/unarchive"
+   ],
+   "reason": "agent_dialog 用三元表达式在归档/取消归档之间切换，静态解析只有一段可确定"
+  },
+  {
+   "call": "POST /tasks/{}/{}",
+   "routes": [
+    "/tasks/{}/cancel",
+    "/tasks/{}/pause",
+    "/tasks/{}/resume"
+   ],
+   "reason": "inspector 用一个 action 变量复用三个任务控制接口"
+  }
+ ]
+}

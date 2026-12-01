@@ -13,7 +13,10 @@
 4. **状态单一写入者（R2.4）**：``runtime/execution_pipeline.py`` 出现
    ``repo.turns.*`` / ``repo.sessions.*`` 的 ``set_status/set_running/finish/update_status``
    即失败；状态写入必须回到 ``TurnLifecycle``。
-5. **文件规模报告**：``service.py`` / ``session_worker.py`` / ``manager.py`` 行数；
+5. **前后端能力对齐（R2-G）**：委托 ``scripts/check_feature_parity.py``——每条后端
+   路由必须分类，面向用户的分类必须绑定真实 Flutter 入口，豁免必须写理由，已知缺口
+   只减不增。
+6. **文件规模报告**：``service.py`` / ``session_worker.py`` / ``manager.py`` 行数；
    R1 只打印，R2 退出标准才收紧。
 
 用法::
@@ -71,6 +74,26 @@ class Report:
     cycles: list[list[str]] = field(default_factory=list)
     sizes: dict[str, int] = field(default_factory=dict)
     state_writes: list[str] = field(default_factory=list)
+    parity: dict = field(default_factory=dict)
+    parity_violations: list[str] = field(default_factory=list)
+
+
+def scan_feature_parity() -> tuple[dict, list[str]]:
+    """调用前后端能力对齐门禁（R2-G）。
+
+    两个门禁共用一条命令：架构规则不该分成「记得跑」和「忘了跑」两套。
+    """
+    import importlib.util
+
+    script = Path(__file__).resolve().parent / "check_feature_parity.py"
+    spec = importlib.util.spec_from_file_location("check_feature_parity", script)
+    module = importlib.util.module_from_spec(spec)
+    # dataclass 解析字符串注解时要回查 sys.modules，先注册再执行。
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    layout = module.Layout(REPO)
+    report = module.evaluate(layout, REPO / "docs" / "audit" / "feature-parity.json")
+    return module.to_json(report), list(report.violations)
 
 
 def _sql_op(node: ast.AST) -> str:
@@ -274,6 +297,7 @@ def build_report() -> Report:
     report.cycles = scan_cycles()
     report.sizes = scan_sizes()
     report.state_writes = scan_state_writes()
+    report.parity, report.parity_violations = scan_feature_parity()
     if BASELINE.exists():
         baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
         allowed = set(baseline.get("sql_fingerprints", []))
@@ -379,6 +403,8 @@ def main(argv: list[str] | None = None) -> int:
         violations += len(report.cycles)
     if report.state_writes:
         violations += len(report.state_writes)
+    if report.parity_violations:
+        violations += len(report.parity_violations)
     if args.strict_size:
         for rel, cap in SIZE_TARGETS.items():
             if report.sizes.get(rel, 0) > cap:
@@ -397,6 +423,7 @@ def main(argv: list[str] | None = None) -> int:
                 "cycles": report.cycles,
                 "sizes": report.sizes,
                 "state_writes": report.state_writes,
+                "feature_parity": report.parity,
                 "violations": violations,
             },
             ensure_ascii=False,
@@ -421,6 +448,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  CYCLE: {' <-> '.join(comp)}")
         for item in report.state_writes:
             print(f"  STATE WRITE OUTSIDE LIFECYCLE: {item}")
+        parity = report.parity or {}
+        print(
+            f"  feature parity: routes {parity.get('routes', 0)}  "
+            f"missing entries {len(parity.get('missing_routes') or [])}  "
+            f"known gaps {parity.get('known_gaps', 0)}/{parity.get('max_known_gaps', 0)}  "
+            f"exemptions {len(parity.get('exemptions') or [])}"
+        )
+        for item in report.parity_violations:
+            print(f"  PARITY: {item}")
         if report.removed_sql:
             print(f"  removed since baseline (ok, baseline can be tightened): {len(report.removed_sql)}")
         print("RESULT:", "PASS" if violations == 0 else f"FAIL ({violations} violations)")
