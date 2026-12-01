@@ -518,6 +518,11 @@ void setPage(int value) {
       _groups = await api.groups();
       _lastError = null;
       _groupsLoadFailed = false;
+      // D1：列表卡片轮次走真实进度——列表接口不带 delivery_count，
+      // 加载后批量补拉一次（失败不阻断列表本身）。
+      for (final group in _groups) {
+        unawaited(loadGroupProgress(group.id));
+      }
     } catch (error) {
       _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
       _groupsLoadFailed = true;
@@ -584,6 +589,17 @@ void setPage(int value) {
       _lastError = error is ApiException ? error.message : '$error';
       notifyListeners();
     }
+  }
+
+  Future<void> loadGroupProgress(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _groupProgressCache[id] = await api.groupProgress(id);
+    } catch (_) {
+      // 进度拉取失败：卡片显示「—」，不伪造 0。
+    }
+    notifyListeners();
   }
 
   Future<void> loadGroupMessages(String id) async {

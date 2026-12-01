@@ -273,6 +273,7 @@ class _GroupsListArea extends StatelessWidget {
         itemBuilder: (context, index) {
           final group = groups[index];
           return _GroupTile(
+            store: store,
             group: group,
             selected: group.id == selectedId,
             onTap: () => store.selectGroup(group.id),
@@ -285,8 +286,9 @@ class _GroupsListArea extends StatelessWidget {
 }
 
 class _GroupTile extends StatelessWidget {
-  const _GroupTile({required this.group, required this.selected, required this.onTap});
+  const _GroupTile({required this.store, required this.group, required this.selected, required this.onTap});
 
+  final AppStore store;
   final GroupModel group;
   final bool selected;
   final VoidCallback onTap;
@@ -294,8 +296,20 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
-    final progress = group.progress;
+    // D1：列表卡片轮次走 store 的真实进度（refreshGroups 后批量补拉），
+    // 不再拿 group.progress 的 0 当默认值糊过去；无数据显示「—」。
+    final progress = store.groupProgressOf(group.id) ?? group.progress;
     final speakers = group.members.where((m) => m.role != 'user').length;
+    final delivery = progress['delivery_count'];
+    final rounds = delivery == null ? '—' : '$delivery';
+    final maxRounds = group.maxRounds == 0 ? '∞' : '${group.maxRounds}';
+    // D2：三态按后端真实 status 渲染；auto_relay 只描述「是否自动推进」。
+    final (pillLabel, pillTone) = switch (group.status) {
+      'active' => ('进行中', Tone.live),
+      'paused' => ('已暂停', Tone.warn),
+      'stopped' || 'ended' => ('已结束', Tone.idle),
+      _ => ('已归档', Tone.idle),
+    };
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -320,13 +334,13 @@ class _GroupTile extends StatelessWidget {
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
                   const SizedBox(height: 2),
                   Text(
-                    '$speakers 发言成员 · ${progress['delivery_count'] ?? 0}/${group.maxRounds == 0 ? '∞' : group.maxRounds} 轮 · ${group.autoRelay ? '自动接力' : '已暂停接力'}',
+                    '$speakers 发言成员 · $rounds/$maxRounds 轮 · ${group.autoRelay ? '自动接力' : '手动接力'}',
                     style: TextStyle(fontSize: 9.5, color: colors.text3),
                   ),
                 ],
               ),
             ),
-            Pill(label: group.status == 'active' ? '进行中' : '已归档', tone: group.status == 'active' ? Tone.live : Tone.idle),
+            Pill(label: pillLabel, tone: pillTone),
           ],
         ),
       ),
@@ -393,7 +407,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                     child: Text(group.name,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
                   ),
-                  if (group.status == 'active')
+                  if (group.status == 'paused')
                     FilledButton.icon(
                       onPressed: () => store.startGroup(group.id),
                       icon: const Icon(Icons.play_arrow, size: 15),
@@ -487,7 +501,7 @@ class _GroupDetailState extends State<_GroupDetail> {
               Text(
                 '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == currentSpeaker, orElse: () => members.first).name}'
                 ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
-                ' · ${progress['collaboration_status'] == 'paused' ? store.t('已暂停', 'Paused') : ''}'
+                ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
                 '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
                 style: TextStyle(fontSize: 10, color: colors.text3),
               ),
