@@ -42,6 +42,9 @@ class ToolSpec:
     requires_collaboration: bool = False
     capability: str = "workspace"
     summary: str = ""
+    source: str = "local"
+    executable: bool = True
+    boundary: str = ""
 
     @property
     def description(self) -> str:
@@ -73,10 +76,30 @@ class ToolSpec:
         return guarded
 
 
+@dataclass(frozen=True)
+class ToolSource:
+    """A non-local tool source registered for capability discovery.
+
+    Registering a source is not the same as exposing tools: ``executable`` and
+    ``boundary`` must state what the runtime can actually do. In particular an
+    unavailable source is recorded so the UI can show "unsupported" instead of
+    inventing a switch that does nothing.
+    """
+
+    name: str
+    kind: str
+    executable: bool
+    transport: str = ""
+    tools: tuple[str, ...] = ()
+    boundary: str = ""
+    note: str = ""
+
+
 class ToolRegistry:
     def __init__(self) -> None:
         self._specs: dict[str, ToolSpec] = {}
         self._wrapped: dict[str, Callable[..., Any]] = {}
+        self._sources: dict[str, ToolSource] = {}
 
     def register(self, spec: ToolSpec) -> ToolSpec:
         if spec.name in self._specs:
@@ -84,6 +107,15 @@ class ToolRegistry:
         self._specs[spec.name] = spec
         self._wrapped[spec.name] = spec.build_callable()
         return spec
+
+    def register_source(self, source: ToolSource) -> ToolSource:
+        if source.name in self._sources:
+            raise ValueError(f"duplicate tool source: {source.name}")
+        self._sources[source.name] = source
+        return source
+
+    def sources(self) -> list[ToolSource]:
+        return list(self._sources.values())
 
     def get(self, name: str) -> ToolSpec:
         return self._specs[name]
@@ -107,6 +139,8 @@ class ToolRegistry:
         """Resolve the specs a session may use, mirroring the old inline gates."""
         selected: list[ToolSpec] = []
         for spec in self._specs.values():
+            if not spec.executable:
+                continue
             if spec.requires_collaboration and collaboration_mode != "active":
                 continue
             if spec.permission is not None:
@@ -130,6 +164,9 @@ class ToolRegistry:
                 "timeout_s": spec.timeout_s,
                 "parallel_safe": spec.parallel_safe,
                 "capability": spec.capability,
+                "source": spec.source,
+                "executable": spec.executable,
+                "boundary": spec.boundary,
             }
             for spec in self._specs.values()
         ]
@@ -168,6 +205,7 @@ def build_default_registry() -> ToolRegistry:
         list_peers,
         send_message,
     )
+    from agent_workbench.tools.git_tools import git_diff
     from agent_workbench.tools.workspace_tools import (
         apply_patch,
         git_status,
@@ -197,6 +235,11 @@ def build_default_registry() -> ToolRegistry:
             name="apply_patch", func=apply_patch, permission="write",
             side_effect=True, cacheable=True, capability="workspace",
             summary="Apply a unified diff to a file.",
+        ),
+        ToolSpec(
+            name="git_diff", func=git_diff, permission="read",
+            capability="git",
+            summary="Show a unified diff for the workspace.",
         ),
         ToolSpec(
             name="search_code", func=file_tools.search_code, permission="read",
@@ -235,6 +278,23 @@ def build_default_registry() -> ToolRegistry:
             summary="Close the active collaboration.",
         ),
     ])
+    registry.register_source(ToolSource(
+        name="mcp:agent-workbench",
+        kind="mcp",
+        executable=True,
+        transport="stdio",
+        tools=("read_file", "write_file", "list_dir", "run_command"),
+        boundary="仅 web_agent 路线；本地 stdio 拉起 agent_workbench.mcp_server；权限经 AW_MCP_PERMS 传入",
+        note="签名与本地 FileSystem 不同（read_file 用 max_bytes），不可与本地同名工具视为同一实现",
+    ))
+    registry.register_source(ToolSource(
+        name="skills",
+        kind="skills",
+        executable=False,
+        transport="none",
+        boundary="仓库内尚无 Skills 运行时；Prompt 级技能不是可执行工具",
+        note="仅登记槽位；前端应显示“不支持”，不得伪造技能工具",
+    ))
     return registry
 
 
