@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
@@ -26,12 +28,70 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
+class _EngineValueDialog extends StatefulWidget {
+  const _EngineValueDialog({required this.engine, required this.settingKey, required this.initial});
+
+  final String engine;
+  final String settingKey;
+  final dynamic initial;
+
+  @override
+  State<_EngineValueDialog> createState() => _EngineValueDialogState();
+}
+
+class _EngineValueDialogState extends State<_EngineValueDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: const JsonEncoder.withIndent('  ').convert(widget.initial));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('编辑 ${widget.engine}.${widget.settingKey}', style: const TextStyle(fontSize: 14)),
+      content: SizedBox(
+        width: 460,
+        child: TextField(
+          controller: _controller,
+          maxLines: 8,
+          style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+          decoration: const InputDecoration(
+            helperText: '按 JSON 解析；字符串要带引号，true/false 不带',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
 class _SettingsPageState extends State<SettingsPage> {
   List<ModelConfig> _models = const [];
   List<Map<String, dynamic>> _webAccounts = const [];
   Map<String, dynamic> _codex = const {};
   Map<String, dynamic> _settings = const {};
   Map<String, dynamic> _guard = const {};
+  Map<String, dynamic> _engineSettings = const {};
+  final _engineController = TextEditingController(text: 'guard');
+  String _engine = 'guard';
+  String? _engineError;
+  bool _engineBusy = false;
   Map<String, dynamic> _tools = const {};
   List<Map<String, dynamic>> _guardEvents = const [];
   String? _error;
@@ -60,6 +120,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     widget.store.removeListener(_onStoreReady);
+    _engineController.dispose();
     super.dispose();
   }
 
@@ -99,8 +160,7 @@ class _SettingsPageState extends State<SettingsPage> {
         tools = const {};
       }
       if (!mounted) return;
-      final modelRows = ((models as Map)['items'] as List? ?? const [])
-          .whereType<Map>()
+      final modelRows = ((models as Map)['items'] as List? ?? const [])          .whereType<Map>()
           .map((e) => ModelConfig.fromJson(e.cast<String, dynamic>()))
           .toList();
       final webRows = ((web as Map)['items'] as List? ?? const [])
@@ -118,14 +178,67 @@ class _SettingsPageState extends State<SettingsPage> {
         _guardDirty = false;
         _error = null;
       });
+      await _loadEngine(_engine);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
     }
   }
 
-  Future<void> _setSetting(String key, String value) async {
+  /// 引擎级设置是 `engine → {key: value}` 的自由结构，没有固定表单；
+  /// 界面按实际返回的键逐条渲染，编辑时要求输入合法 JSON，避免把字符串
+  /// 写进本来是数字/布尔的字段。
+  Future<void> _loadEngine([String? engine]) async {
     final api = widget.store.api;
+    if (api == null) return;
+    final target = (engine ?? _engine).trim();
+    if (target.isEmpty) return;
+    setState(() {
+      _engineBusy = true;
+      _engineError = null;
+    });
+    try {
+      final data = await api.get('/harness/settings/$target');
+      if (!mounted) return;
+      setState(() {
+        _engine = target;
+        _engineSettings = (data as Map?)?.cast<String, dynamic>() ?? const {};
+      });
+      if (_engineController.text != target) _engineController.text = target;
+    } catch (error) {
+      if (mounted) setState(() => _engineError = '$error');
+    } finally {
+      if (mounted) setState(() => _engineBusy = false);
+    }
+  }
+
+  Future<void> _editEngineValue(String key, dynamic current) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (context) => _EngineValueDialog(engine: _engine, settingKey: key, initial: current),
+    );
+    if (raw == null) return;
+    dynamic parsed;
+    try {
+      parsed = jsonDecode(raw);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _engineError = '值不是合法 JSON：${error.message}');
+      return;
+    }
+    setState(() => _engineBusy = true);
+    try {
+      await api.put('/harness/settings/$_engine', body: {'key': key, 'value': parsed});
+      await _loadEngine(_engine);
+    } catch (error) {
+      if (mounted) setState(() => _engineError = '保存失败：$error');
+    } finally {
+      if (mounted) setState(() => _engineBusy = false);
+    }
+  }
+
+  Future<void> _setSetting(String key, String value) async {    final api = widget.store.api;
     if (api == null) return;
     setState(() => _busy = true);
     try {
@@ -270,6 +383,8 @@ class _SettingsPageState extends State<SettingsPage> {
         const SizedBox(height: 10),
         _card(colors, '工具能力（已登记 / 可执行）', _toolCapabilityRows(colors)),
         const SizedBox(height: 10),
+        _card(colors, '引擎设置', _engineRows(colors)),
+        const SizedBox(height: 10),
         _card(colors, '守卫事件', [
           if (_guardEvents.isEmpty)
             Text('暂无守卫事件', style: TextStyle(fontSize: 10.5, color: colors.text3))
@@ -409,6 +524,90 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Capability matrix: registered is not the same as runnable. Local tools are
   /// always executable; external sources carry their own flag and boundary.
+  List<Widget> _engineRows(AppColors colors) {
+    final entries = _engineSettings.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    return [
+      Row(
+        children: [
+          SizedBox(
+            width: 180,
+            child: TextField(
+              controller: _engineController,
+              decoration: const InputDecoration(
+                labelText: 'engine',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              style: const TextStyle(fontSize: 11),
+              onSubmitted: (value) => _loadEngine(value.trim()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _engineBusy ? null : () => _loadEngine(),
+            child: const Text('读取', style: TextStyle(fontSize: 10.5)),
+          ),
+          const SizedBox(width: 8),
+          if (_engineBusy) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          const Spacer(),
+          Text('${entries.length} 个键', style: TextStyle(fontSize: 10, color: colors.text3)),
+        ],
+      ),
+      if (_engineError != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(
+            children: [
+              Expanded(child: Text(_engineError!, style: TextStyle(fontSize: 10.5, color: colors.danger))),
+              TextButton(onPressed: () => setState(() => _engineError = null), child: const Text('关闭', style: TextStyle(fontSize: 10))),
+            ],
+          ),
+        ),
+      const SizedBox(height: 6),
+      if (entries.isEmpty)
+        Text(
+          '该引擎没有已保存的设置。这里显示的是后端真实存储，不预填默认值。',
+          style: TextStyle(fontSize: 10.5, height: 1.5, color: colors.text3),
+        )
+      else
+        for (final entry in entries)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 160,
+                  child: Text(
+                    entry.key,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: colors.text2),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    _shortJson(entry.value),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: colors.text3),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _engineBusy ? null : () => _editEngineValue(entry.key, entry.value),
+                  child: const Text('编辑', style: TextStyle(fontSize: 10)),
+                ),
+              ],
+            ),
+          ),
+    ];
+  }
+
+  static String _shortJson(dynamic value) {
+    final text = const JsonEncoder.withIndent('  ').convert(value).replaceAll('\n', ' ');
+    return text.length > 160 ? '${text.substring(0, 160)}…' : text;
+  }
+
   List<Widget> _toolCapabilityRows(AppColors colors) {
     if (_tools.isEmpty) {
       return [Text('工具能力不可用（后端未暴露 /harness/tools）', style: TextStyle(fontSize: 10.5, color: colors.text3))];
