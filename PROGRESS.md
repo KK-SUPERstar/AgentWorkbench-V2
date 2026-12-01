@@ -4,12 +4,12 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过，五项已知边界未验收**
-- 当前分支：`main`
-- 最近更新：2026-11-30
-- 最近提交：以 `git log -1` 为准（Session-Centric R6 收尾）；提交完成后工作树应为 clean
+- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201`），下一步 R3**
+- 当前分支：`feature/flutter-migration`（**不是 `main`**；本节的"main"是历史记录，见下方 R2 章节）
+- 最近更新：2026-12-01
+- 最近提交：以 `git log -1` 为准（R2.6 联合验收）；R2 冻结后工作树 `src/`、`frontend/`、`tests/`、`docs/` 应为 clean，仅 `artifacts/` 与 `.tmp-*` 为未跟踪证据
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/WEB-AGENT.md`）
-- 运行方式：**当前阶段从源码直接启动 GUI**（`start-gui.cmd`），安装包与安装向导开发暂停
+- 运行方式：**Flutter 外壳**（`frontend/`，Windows Release 已真实运行，见 `docs/audit/R2.6-ACCEPTANCE.md`）；Qt GUI（`start-gui.cmd`）是迁移前历史，安装包与安装向导开发仍暂停
 - 约束：四条路线并存（API / Web / Native / A2A）；Web 已作为普通 Agent 接入 Runtime（P9），仅 Open WebUI 预设；Native 用官方 Codex + ChatGPT 账号，不引入第三方模型 Key；A2A 仅保留路线
 
 ## 阶段门禁
@@ -313,3 +313,17 @@
 
 - 三条功能流（工作区绑定 / 记忆 M0 / 状态条）合流在同一工作树，共享 `service.py`、`session_worker.py`、`main_window_v2.py` 等文件，按功能流分多次提交。
 - 恢复后复跑全量：**192 passed, 1 skipped（128s）**，`compileall src` 通过；证据 `artifacts/acceptance/memory/pytest-resume.txt`。
+
+## Flutter 迁移 R2：前端补齐与门禁冻结（2026-12-01）
+
+完整验收见 `docs/audit/R2.6-ACCEPTANCE.md`；门禁设计见 `docs/audit/FEATURE-PARITY-GATE.md`；能力矩阵见 `docs/harness/FRONTEND-CAPABILITY-MATRIX-20261201.md`。
+
+- **门禁换版**：`scripts/check_feature_parity.py` 从「缺口数量上限」改为「缺口身份指纹白名单」（`METHOD` + 归一化路径）。新增缺口、等量替换、修好后未清清单三种情况都 FAIL。负例：`tests/test_feature_parity_gate.py` 26 例 + `scripts/verify_parity_gate_negatives.py` 12 例。
+- **缺口清零**：R2 起点 `7 detected / 7 registered` → 终态 `0 detected / 0 registered`，`known_gaps: []`，豁免仍为 5 条既有项。
+- **R2-G1…G11 全部闭环且各自独立提交**：恢复裁决副作用明细、会话诊断回放、任务详情与用量、协作完结、Agent 归档、记忆运维入口、会话生命周期动作、历史回放入口、Supervisor 视角、引擎设置与预算视图、系统诊断界面。
+- **规模门禁**：`runtime/manager.py` 698 → 465 行，协作方法拆入 `runtime/collaboration_ops.py`（`CollaborationOpsMixin`），对外 API 不变；`check_boundaries.py --strict-size` 转 PASS。
+- **Flutter lint**：`flutter analyze` 72 → 0 issues（`material_ui` 迁移 + RadioGroup / Matrix4 / null-aware 集合等逐项修复）。
+- **客户端全局字号**：单一缩放源 `AppStore.fontScale` → `MaterialApp.builder` 的 `MediaQuery.textScaler`，等宽区域独立 `MonoScope`（绝对值替换，不做除法）；`--probe=font` 在 Release 里真实 `PUT /settings/font_scale` 并回读验证。
+- **真实回归**：后端 `pytest -q` **434 passed, 1 skipped**；前端 `flutter test` **80 passed**、`analyze` 0 issues；Windows Release 构建成功并真实运行（客户端拉起后端、WS 已连接、21 个真实会话、截图入库外证据）。
+- **冻结**：`r2-freeze-20261201`。
+- **R3 起点需注意**：工作区存在未提交的「多 Agent 群组会话」前置改动（`domain/entities.py`、`storage/migrations.py` Migration 13、`storage/repositories.py`），不属于 R2，未纳入冻结，进 R3 时先评估其完整性与测试再决定提交或重做。

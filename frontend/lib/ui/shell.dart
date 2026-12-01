@@ -66,6 +66,7 @@ class _ShellState extends State<Shell> {
   int _openedWindows = 0;
   int _probeSessionCount = -1;
   String? _probeSelectedId;
+  String? _probeFontPersisted;
   String? _windowError;
 
   @override
@@ -88,6 +89,9 @@ class _ShellState extends State<Shell> {
     try {
       final file = File('${AppPaths.runtimeDir}/ui_ready.json');
       file.parent.createSync(recursive: true);
+      // 注意：Element.toStringDeep() 依赖 debug 描述，Release 构建下必为空串。
+      // 该组字段只在 debug/profile 探针里有意义，Release 的"已渲染"证据是
+      // render_size / pageN.json(width,height,bytes) 与截图，不是 tree_*。
       final tree = WidgetsBinding.instance.rootElement?.toStringDeep() ?? '';
       final view = WidgetsBinding.instance.platformDispatcher.views.first;
       final renderObject = WidgetsBinding.instance.rootElement?.renderObject;
@@ -141,6 +145,15 @@ class _ShellState extends State<Shell> {
       case 'sidebar':
         store.setSidebarWidth(340);
         await store.saveLayout();
+      case 'font':
+        // 真实改一次字号：内存 + 后端各留一份证据，验证 PUT /settings/font_scale 真的发生。
+        await store.setFontScale(1.25);
+        try {
+          final persisted = await store.api?.setting('font_scale');
+          _probeFontPersisted = (persisted?['value'] ?? '').toString();
+        } catch (error) {
+          _probeFontPersisted = 'error: $error';
+        }
       case 'window':
         // The probe can fire on the very first notification (before the session
         // list arrives), so wait for a real session instead of racing it.
@@ -193,6 +206,9 @@ class _ShellState extends State<Shell> {
         'session_count': _probeSessionCount,
         'selected_id': _probeSelectedId,
         'window_error': _windowError,
+        'font_scale': store.fontScale,
+        'mono_font_scale': store.monoFontScale,
+        'font_scale_persisted': _probeFontPersisted,
       }));
     } catch (_) {
       // Probe output is diagnostic only.
