@@ -110,10 +110,67 @@ CASES = [
         "does not fit path",
     ),
     (
-        "known gap growth",
-        lambda root: _patch(root, lambda payload: payload.update({"max_known_gaps": 1})),
+        "new gap not in whitelist",
+        lambda root: _patch(
+            root,
+            lambda payload: _entry(payload, "GET", "/tasks").update(
+                {"gap": "R2-G99", "stage": "H3", "gap_reason": "审计用：新增一条缺口"}
+            ),
+        ),
         1,
-        "known gaps grew",
+        "new capability gap",
+    ),
+    (
+        "equal-size gap replacement",
+        lambda root: _patch(
+            root,
+            lambda payload: (
+                payload.update(
+                    {
+                        "known_gaps": [
+                            item for item in payload["known_gaps"] if item["path"] != "/web-accounts/{}/busy"
+                        ]
+                    }
+                ),
+                _entry(payload, "GET", "/tasks").update(
+                    {"gap": "R2-G98", "stage": "H3", "gap_reason": "审计用：用新缺口顶替旧登记"}
+                ),
+            ),
+        ),
+        1,
+        "new capability gap",
+    ),
+    (
+        "fixed gap reappears via whitelist deletion",
+        lambda root: _patch(
+            root,
+            lambda payload: payload.update(
+                {
+                    "known_gaps": [
+                        item for item in payload["known_gaps"] if item["path"] != "/recovery/{}/effects"
+                    ]
+                }
+            ),
+        ),
+        1,
+        "new capability gap: GET /recovery/{}/effects",
+    ),
+    (
+        "stale whitelist entry",
+        lambda root: _patch(
+            root,
+            lambda payload: payload["known_gaps"].append(
+                {
+                    "method": "GET",
+                    "path": "/this-gap-was-fixed",
+                    "gap": "R2-G97",
+                    "stage": "H3",
+                    "reason": "审计用：已修掉的假条目",
+                }
+            ),
+        ),
+        1,
+        "baseline gap no longer detected",
     ),
     (
         "ui file without call",

@@ -17,7 +17,7 @@ R1 到 R2.2 的复核报告里连登六条缺口（R2-G1…R2-G6），说明人�
 | 3 | `status` 必须有真实消费方 | 无 `ui` 或消费方里没有该接口的调用 |
 | 4 | WebSocket 关键事件必须有订阅与消费位置 | `critical_events` 缺消费方，或消费方文件里没有该 kind |
 | 5 | 豁免只对 `internal` / `webhook` / `health` 开放 | 豁免缺 `reason`/`owner`，或把用户接口硬标成内部接口 |
-| 6 | 已知缺口只减不增 | 带 `gap` 的条目数 > `max_known_gaps` |
+| 6 | 已知缺口是**身份白名单**，不是数量上限 | 当前缺口指纹不在 `known_gaps` 里（新增）、白名单里有但已不存在（修好没清理）、白名单被删导致回归隐形 |
 | 7 | 前端调用必须能落到后端路由 | 动态路径未登记、或调用了不存在的接口 |
 
 ## 2. 当前基线（2026-12-01 实测）
@@ -25,7 +25,7 @@ R1 到 R2.2 的复核报告里连登六条缺口（R2-G1…R2-G6），说明人�
 ```
 routes: 139  flutter calls: 127
 user_action 37  configuration 26  status 71  internal 4  health 1
-known gaps: 33/33   exemptions: 5   violations: 0   RESULT: PASS
+known gaps: 33 detected / 33 registered   exemptions: 5   violations: 0   RESULT: PASS
 ```
 
 139 = 138 个 router 装饰器 + `app.py` 的根路由。127 个调用点分布在 `ui/`（页面/对话框直连）
@@ -73,10 +73,30 @@ known gaps: 33/33   exemptions: 5   violations: 0   RESULT: PASS
 
 1. 同步做 Flutter 入口，然后在 `feature-parity.json` 写 `kind` + `ui`（+ 需要时 `via`）；
 2. 确属内部接口：写 `kind: internal` + `owner` + `reason`，路径要落在内部前缀内；
-3. 确实做不完：写 `gap` + `stage` + `gap_reason`，**并且**把 `max_known_gaps` 一起改——
-   这一步在评审里必须解释，否则就是扩大白名单。
+3. 确实做不完：写 `gap` + `stage` + `gap_reason`，**并且**把同一个 `METHOD /path` 指纹
+   加进 `known_gaps` 白名单——这一步在评审里必须解释。
 
-不允许的做法：把用户接口标成 `internal`、写一个不存在的 `ui` 路径、给豁免写空理由。
+### 6.1 缺口身份白名单（2026-12-01 升级）
+
+早期版本用 `max_known_gaps` 数量上限，它有三个漏洞：删一条旧缺口再加一条新缺口（等量替换）、
+修好后不清理基线、以及修好的缺口回归时与「一直是缺口」无法区分。现在改成指纹集合对账：
+
+```
+detected   = 当前扫描出的缺口 { "GET /recovery/{}/effects", ... }
+registered = known_gaps 白名单        { ... }
+detected - registered  -> new capability gap          失败
+registered - detected  -> baseline gap no longer detected  失败（提示清理）
+```
+
+结论是三条硬规则：
+
+- **禁止新增缺口**：新指纹必须带着评审理由进白名单；
+- **禁止等量替换**：删一条加一条时，两边都变成「新缺口」，数量不变也会失败；
+- **禁止已修复缺口回归**：修好必须从白名单删除；将来再出现就是「新缺口」，无法伪装成历史遗留。
+
+对应的负例测试：`test_new_gap_fails`、`test_equal_size_replacement_fails`、
+`test_fixed_gap_reappearing_fails`、`test_stale_whitelist_entry_fails`；
+独立复核脚本里也各有一条（`scripts/verify_parity_gate_negatives.py`，12 例）。
 
 ## 7. 首个强制映射用例
 

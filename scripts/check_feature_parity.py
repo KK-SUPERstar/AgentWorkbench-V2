@@ -9,8 +9,9 @@
 3. **豁免只对 ``internal`` / ``webhook`` / ``health`` 开放**，且必须写理由与归属人；
    把 ``/recovery/{id}/effects`` 标成 ``internal`` 会被路径守卫拒绝。
 4. **WebSocket 关键事件必须有前端订阅与消费位置**。
-5. **已知缺口（known gap）只减不增**：每条缺口要 ``gap`` 编号 + ``stage`` + 理由，
-   总数不得超过 ``max_known_gaps``；新增缺口需要显式 ``--allow-expand``，与 SQL 基线同一套纪律。
+5. **已知缺口是身份白名单，不是数量上限**：每条缺口的 ``METHOD /path`` 指纹必须
+   出现在 ``known_gaps`` 里；新增缺口、等量替换（删一条登记、加一条新缺口）、
+   已修复缺口回归都会失败。修好一条要从白名单里删掉，否则白名单立刻变成陈旧名单。
 
 为什么不做「覆盖率百分比」：覆盖率好看不代表用户点得到。规则只认「这条路由在哪个
 Dart 文件里被谁调用」，所以它挡得住「后端加了接口、前端没入口」这种最典型的漂移。
@@ -133,8 +134,10 @@ class Report:
     missing_events: list[str] = field(default_factory=list)
     exemptions: list[str] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
+    new_gaps: list[str] = field(default_factory=list)
+    stale_gaps: list[str] = field(default_factory=list)
     known_gap_count: int = 0
-    max_known_gaps: int = 0
+    registered_gap_count: int = 0
 
     @property
     def covered(self) -> int:
@@ -397,7 +400,10 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
 
     entries = list(manifest.get("routes") or []) + list(manifest.get("exemptions") or [])
     by_key = {_entry_key(entry): entry for entry in entries}
-    report.max_known_gaps = int(manifest.get("max_known_gaps") or 0)
+    registered: dict[tuple[str, str], dict] = {
+        _entry_key(item): item for item in (manifest.get("known_gaps") or [])
+    }
+    report.registered_gap_count = len(registered)
 
     api_methods = scan_api_client_methods(layout)
     text_cache: dict[str, str] = {}
@@ -409,7 +415,7 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
         return text_cache[rel]
 
     seen: set[tuple[str, str]] = set()
-    known_gaps = 0
+    detected: dict[tuple[str, str], str] = {}
 
     for route in report.routes:
         seen.add(route.key)
@@ -431,7 +437,7 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
 
         gap = str(entry.get("gap") or "").strip()
         if gap:
-            known_gaps += 1
+            detected[route.key] = gap
             stage = str(entry.get("stage") or "").strip()
             if stage not in STAGES:
                 report.violations.append(f"gap {gap} on {route.label} has invalid stage '{stage}'")
@@ -529,11 +535,31 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
             if normalize(str(raw)) not in known_routes:
                 report.violations.append(f"dynamic_calls points at unknown route: {raw}")
 
-    report.known_gap_count = known_gaps
-    if report.max_known_gaps and known_gaps > report.max_known_gaps:
+    # 缺口身份白名单：指纹集合必须与当前缺口一一对应。
+    report.known_gap_count = len(detected)
+    if not registered and detected:
         report.violations.append(
-            f"known gaps grew: {known_gaps} > max_known_gaps {report.max_known_gaps} "
-            "(shrink only; new gaps need review)"
+            "known_gaps whitelist is missing: every existing gap must be registered by identity"
+        )
+    for key in sorted(detected):
+        label = f"{key[0]} {key[1]}"
+        if key not in registered:
+            report.new_gaps.append(label)
+            report.violations.append(
+                f"new capability gap: {label} (fix it, or register the exact fingerprint after review)"
+            )
+            continue
+        declared_id = str(registered[key].get("gap") or "").strip()
+        if declared_id and declared_id != detected[key]:
+            report.violations.append(
+                f"gap id mismatch for {label}: route says {detected[key]}, whitelist says {declared_id}"
+            )
+    for key in sorted(set(registered) - set(detected)):
+        label = f"{key[0]} {key[1]}"
+        report.stale_gaps.append(label)
+        report.violations.append(
+            f"baseline gap no longer detected: {label} — remove it from known_gaps, "
+            "otherwise a future regression would be indistinguishable from the fix"
         )
 
     del route_by_key, declared_routes
@@ -546,7 +572,7 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
 def render(report: Report) -> str:
     lines = [
         f"routes: {len(report.routes)}  flutter calls: {len(report.calls)}  "
-        f"known gaps: {report.known_gap_count}/{report.max_known_gaps}",
+        f"known gaps: {report.known_gap_count} detected / {report.registered_gap_count} registered",
         f"missing routes: {len(report.missing_routes)}  missing pages: {len(report.missing_pages)}  "
         f"missing event consumers: {len(report.missing_events)}  exemptions: {len(report.exemptions)}",
     ]
@@ -556,6 +582,8 @@ def render(report: Report) -> str:
         ("MISSING EVENT CONSUMER", report.missing_events),
         ("EXEMPTION", report.exemptions),
         ("KNOWN GAP", report.gaps),
+        ("NEW GAP (not in whitelist)", report.new_gaps),
+        ("STALE WHITELIST ENTRY", report.stale_gaps),
         ("VIOLATION", report.violations),
     ):
         if not items:
@@ -571,7 +599,9 @@ def to_json(report: Report) -> dict:
         "routes": len(report.routes),
         "flutter_calls": len(report.calls),
         "known_gaps": report.known_gap_count,
-        "max_known_gaps": report.max_known_gaps,
+        "registered_gaps": report.registered_gap_count,
+        "new_gaps": report.new_gaps,
+        "stale_gaps": report.stale_gaps,
         "missing_routes": report.missing_routes,
         "missing_pages": report.missing_pages,
         "missing_event_consumers": report.missing_events,
