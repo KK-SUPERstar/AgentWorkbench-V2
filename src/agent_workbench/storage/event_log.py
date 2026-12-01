@@ -4,28 +4,17 @@ import json
 from typing import Any, Iterable
 
 from agent_workbench.domain.entities import SessionEvent, utc_now
+from agent_workbench.events.catalog import CRITICAL_KINDS
 from agent_workbench.storage.database import Database
 
 # Only control-plane events enter the durable journal. High-frequency deltas
 # and full message bodies stay in their existing stores.
-EVENT_JOURNAL_KINDS = frozenset({
-    "session_status",
-    "turn_started",
-    "turn_finished",
-    "delivery",
-    "collaboration",
-    "tool_call",
-    "tool_result",
-    "task",
-    "subscription",
-    "subscription_blocked",
-    "session_connection",
-    "turn_verification",
-    "session_workspace_changed",
-    "session_permission_granted",
-    "session_permission_revoked",
-    "workspace_required",
-})
+#
+# R1: the authoritative set now lives in ``events/catalog.py`` (single source).
+# The journal keeps this alias so ``accepts()`` / ``append()`` behaviour is
+# unchanged; ``tests/test_event_catalog.py`` pins the legacy 16-name set so a
+# catalog edit cannot silently widen or narrow durability.
+EVENT_JOURNAL_KINDS = CRITICAL_KINDS
 
 _SENSITIVE_KEYS = frozenset({
     "api_key", "authorization", "cookie", "cookies", "password", "secret",

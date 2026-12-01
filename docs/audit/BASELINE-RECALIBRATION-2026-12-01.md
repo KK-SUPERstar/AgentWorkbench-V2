@@ -27,11 +27,11 @@ Get-ChildItem application,runtime -Recurse -Filter *.py | Select-String 'db\.(qu
 | 源码模块数 | 88 | **94** | +6（`tools/registry`、`file_index`、`file_tools`、`middleware`、`git_tools`、`runtime/index_builder`） |
 | 总行数 | 未记录 | **22,122** | — |
 | 模块级循环依赖（SCC） | 0 | **0** | 持平 |
-| 事件 kind 数 | 47 | **52** | +5（`harness_index_started/progress/completed/failed`、`harness_file_read_advice`） |
-| emit 站点 | 126 | **131** | +5 |
-| `application/`+`runtime/` 直接 SQL 命中行 | 50（未列文件） | **67（7 个文件）** | +17，全部来自 H1 预算聚合与 H2 账本/索引 |
-| `application/service.py` | 1,7xx | **1,837** | 门禁目标 <400 |
-| `runtime/session_worker.py` | 1,1xx | **1,194** | 门禁目标 <500 |
+| 事件 kind 数 | 47 | **52** | +5（`harness_index_started/progress/completed/failed`、`harness_file_read_advice`）；此列为旧审计口径（含 `log.write` 等），**R1 catalog 口径为 42**：38 个 emit 字面量 + 4 个动态 |
+| emit 站点 | 126 | **131** | +5；R1 AST 口径为 80 个字面量站点 + 1 个动态调用点 |
+| `application/`+`runtime/` 直接 SQL | 50 行（未列文件） | **42 调用点 / 22 指纹 / 7 文件** | 口径已从"命中行数"改为**调用点指纹** `relpath::func::method::op`；行数口径 67 行只作历史参考 |
+| `application/service.py` | 1,7xx | **1,837** | R2 退出标准 ≤400 |
+| `runtime/session_worker.py` | 1,1xx | **1,183** | R1 抽出 `TurnFinalizer` 后 1,194 → 1,183；R2 退出标准 ≤500 |
 | `runtime/manager.py` | 未列 | **698** | R2 需评估是否再拆 |
 | 后端测试 | 246（审计时） | **305 passed / 1 skipped** | H1 330 冻结后 H2 重组，仍覆盖 |
 | Flutter 测试 | — | **10 passed** | 新增 `status_bar_test.dart` 6 例 |
@@ -57,11 +57,11 @@ Get-ChildItem application,runtime -Recurse -Filter *.py | Select-String 'db\.(qu
 
 | # | 任务 | 产出 | 验收 |
 |---|---|---|---|
-| R1-1 | `events/catalog.py`：登记 52 种 kind（含 `harness_*`）、payload schema、`CRITICAL` 集合、消费者声明 | 新模块 + 测试 | 131 个 emit 站点 100% 命中已登记 kind；未登记即测试失败 |
+| R1-1 | `events/catalog.py`：登记 **42 种 kind**（38 个 `emit` 字面量 + 4 个 `harness_index_*` 动态）、`category/critical/owner/recovery/summary` 五字段、`CRITICAL_KINDS` 16 个（与 H1 journal 集合逐字一致）、`OBSERVABLE_KINDS` | 新模块 + `tests/test_event_catalog.py` | AST 扫描全部 emit 站点 100% 命中已登记 kind；动态 emit 仅允许 `runtime/index_builder.py::_emit`；未登记即测试失败 |
 | R1-2 | 四状态合法迁移表（Session/Turn/Task/Collaboration） | 表 + 校验函数（只告警） | 迁移用例覆盖正常/非法/幂等三类 |
-| R1-3 | 边界门禁脚本 `scripts/check_boundaries.py` | 脚本 + CI 入口 | 现状判定：SQL 67 行 / 7 文件为 allowlist 基线，只减不增；循环依赖 0；未登记事件 0 |
+| R1-3 | 边界门禁脚本 `scripts/check_boundaries.py`（入库） | 脚本 + `docs/audit/gate-baseline.json` | **SQL 调用点指纹白名单**：基线 42 调用点 / 22 指纹 / 7 文件；新增指纹即 FAIL，删除只打印；未登记事件 0；SCC 0 |
 | R1-4 | `TurnFinalizer` 收敛三条尾路径 | `runtime/turn_finalizer.py` | `_finalize_cancelled(910)`、`_finalize_error(967)`、`_finalize_failed(1087)` 行为等价，现有恢复类用例全绿 |
-| R1-5 | 基线快照入库前审计 | `artifacts/audit/baseline.json`（未入库） | 记录上述全部数值，供 R2–R4 对比 |
+| R1-5 | 基线快照入库 | `docs/audit/gate-baseline.json`（**入库**） | 含 `commit`、`sql_sites=42`、22 条指纹、事件 kinds、`size_baseline`；`--write-baseline` 才能刷新 |
 
 **R1 退出标准**：`pytest -q` ≥305 passed / 0 failed；门禁脚本 0 失败；事件 catalog 覆盖 100%；`git revert` 单提交可回滚且行为不变。
 
@@ -86,7 +86,7 @@ Get-ChildItem application,runtime -Recurse -Filter *.py | Select-String 'db\.(qu
 
 - M2/M3 为唯一记忆源；`runtime/memory.py` 降级只读兼容层。
 - Supervisor / harness 配置迁表；删除 `session_deletion.py` 内的 settings SQL。
-- 退出标准：记忆读写只走一套 API；删除会话无孤儿配置；`supervisors` 无 SQL；SQL 门禁基线从 67 继续下降。
+- 退出标准：记忆读写只走一套 API；删除会话无孤儿配置；`supervisors` 无 SQL；SQL 指纹白名单从 22 条继续下降（删除只提示，不阻断）。
 
 ## 5. 与 Harness 阶段的接口约定
 

@@ -36,6 +36,7 @@ from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.guard import ExecutionGuard, GuardConfig
 from agent_workbench.runtime.side_effects import SIDE_EFFECT_TOOLS, SideEffectManager
+from agent_workbench.runtime.turn_finalizer import TurnFinalizer
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.tools.context import ActiveCollaboration, SessionDeps
@@ -908,40 +909,35 @@ class SessionWorker:
         return True
 
     def _finalize_cancelled(self, turn: Turn, request: TurnRequest) -> None:
+        finalizer = self._finalizer
         budget_stop = self._budget_stop
         self._budget_stop = False
-        self.repo.tool_calls.mark_running_as_cancelled(self.session_id)
-        self.repo.external_effects.mark_turn_uncertain(turn.id, "轮次取消，外部操作结果未知")
+        finalizer.mark_tools_cancelled()
+        finalizer.mark_effects_uncertain(turn.id, "轮次取消，外部操作结果未知")
         self._clear_effects()
         if budget_stop:
-            self.repo.turns.finish(
+            finalizer.finish_turn(
                 turn.id, TurnStatus.CANCELLED.value,
                 error="任务预算在轮次内达到上限，已暂停",
             )
             self._set_status(SessionStatus.PAUSED.value)
-            self.event_bus.emit(
-                "turn_finished", self.session_id, turn_id=turn.id,
-                status=TurnStatus.CANCELLED.value, budget_stop=True,
-                collaboration_id=request.collaboration_id,
-                chain_depth=turn.chain_depth, trace_id=turn.trace_id,
-                correlation_id=turn.correlation_id, causation_id=turn.causation_id,
-                root_turn_id=turn.root_turn_id,
-            )
-            if request.delivery_id:
-                self.bus.requeue(request.delivery_id, "任务预算暂停，等待恢复")
+            finalizer.emit_finished(turn, request, TurnStatus.CANCELLED.value, budget_stop=True)
+            finalizer.dispose_delivery(request, "requeue", "任务预算暂停，等待恢复")
             return
-        self.repo.turns.finish(turn.id, TurnStatus.CANCELLED.value, error="用户停止")
+        finalizer.finish_turn(turn.id, TurnStatus.CANCELLED.value, error="用户停止")
         self._append_note("本轮已由用户停止；已保存的工具调用记录保留。", turn_id=turn.id)
         self._set_status(SessionStatus.IDLE.value)
-        self.event_bus.emit(
-            "turn_finished", self.session_id, turn_id=turn.id,
-            status=TurnStatus.CANCELLED.value, collaboration_id=request.collaboration_id,
-            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
-            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
-            root_turn_id=turn.root_turn_id,
-        )
-        if request.delivery_id:
-            self.bus.mark_failed(request.delivery_id, "用户停止，投递未完成")
+        finalizer.emit_finished(turn, request, TurnStatus.CANCELLED.value)
+        finalizer.dispose_delivery(request, "fail", "用户停止，投递未完成")
+
+    @property
+    def _finalizer(self) -> TurnFinalizer:
+        """收尾器按需创建，避免改动 ``__init__`` 的既有初始化顺序。"""
+        finalizer = getattr(self, "_turn_finalizer", None)
+        if finalizer is None:
+            finalizer = TurnFinalizer(self)
+            self._turn_finalizer = finalizer
+        return finalizer
 
     def _build_guard(self, turn: Turn) -> ExecutionGuard:
         settings: dict[str, Any] = {}
@@ -1026,8 +1022,9 @@ class SessionWorker:
         # 4. Finish the turn with a Chinese summary; raw stack stays in payload.
         suggestion = error.suggestions_zh[0] if error.suggestions_zh else ""
         summary = f"{error.title_zh}。{suggestion}".strip("。 ") if suggestion else error.title_zh
-        self.repo.tool_calls.mark_running_as_cancelled(self.session_id)
-        self.repo.turns.finish(turn.id, status, error=summary)
+        finalizer = self._finalizer
+        finalizer.mark_tools_cancelled()
+        finalizer.finish_turn(turn.id, status, error=summary)
 
         # 5. Persist the structured error and broadcast it.
         payload = error.to_dict()
@@ -1067,22 +1064,14 @@ class SessionWorker:
         self._clear_effects()
 
         # 10. turn_finished with the new optional diagnostic fields.
-        self.event_bus.emit(
-            "turn_finished", self.session_id, turn_id=turn.id,
-            status=status, error=summary,
+        finalizer.emit_finished(
+            turn, request, status,
+            error=summary,
             error_category=error.category, request_id=error.request_id,
             retryable=error.retryable,
-            collaboration_id=request.collaboration_id,
-            chain_depth=turn.chain_depth, trace_id=turn.trace_id,
-            correlation_id=turn.correlation_id, causation_id=turn.causation_id,
-            root_turn_id=turn.root_turn_id,
         )
 
-        if request.delivery_id:
-            if tool_rows:
-                self.bus.mark_uncertain(request.delivery_id, summary)
-            else:
-                self.bus.mark_failed(request.delivery_id, summary)
+        finalizer.dispose_delivery(request, "uncertain" if tool_rows else "fail", summary)
 
     def _finalize_failed(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
         """Backward-compatible wrapper over :meth:`_finalize_error`."""

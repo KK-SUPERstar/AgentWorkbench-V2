@@ -223,12 +223,27 @@ H0 审计与计划（已完成，v1 → v2 由本文档取代）
 
 | 阶段 | 内容 | 退出标准 | Git 回滚点 |
 |---|---|---|---|
-| **R1** | `events/catalog.py` 登记与校验；四状态字段合法迁移表；边界门禁脚本（`application/`、`runtime/` 内 SQL 只减不增）；抽 `TurnFinalizer` 合并三条尾路径 | pytest ≥305 全绿 + 门禁 0 失败 + 事件 kind 100% 覆盖 | 每阶段独立 commit，`git revert` 即回滚；R1 不改行为 |
-| **R2** | `AppService` 拆 6 服务 + 组合根；`SessionWorker` 拆 `TurnLifecycle` / `ExecutionPipeline` | `service.py` <400 行、`session_worker.py` <500 行、路由 smoke 全过、无新增直接 SQL | 同上；保留 `AppService` 兼容门面，路由层零改动 |
+| **R1** | `events/catalog.py` 登记与校验；四状态字段合法迁移表（初期只告警）；边界门禁脚本（**SQL 调用点指纹白名单**，不是行数统计）；抽 `TurnFinalizer` 合并三条尾路径 | pytest ≥305 全绿 + 门禁 0 失败 + 事件 kind 100% 覆盖 | 每阶段独立 commit，`git revert` 即回滚；R1 不改行为 |
+| **R2** | `AppService` 拆 6 个域服务 + `HarnessService`（第 7 个，承载 `harness_tool_capabilities()` / `harness_index_status()`）+ 组合根；`SessionWorker` 拆 `TurnLifecycle` / `ExecutionPipeline` | `service.py` ≤400 行、`session_worker.py` ≤500 行、路由 smoke 全过、无新增 SQL 指纹 | 同上；保留 `AppService` 兼容门面，路由层零改动 |
 | **R3** | emit 入队 + 单 dispatcher；统一 `runtime/scheduler.py`；**Hook System 骨架**（注册表 + before/after/on_error 执行点 + 异常隔离 + 审计事件） | token 级事件不再同步写库；Web 路线并发受配置约束；事件丢失率 0；无 hook 注册时行为等价 | 同上；Hook 骨架默认空注册，配置可关闭 |
 | **R4** | 记忆收敛为 M2/M3 单源；Supervisor/harness 配置迁表 | 记忆读写只走一套 API；删除会话无孤儿配置；`supervisors` 无 SQL | 同上；旧 `runtime/memory.py` 降级为只读兼容层 |
 
 > R1 是 R2–R4 的前置；**R1–R4 期间 H3 不得开工**，但允许 H2 缺陷修复（走独立 hotfix 提交）。
+
+### 5.1.1 R1 执行口径（2026-11-30 冻结，R2–R4 复用）
+
+R1 开工前把六处口径写死，避免后续阶段各自解释：
+
+| 口径 | 冻结结论 | 落点 |
+|---|---|---|
+| **服务数量** | R2 拆 6 个域服务，再加 `HarnessService` 为第 7 个（`harness_tool_capabilities()` / `harness_index_status()` 的归属），`AppService` 退化为组合根 + 兼容门面 | 本文 §5.1 R2 行 |
+| **行数阈值** | `service.py` ≤400、`session_worker.py` ≤500 是 **R2 退出标准**，不是 R1 阻断项；`manager.py` 698 行不强制拆。R1 只报告（`SIZE_TARGETS` / `SIZE_SOFT`），超基线不阻断 | `scripts/check_boundaries.py` |
+| **延期能力** | D3 MCP 执行、D4 Skills 运行时都归 H4 的 H2.1/H2.2 增量；D5 tree-sitter 在 H4 之后可选；D1 独立会话窗口在 H7 之后 | 本文 §7 |
+| **CRITICAL 事件语义** | `critical=True` 的事件必须 **journal 同步落库（`accepts()` 真且 `append()` 返回 seq）后才分发**；落库失败即丢弃分发并在 stderr 留痕。恢复时按 `recovery` 字段降级（`source_of_truth` / `mark_interrupted` / `mark_uncertain` / `requeue_or_uncertain` / `blocking_prompt` / `recompute_on_start`），**禁止把已执行的外部调用当未执行重放** | `events/catalog.py`、`storage/event_log.py` |
+| **Hook 失败策略** | 安全类 **Fail-closed**：`before_turn`、`before_tool` 的权限/门控钩子异常即拒绝执行；观察类 **Fail-open**：`after_tool`、`after_turn`、`on_error`、`on_context_build` 异常只记 `harness_hook_failed` 并继续轮次 | 本文 §6.1，R3 落骨架 |
+| **SQL 门禁** | 从"行数统计"升级为 **调用点指纹白名单** `relpath::func::method::op`（`op ∈ select/insert/update/delete/ddl/raw`）；基线 `docs/audit/gate-baseline.json` 入库；新增指纹即失败，删除只提示 | `scripts/check_boundaries.py` |
+
+**R1 不做的事**：状态迁移校验初期只告警（`warn_transition` 永不抛错，接入点留到 R2）；`TurnFinalizer` 只合并路径，取消/异常/失败/预算/恢复语义必须逐字保持；不新增业务能力；不提前进入 R2 或 H3。
 
 ### 5.2 H3–H7（原样保留，载体改为 Flutter）
 
@@ -268,7 +283,7 @@ H0 审计与计划（已完成，v1 → v2 由本文档取代）
 **四条硬规则：**
 
 1. **默认空实现**：无注册时行为与当前逐字节等价（R3 退出标准）。
-2. **失败隔离**：单钩子抛异常只记录 `harness_hook_failed` 并降级，不得中断轮次（H2 已验证"坏观察者不破坏 read_file"）。
+2. **失败隔离（按安全等级分流）**：安全类钩子 **Fail-closed** —— `before_turn`（拒绝轮次）与 `before_tool`（权限/门控）抛异常时视为拒绝，工具不得执行，写 `harness_hook_failed` 并让轮次按"被拒绝"路径收尾；观察类钩子 **Fail-open** —— `after_tool` / `after_turn` / `on_error` / `on_context_build` 抛异常只记录 `harness_hook_failed` 并降级，绝不中断轮次（H2 已验证"坏观察者不破坏 read_file"）。
 3. **顺序与幂等**：同点按 `priority` 排序，注册需声明 `idempotent`；非幂等钩子在重试路径不重复执行。
 4. **审计**：每次触发写 `execution_events`（`kind=harness_hook_*`，含 hook_id、耗时、结果），可在 Flutter Inspector 查看。
 
@@ -293,8 +308,8 @@ H0 审计与计划（已完成，v1 → v2 由本文档取代）
 | 里程碑 | 内容 | 前置 | 判定 |
 |---|---|---|---|
 | M1 | H2 冻结（tag `h2-freeze-20261201`） | 独立验收通过 | 后端 305+ / Flutter 10+ 全绿 |
-| M2 | R1 完成 | M1 | 门禁脚本 + 事件目录 100% |
-| M3 | R2 完成 | M2 | `service.py`<400、`session_worker.py`<500 |
+| M2 | R1 完成（tag `r1-freeze-YYYYMMDD`） | M1 | 门禁脚本 + 事件目录 100% + SQL 指纹白名单入库 |
+| M3 | R2 完成 | M2 | `service.py`≤400、`session_worker.py`≤500、7 个服务（6 域 + Harness） |
 | M4 | R3 完成（含 Hook 骨架） | M3 | 异步事件 + 调度统一 + 空 hook 等价 |
 | M5 | R4 完成 | M4 | 记忆/配置单源 |
 | M6 | H3 完成 | M5 | 请求前闸门 + 缓存统计 |
