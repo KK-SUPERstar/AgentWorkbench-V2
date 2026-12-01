@@ -342,3 +342,12 @@
 - **真实回归**：后端 `pytest -q` **434 passed, 1 skipped**；前端 `flutter test` **80 passed**、`analyze` 0 issues；Windows Release 构建成功并真实运行（客户端拉起后端、WS 已连接、21 个真实会话、截图入库外证据）。
 - **冻结**：`r2-freeze-20261201`。
 - **R3 起点需注意**：工作区存在未提交的「多 Agent 群组会话」前置改动（`domain/entities.py`、`storage/migrations.py` Migration 13、`storage/repositories.py`），不属于 R2，未纳入冻结，进 R3 时先评估其完整性与测试再决定提交或重做。
+
+## R3 群组会话交付与前端复核（2026-12-01）
+
+- 后端与协议：`8a7bda0` 提交 `runtime/group_ops.py`（`GroupOpsMixin`）、`api/routers/groups.py`（17 条 REST）、Migration 13（`agent_groups` / `group_members`）、事件目录新增 `group`（critical）。接力只认数据库 `completed` 终态，failed/interrupted/cancelled/uncertain 不接力；同事件幂等去重；`pause` 停投递、`stop` 取消执行。验收 25 项见 `artifacts/acceptance/groups/group_relay.json`。
+- **前端侧原交付未验证**（对方环境无 Flutter SDK）：实际 `flutter analyze` 37 issues / 20 error，客户端编译不过。复核修复 9 项（导入路径、material_ui、`_nameController`、const 颜色、`MarkdownText` 签名、对话框 `Flexible` 崩溃、列表与详情不监听 store、详情进度读错字段、若干 lint），见 `docs/audit/R3-GROUP-FRONTEND-VERIFY.md`。
+- 提交：`4e0ea0b`（缺陷修复）、`9db8517`（`group_chat_test.dart` 4 例：列表/发送+@/开始暂停/创建，全部断言真实 HTTP 请求）。
+- 回归：`flutter analyze` **0 issues**、`flutter test` **84 passed**、`pytest -q` **443 passed / 1 skipped**、`check_boundaries.py --strict-size` **PASS**（routes 156 / gaps 0）、Windows Release 构建成功并真实运行到群组页（`artifacts/harness/groups/page5.png`）。
+- 边界：真实库暂无群组数据，截图是空态；UI 侧未跑完整多轮接力（需真实模型调用），接力语义由后端 25 项验收背书。
+- 清理：R2.6 期间排查用的两条 `stash` 已核对为被 `8a7bda0` 覆盖的旧快照，已 drop；`.tmp-r3-wip-backup/` 保留为文件级快照。
