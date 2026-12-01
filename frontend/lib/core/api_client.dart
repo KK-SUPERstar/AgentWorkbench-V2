@@ -283,6 +283,22 @@ final stopwatch = Stopwatch()..start();
   Future<Map<String, dynamic>> harnessIndex(String sessionId) async =>
       _map(await get('/harness/index/$sessionId'));
 
+  // ---- agents / web accounts -------------------------------------------
+  /// 单条 Agent 最新实体。列表接口按需带上归档项，但时间戳只有在详情里才稳定。
+  Future<Map<String, dynamic>> agent(String id) async => _map(await get('/agents/$id'));
+
+  /// 归档与取消归档是两个不同路由，拆开写而不是拼一个三元字符串：
+  /// 拼出来的路径静态解析不出，前后端对齐门禁就看不见它。
+  Future<void> archiveAgent(String id) => post('/agents/$id/archive');
+
+  Future<void> unarchiveAgent(String id) => post('/agents/$id/unarchive');
+
+  /// 该 Web 账号是否正被某个会话占用。创建会话前用它提前提示，而不是等后端拒绝。
+  Future<bool> webAccountBusy(String id) async {
+    final data = _map(await get('/web-accounts/$id/busy'));
+    return data['busy'] == true;
+  }
+
   Future<List<Map<String, dynamic>>> memorySpaces({String? kind}) async =>
       _items(await get('/memory/spaces', query: {'kind': kind}));
 

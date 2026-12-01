@@ -19,6 +19,7 @@ class AccountsDialog extends StatefulWidget {
 class _AccountsDialogState extends State<AccountsDialog> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialTab);
   List<Map<String, dynamic>> _web = const [];
+  Map<String, bool> _busyAccounts = const {};
   Map<String, dynamic> _codex = const {};
   final _label = TextEditingController();
   final _url = TextEditingController();
@@ -48,8 +49,23 @@ class _AccountsDialogState extends State<AccountsDialog> with SingleTickerProvid
     if (api == null) return;
     try {
       final data = await api.get('/web-accounts');
+      final rows = _items(data);
+      // 占用状态逐条问后端：它在 runtime 里，前端算不出来。
+      final busy = <String, bool>{};
+      await Future.wait(rows.map((row) async {
+        final id = row['id']?.toString() ?? '';
+        if (id.isEmpty) return;
+        try {
+          busy[id] = await api.webAccountBusy(id);
+        } catch (_) {
+          busy[id] = false;
+        }
+      }));
       if (!mounted) return;
-      setState(() => _web = _items(data));
+      setState(() {
+        _web = rows;
+        _busyAccounts = busy;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     }
@@ -92,8 +108,26 @@ class _AccountsDialogState extends State<AccountsDialog> with SingleTickerProvid
   Future<void> _deleteWeb(Map<String, dynamic> account) async {
     final api = widget.store.api;
     if (api == null) return;
+    final id = account['id']?.toString() ?? '';
+    if (_busyAccounts[id] == true) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('账号正在使用中', style: TextStyle(fontSize: 14)),
+          content: Text(
+            '“${account['label'] ?? ''}”正被某个会话占用。删除后该会话的 Web 能力会失效，且无法恢复。',
+            style: const TextStyle(fontSize: 12),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('仍然删除')),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
     try {
-      await api.delete('/web-accounts/${account['id']}');
+      await api.delete('/web-accounts/$id');
       await _loadWeb();
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -252,6 +286,11 @@ class _AccountsDialogState extends State<AccountsDialog> with SingleTickerProvid
                                 ),
                               ),
                               Pill(label: account['platform']?.toString() ?? '', tone: Tone.idle),
+                              if (_busyAccounts[account['id']?.toString() ?? ''] == true)
+                                const Padding(
+                                  padding: EdgeInsets.only(left: 6),
+                                  child: Pill(label: '占用中', tone: Tone.warn),
+                                ),
                               TextButton(onPressed: () => _deleteWeb(account), child: const Text('删除', style: TextStyle(fontSize: 10))),
                             ],
                           ),

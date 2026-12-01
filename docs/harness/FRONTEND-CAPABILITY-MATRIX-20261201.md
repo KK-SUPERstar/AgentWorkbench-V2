@@ -85,7 +85,7 @@
 | **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | ✅ 2026-12-01 已接入 `session_diagnostics_dialog.dart`（见 §5.3） |
 | **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | ✅ 2026-12-01 已接入 `tasks_page.dart` 详情面板（见 §5.4） |
 | **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | ✅ 2026-12-01 完结与归属已接入 `topology_page.dart`（见 §5.5） |
-| **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | H3 会话中心 |
+| **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | ✅ 2026-12-01 已接入（见 §5.6） |
 | **R2-G6** 记忆运维动作缺入口 | `GET /memory/search`、`GET /memory/files`（列表）、`GET /memory/spaces/{id}`、`POST /memory/archives/{id}/import` | G8 只登记了检索；本次补登"文件列表/空间详情/归档恢复到其他会话"三项，均无入口 | P2 | H4（与 G8 同批） |
 
 判定：`R2-G1` 阻止 R2.6 冻结；`R2-G2…R2-G6` 属存量缺口，按表中阶段处理，**不得**在 R2.4/R2.5 的等价重构提交里顺手夹带。
@@ -93,7 +93,7 @@
 ### 5.1 门禁接管后的全量缺口（R2-G7…R2-G11）
 
 `scripts/check_feature_parity.py` 上线后，人工清单不再是唯一来源：脚本静态扫出 139 条路由，
-其中 24 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
+其中 20 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
 `R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
 | 编号 | 缺口 | 路由 | 阶段 |
@@ -171,6 +171,22 @@ actions 永远为空。
 
 测试 `frontend/test/collaboration_finish_test.dart`（3 例）：选中节点即请求该会话的协作；
 完结在确认前不发请求、确认后发出带 reason 的 `POST .../finish` 并回显结果；取消不发请求。
+
+### 5.6 R2-G5 已完成（2026-12-01）
+
+Agent 归档原本在界面上「有按钮但门禁看不见」：`agent_dialog` 用
+`'/agents/${id}/${restore ? 'unarchive' : 'archive'}'` 拼路径，静态解析不出唯一路由，
+`dynamic_calls` 只能把它当例外登记。现在拆成 `ApiClient.archiveAgent/unarchiveAgent`
+两个写死路径的方法，`dynamic_calls` 里那条例外也随之删除——门禁重新能看见它。
+
+| 能力 | 后端 | 落点 |
+|---|---|---|
+| Agent 详情 | `GET /agents/{id}` | 详情面板新增「创建 / 更新」两行（列表接口不保证时间戳稳定） |
+| 归档 / 取消归档 | `POST /agents/{id}/archive|unarchive` | 同一个按钮按 `archived` 切换，走两条确定路由 |
+| 账号占用 | `GET /web-accounts/{id}/busy` | 账号列表逐条标「占用中」，删除占用中的账号先弹确认 |
+
+测试 `frontend/test/agent_accounts_test.dart`（5 例）：选中即请求详情；归档与取消归档各自
+命中对应路由；账号占用状态来自后端逐条查询；删除占用账号在确认前不发 DELETE，确认后才发。
 
 ## 6. 门禁与验收接入
 

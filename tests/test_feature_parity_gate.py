@@ -274,10 +274,35 @@ def test_new_gap_fails(tmp_path: Path):
 def test_equal_size_replacement_fails(tmp_path: Path):
     """等量替换：删一条白名单、加一条新缺口，总数不变也必须失败。"""
     root = _copy_tree(tmp_path)
+    path = _install_probe_route(root)
+
+    def register(payload: dict) -> None:
+        payload["routes"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "kind": "status",
+                "gap": "R2-G94",
+                "stage": "H3",
+                "gap_reason": "负例专用：作为被顶替掉的那条缺口",
+            }
+        )
+        payload["known_gaps"].append(
+            {
+                "method": "GET",
+                "path": path,
+                "gap": "R2-G94",
+                "stage": "H3",
+                "reason": "负例专用：作为被顶替掉的那条缺口",
+            }
+        )
+
+    _patch_manifest(root, register)
+    assert _evaluate(root).passed, "登记齐全时应该通过，否则等量替换没有起点"
 
     def swap(payload: dict) -> None:
         payload["known_gaps"] = [
-            item for item in payload["known_gaps"] if item["path"] != "/web-accounts/{}/busy"
+            item for item in payload["known_gaps"] if item["path"] != path
         ]
         _entry(payload, "GET", "/tasks").update(
             {"gap": "R2-G98", "stage": "H3", "gap_reason": "用一条新缺口顶替被删掉的登记"}
@@ -287,7 +312,7 @@ def test_equal_size_replacement_fails(tmp_path: Path):
     report = _evaluate(root)
     assert not report.passed
     assert any("new capability gap: GET /tasks" in item for item in report.violations)
-    assert any("new capability gap: GET /web-accounts/{}/busy" in item for item in report.violations)
+    assert any(f"new capability gap: GET {path}" in item for item in report.violations)
 
 
 def _install_probe_route(root: Path) -> str:
