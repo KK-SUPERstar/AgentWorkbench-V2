@@ -142,7 +142,7 @@ async def list_messages(
     kind, ref = split_conversation_id(resolved)
 
     if kind == "group":
-        if service.get_group(ref) is None:
+        if service.group_detail(ref) is None:
             raise KeyError("群组不存在")
         rows, has_more = store.page(resolved, limit=limit, before=before)
         return {
