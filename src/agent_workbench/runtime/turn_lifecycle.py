@@ -185,12 +185,15 @@ class TurnLifecycle:
         return turn
 
     # ---- 3. 轮次完成 -----------------------------------------------------
-    def finish_completed(self, turn: Turn, usage: dict[str, Any]) -> None:
+    def finish_completed(
+        self, turn: Turn, usage: dict[str, Any], *, output_message_id: str | None = None,
+    ) -> None:
         self.repo.turns.finish(turn.id, TurnStatus.COMPLETED.value, usage=usage)
         # 原文这里直接写 sessions.status（不发事件），随后 _run_agent 末尾
         # 还会再走一次 set_status(IDLE) 发事件。两次写入都要保留。
         self.repo.sessions.set_status(self.session_id, SessionStatus.IDLE.value)
-        payload = self.message_payload(turn, "completed")
+        extra = {"output_message_id": output_message_id} if output_message_id else {}
+        payload = self.message_payload(turn, "completed", **extra)
         if payload is not None:
             self.event_bus.emit("message.completed", self.session_id, **payload)
 

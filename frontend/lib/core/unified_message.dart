@@ -26,6 +26,9 @@ enum MessageStatus {
     return switch (raw) {
       'delivered' => MessageStatus.delivered,
       'delivery_failed' => MessageStatus.deliveryFailed,
+      // 后端投递失败用的是裸 'failed'（deliveries.status），漏掉会落 unknown，
+      // 前端就永远显示不出"投递失败"。
+      'failed' => MessageStatus.deliveryFailed,
       'acknowledged' => MessageStatus.acknowledged,
       'processing' => MessageStatus.processing,
       'completed' => MessageStatus.completed,

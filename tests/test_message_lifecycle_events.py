@@ -111,10 +111,14 @@ def test_turn_start_and_complete_update_message(tmp_path):
     assert started.data["sequence"] == message.sequence
     assert _status(repo, message.id) == "processing"
 
-    worker._lifecycle.finish_completed(turn, usage={"total_tokens": 1})
+    worker._lifecycle.finish_completed(
+        turn, usage={"total_tokens": 1}, output_message_id="msg_out_1",
+    )
     done = _last(captured, "message.completed")
     assert done.data["message_id"] == message.id
     assert done.data["turn_id"] == turn.id
+    # EVENT-CONTRACT：message.completed 必须带本轮产出的消息 id。
+    assert done.data["output_message_id"] == "msg_out_1"
     assert _status(repo, message.id) == "completed"
 
 
