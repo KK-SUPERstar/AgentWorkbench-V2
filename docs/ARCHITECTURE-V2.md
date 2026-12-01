@@ -94,6 +94,61 @@ class AgentAdapter(ABC):
 - 真实验收：`scripts/acceptance_group_relay.py` 25/25（两真实 Agent + 用户，
   五轮接力/用户输入影响/@ /暂停继续停止/预算/去重/WS/重启恢复）。
 
+### 5.2.1 群组控制器 ↔ Scheduler / EventBus / Hook System 契约（R3-A4）
+
+**调用方向（谁调谁，绝不反向）**
+
+```
+Flutter UI ──REST──> api/routers/groups.py ──> CollaborationService ──> RuntimeManager(GroupOpsMixin)
+                                                                        │
+                                                        on_turn_completed（ExecutionPipeline 单点回调）
+                                                                        │
+                                                              ┌────────┴─────────┐
+                                                              │ DurableMessageBus │ ← 唯一投递通道
+                                                              └────────┬─────────┘
+                                                                       │ claim/completed/uncertain
+                                                              SessionWorker（每成员一个）
+                                                                       │
+                                                              ExecutionPipeline → AgentAdapter → 模型
+```
+
+- 群组控制器**不持有执行器**：不新建 worker、不复制 Runtime 调度逻辑、不直接调模型。
+  它只在两个时机动作：① REST 调用（生命周期/成员/消息/控制）；② `on_turn_completed`
+  回调（接力推进）。除此之外对 Runtime 零侵入。
+- Scheduler（R3 落地后）：只替换 `GroupOpsMixin._next_speaker(group_id, current_session_id)`
+  的实现（当前为确定性轮转）。签名与返回语义冻结：`str | None`，None = 无下一发言者
+  （单发言者/全 user 群组），群组 ended。Scheduler 不获得 worker 句柄、不直接投递。
+- EventBus：`group` 事件由 GroupOpsMixin 发出（critical，先落库再分发）；前端消费点
+  在 `frontend/lib/core/app_store.dart` `_onSocketEvent`（kind == 'group' → 刷新群组列表
+  与当前群组消息流）。群组控制器不订阅其他事件——它不是观察者，避免回环。
+- Hook System（H4 落地后）：可在 `create_group` / `_advance_group_relay` 的投递前
+  挂 hook（审计/拦截），但 hook 失败不得阻断投递（fail-open，仅留痕），与
+  `side_effects.py` 的"审计不阻断"语义一致。
+
+**幂等键（重复调用/重复事件的唯一判据）**
+
+| 动作 | 幂等键 | 存储 |
+|---|---|---|
+| 接力投递 | `(collaboration_id, source_turn_id, recipient_session_id)` | `deliveries` 唯一约束 + 控制器内存集合 `(group_id, turn_id)` |
+| 用户消息投递 | 随机 `delivery_id`（无 source_turn_id） | 同上；同一文本重复发送 = 两条独立消息（不合并） |
+| 群组创建 | 客户端请求无幂等键；重复 POST 创建多个群组（前端防重复提交） | — |
+| WS 事件 | `event_id` / `seq`（EventBus journal） | 前端按 `turn_id`/`message id` 去重追加 |
+
+**失败语义**
+
+- 轮次 failed/interrupted/cancelled：`on_turn_completed` 分支直接 return，
+  不投递、不 ended（用户决定下一步）；错误经 `turn_error` 事件可见。
+- 投递 enqueue 失败（协作 paused/ended/超 max_deliveries）：返回 denied，
+  WS `group`(relay_skipped) 留痕；群组状态不变。
+- 投递 claimed/running 后进程重启：`recover_startup` 降级 uncertain，
+  **不自动重放**，人工核验（recovery 链路）——群组接力不因重启重复消费。
+- 预算阻塞：`check_task_budget` blocked → 不投递、协作 paused、群组保持
+  `auto_relay` 语义；追加预算（人工）后 resume 续跑。
+- 前端请求失败：状态三态（加载中/空/失败），失败必须给"重试"，不得渲染成空列表。
+
+**未实现（明确标注）**：R3 Scheduler 策略注入、H4 Task Planner 自动建群、
+Hook System 接入——均为扩展点，当前版本未实现。
+
 ## 6. 单进程 vs 独立后台进程
 
 V1.0 **保持单进程**：

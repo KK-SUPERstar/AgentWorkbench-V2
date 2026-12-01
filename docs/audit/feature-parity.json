@@ -967,6 +967,12 @@
    "kind": "status",
    "ui": "frontend/lib/ui/pages/groups_page.dart",
    "via": "loadGroupMessages"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/metrics",
+   "kind": "status",
+   "ui": "frontend/lib/core/app_store.dart"
   }
  ],
  "exemptions": [],

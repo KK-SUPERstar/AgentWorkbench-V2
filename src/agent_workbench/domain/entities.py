@@ -376,7 +376,7 @@ class AgentGroup:
     id: str
     name: str
     objective: str = ""
-    status: str = "active"  # active | archived
+    status: str = "active"  # active | paused | stopped | ended | archived（运行态四态 + 归档标记）
     workspace_path: str | None = None
     speak_policy: str = "round_robin"
     max_rounds: int = 0  # 0 = 不限

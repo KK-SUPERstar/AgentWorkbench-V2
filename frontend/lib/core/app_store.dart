@@ -65,6 +65,13 @@ SocketState _socketState = SocketState.disconnected;
     _api = client;
     notifyListeners();
   }
+
+  /// 仅测试使用：注入一条真实形态的 WS 事件帧（kind=group），验证
+  /// 「group 事件 → store 增量刷新 → UI 更新」链路，不需要真实后端。
+  @visibleForTesting
+  void debugDeliverSocketEvent(Map<String, dynamic> event) {
+    _onSocketEvent(event);
+  }
   List<SessionModel> get sessions => _sessions;
   String? get selectedId => _selectedId;
   SessionModel? get selectedSession {
@@ -150,11 +157,28 @@ final ok = await supervisor.start();
       token: supervisor.token,
       onEvent: _onSocketEvent,
       onState: (state, {attempt = 0, String? reason}) {
+        final wasConnected = _socketState == SocketState.connected;
         _socketState = state;
+        if (state == SocketState.connected && !wasConnected) {
+          // 断线重连：补拉一次全量（不靠轮询、不靠手动下拉）。
+          unawaited(_afterSocketReconnect());
+        }
         notifyListeners();
       },
       onError: (error) => debugPrint('[ws] $error'),
     )..connect(sessionId: _selectedId);
+  }
+
+  Future<void> _afterSocketReconnect() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await refreshSessions();
+      await refreshGroups();
+      if (_selectedGroupId != null) await loadGroupMessages(_selectedGroupId!);
+    } catch (_) {
+      // 补拉失败不崩溃；页面三态会提示重试。
+    }
   }
 
   void _onBackendStatus(BackendStatus status, {String? detail}) {
@@ -204,6 +228,7 @@ final ok = await supervisor.start();
     if (id != null) {
       await loadContext(id);
       await loadIndexStatus(id);
+      await loadSessionMetrics(id);
     }
   }
 
@@ -451,15 +476,56 @@ void setPage(int value) {
     await api.post('/sessions/$id/continue');
   }
 
+  // ---- 真实运行指标（Composer 指标栏） -------------------------------
+  final Map<String, Map<String, dynamic>> _sessionMetrics = {};
+  final Map<String, List<Map<String, dynamic>>> _sessionEvents = {};
+
+  Map<String, dynamic>? sessionMetricsOf(String id) => _sessionMetrics[id];
+
+  /// 执行事件（工具/文件变更/测试/轮次）：会话时间线的结构化卡片数据源。
+  List<Map<String, dynamic>>? sessionEventsOf(String id) => _sessionEvents[id];
+
+  Future<void> loadSessionMetrics(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _sessionMetrics[id] = await api.sessionMetrics(id);
+    } catch (_) {
+      // 指标失败不阻断输入；指标栏显示 —。
+    }
+  }
+
+  Future<void> loadSessionEvents(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _sessionEvents[id] = await api.sessionEvents(id);
+    } catch (_) {
+      // 事件加载失败不阻断消息展示。
+    }
+  }
+
   // ---- 多 Agent 群组 ------------------------------------------------------
+  /// 群组列表加载失败标记：三态（加载中/空/失败）用；失败必须给重试，
+  /// 不得渲染成空列表。
+  bool _groupsLoadFailed = false;
+  bool get groupsLoadFailed => _groupsLoadFailed;
+
   Future<void> refreshGroups() async {
     final api = _api;
     if (api == null) return;
     try {
       _groups = await api.groups();
       _lastError = null;
+      _groupsLoadFailed = false;
+      // D1：列表卡片轮次走真实进度——列表接口不带 delivery_count，
+      // 加载后批量补拉一次（失败不阻断列表本身）。
+      for (final group in _groups) {
+        unawaited(loadGroupProgress(group.id));
+      }
     } catch (error) {
       _lastError = error is ApiException ? '${error.message}（trace ${error.traceId}）' : '$error';
+      _groupsLoadFailed = true;
     }
     notifyListeners();
   }
@@ -523,6 +589,17 @@ void setPage(int value) {
       _lastError = error is ApiException ? error.message : '$error';
       notifyListeners();
     }
+  }
+
+  Future<void> loadGroupProgress(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      _groupProgressCache[id] = await api.groupProgress(id);
+    } catch (_) {
+      // 进度拉取失败：卡片显示「—」，不伪造 0。
+    }
+    notifyListeners();
   }
 
   Future<void> loadGroupMessages(String id) async {
@@ -787,7 +864,9 @@ void setPage(int value) {
       _workspacePromptSeq += 1;
     }
     if (kind == 'group') {
-      // 群组状态迁移（创建/接力/暂停/归档/删除）：刷新群组列表与当前群组消息流。
+      // 群组状态迁移（创建/接力/暂停/归档/删除/消息）：刷新群组列表与当前群组消息流。
+      // 去重语义：loadGroupMessages 是全量替换（按 message id 覆盖），重复事件
+      // 不会产生重复消息；断线重连走 _afterSocketReconnect 的补拉。
       unawaited(refreshGroups());
       if (_selectedGroupId != null) {
         unawaited(loadGroupMessages(_selectedGroupId!));

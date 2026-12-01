@@ -57,6 +57,7 @@ void main() {
 
   setUp(() async {
     history = <http.Request>[];
+    var paused = false;
     client = MockClient((request) async {
       history.add(request);
       final path = request.url.path;
@@ -69,8 +70,12 @@ void main() {
       if (path.startsWith('/settings/') && method == 'PUT') {
         return http.Response('{"ok":true}', 200, headers: json());
       }
+      // 暂停后列表真实返回 status=paused（后端 pause 写 status 的 mock 化）
+      final groupJson = paused
+          ? _groupJson.replaceAll('"status":"active"', '"status":"paused"')
+          : _groupJson;
       if (path == '/groups' && method == 'GET') {
-        return http.Response('[$_groupJson]', 200, headers: json());
+        return http.Response('[$groupJson]', 200, headers: json());
       }
       if (path == '/groups' && method == 'POST') {
         return http.Response(_groupJson, 200, headers: json());
@@ -93,6 +98,7 @@ void main() {
             headers: json());
       }
       if (path == '/groups/grp_1/pause' && method == 'POST') {
+        paused = true;
         return http.Response('{"ok":true}', 200, headers: json());
       }
       if (path == '/groups/grp_1/workspace' && method == 'POST') {
@@ -156,9 +162,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.groupMentions, contains('s_b'));
 
-    // 输入并提交
+    // 输入并点发送按钮（统一 ChatComposer：Enter 换行，发送走圆形按钮）
     await tester.enterText(find.byType(TextField).last, '继续写');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('发送'));
+    // _submit 的 600ms 状态重置定时器需要时间推进
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
     final sent = history
@@ -181,17 +190,17 @@ void main() {
     await tester.tap(find.text('接力群'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('开始'));
-    await tester.pumpAndSettle();
-    expect(history.where((r) => r.url.path == '/groups/grp_1/start'), hasLength(1));
-
+    // active 群组只有「暂停接力」；暂停后状态=paused，才出现「开始」（start_group 回 active）
     await tester.tap(find.text('暂停接力'));
     await tester.pumpAndSettle();
     expect(history.where((r) => r.url.path == '/groups/grp_1/pause'), hasLength(1));
+
+    await tester.tap(find.text('开始'));
+    await tester.pumpAndSettle();
+    expect(history.where((r) => r.url.path == '/groups/grp_1/start'), hasLength(1));
   });
 
-  testWidgets('新建群组走真实 POST /groups 并带上成员与会话角色', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+  testWidgets('新建群组走真实 POST /groups 并带上成员与会话角色', (tester) async {    tester.view.physicalSize = const Size(1400, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -223,5 +232,144 @@ void main() {
     expect(created.first.body, contains('新接力群'));
     expect(created.first.body, contains('"user"'));
     expect(created.first.body, contains('"speaker"'));
+  });
+
+  testWidgets('stop 后列表按 status 渲染：已结束、轮次与 delivery_count 一致、无「已暂停」',
+      (tester) async {
+    // D2：stop 后 status=stopped，卡片必须渲染「已结束」，不得再出现「已暂停接力」。
+    // D1：轮次数字来自 store 批量补拉的真实 progress（delivery_count=5）。
+    final stoppedJson = _groupJson
+        .replaceAll('"status":"active"', '"status":"stopped"')
+        .replaceAll('"auto_relay":true', '"auto_relay":false');
+    final client = MockClient((request) async {
+      if (request.url.path == '/sessions' && request.method == 'GET') {
+        return http.Response(_sessionsJson, 200, headers: {'content-type': 'application/json'});
+      }
+      if (request.url.path == '/groups' && request.method == 'GET') {
+        return http.Response('[$stoppedJson]', 200, headers: {'content-type': 'application/json'});
+      }
+      if (request.url.path == '/groups/grp_1/progress' && request.method == 'GET') {
+        return http.Response(_progressJson, 200, headers: {'content-type': 'application/json'});
+      }
+      return http.Response('{"error":{"code":"not_found","message":"route"}}', 404,
+          headers: {'content-type': 'application/json'});
+    });
+    final stoppedStore = AppStore(supervisor: BackendSupervisor());
+    stoppedStore.attachApi(ApiClient(baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => client));
+    await stoppedStore.setLanguage('zh');
+    await stoppedStore.refreshSessions();
+    await stoppedStore.refreshGroups();
+    await tester.pumpWidget(host(GroupsPage(store: stoppedStore)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('2/∞ 轮'), findsOneWidget,
+        reason: '轮次必须等于 progress 的 delivery_count=2，不得兜底成 0');
+    expect(find.text('已结束'), findsOneWidget, reason: 'stop 后徽标必须是「已结束」');
+    expect(find.textContaining('已暂停'), findsNothing,
+        reason: 'stop 之后文案里不得再出现「已暂停」');
+    expect(find.textContaining('手动接力'), findsOneWidget,
+        reason: 'auto_relay 只描述是否自动推进');
+  });
+
+  testWidgets('列表无进度数据时轮次显示「—」，不伪造 0', (tester) async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/sessions' && request.method == 'GET') {
+        return http.Response(_sessionsJson, 200, headers: {'content-type': 'application/json'});
+      }
+      if (request.url.path == '/groups' && request.method == 'GET') {
+        return http.Response('[$_groupJson]', 200, headers: {'content-type': 'application/json'});
+      }
+      // 进度接口失败 → 卡片显示「—」
+      return http.Response('{"error":{"code":"internal","message":"boom"}}', 500,
+          headers: {'content-type': 'application/json'});
+    });
+    final noProgressStore = AppStore(supervisor: BackendSupervisor());
+    noProgressStore.attachApi(ApiClient(baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => client));
+    await noProgressStore.setLanguage('zh');
+    await noProgressStore.refreshSessions();
+    await noProgressStore.refreshGroups();
+    await tester.pumpWidget(host(GroupsPage(store: noProgressStore)));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('—/∞ 轮'), findsOneWidget,
+        reason: '无进度数据必须显示「—」，不得渲染成 0/∞');
+  });
+
+  testWidgets('列表加载失败显示错误与重试，重试后恢复渲染（不伪装成空列表）',
+      (tester) async {
+    // 首次 GET /groups 返回 500 → 失败三态；点重试后返回 200 → 列表渲染
+    final failing = MockClient((request) async {
+      if (request.url.path == '/groups' && request.method == 'GET') {
+        return http.Response(
+          '{"error":{"code":"internal","message":"boom"}}',
+          500,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+    });
+    final failApi = ApiClient(
+        baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => failing);
+    final failStore = AppStore(supervisor: BackendSupervisor());
+    failStore.attachApi(failApi);
+    await failStore.setLanguage('zh');
+    await failStore.refreshGroups();
+
+    expect(failStore.groupsLoadFailed, isTrue,
+        reason: '失败必须标记为 failed，不得渲染成空列表');
+    expect(failStore.groups, isEmpty);
+
+    await tester.pumpWidget(host(GroupsPage(store: failStore)));
+    await tester.pumpAndSettle();
+    expect(find.text('群组加载失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    // 重试：这次返回空列表 200 → 失败态解除
+    failing.close();
+    final okClient = MockClient((request) async =>
+        http.Response('[]', 200, headers: {'content-type': 'application/json'}));
+    failStore.attachApi(ApiClient(
+        baseUrl: 'http://127.0.0.1:9', token: 't', clientFactory: () => okClient));
+    await failStore.refreshGroups();
+    expect(failStore.groupsLoadFailed, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('群组加载失败'), findsNothing);
+  });
+
+  testWidgets('group WS 事件驱动 store 刷新（真实事件帧 → 重新 GET）',
+      (tester) async {
+    await tester.pumpWidget(host(GroupsPage(store: store)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('接力群'));
+    await tester.pumpAndSettle();
+
+    final before = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+    expect(before, greaterThan(0));
+
+    // 注入一条真实形态的 group 事件帧（relay：A → B）
+    store.debugDeliverSocketEvent({
+      'type': 'event',
+      'kind': 'group',
+      'session_id': null,
+      'data': {
+        'status': 'relay',
+        'group_id': 'grp_1',
+        'from_session_id': 's_a',
+        'to_session_id': 's_b',
+        'turn_id': 'turn_x',
+      },
+    });
+    await tester.pumpAndSettle();
+
+    // store 被事件驱动：重新 GET /groups + 当前群组消息流
+    final after = history
+        .where((r) => r.url.path == '/groups' && r.method == 'GET')
+        .length;
+    expect(after, greaterThan(before),
+        reason: 'group 事件必须驱动 store 增量刷新，不靠轮询');
+    expect(history.where((r) => r.url.path == '/groups/grp_1/messages').length,
+        greaterThan(1));
   });
 }

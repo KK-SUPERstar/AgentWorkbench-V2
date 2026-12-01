@@ -4,7 +4,10 @@ import '../../core/app_store.dart';
 import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../workbench/chat_composer.dart';
+import '../workbench/chat_scaffold.dart';
 import '../workbench/markdown_text.dart';
+import '../workbench/message_timeline.dart';
 
 /// 多 Agent 群组页：列表 + 创建 + 共享聊天 + 成员管理 + 控制。
 ///
@@ -180,7 +183,6 @@ class _GroupsPageState extends State<GroupsPage> {
       builder: (context, _) {
         final colors = Palette.of(context);
         final groups = store.groups;
-        final selected = store.selectedGroup;
         final selectedId = store.selectedGroupId;
         return Column(
       children: [
@@ -211,25 +213,7 @@ class _GroupsPageState extends State<GroupsPage> {
           ),
         ),
         Expanded(
-          child: selected == null
-              ? groups.isEmpty
-                  ? EmptyState(
-                      icon: Icons.group_outlined,
-                      title: store.t('暂无群组', 'No groups'),
-                      detail: store.t('点击「新建群组」创建多 Agent 协作群', 'Create a group to start multi-agent relay'),
-                    )
-                  : ListView.builder(
-                      itemCount: groups.length,
-                      itemBuilder: (context, index) {
-                        final group = groups[index];
-                        return _GroupTile(
-                          group: group,
-                          selected: group.id == selectedId,
-                          onTap: () => store.selectGroup(group.id),
-                        );
-                      },
-                    )
-              : _GroupDetail(store: store, groupId: selected.id),
+          child: _GroupsListArea(store: store, selectedId: selectedId),
         ),
       ],
         );
@@ -238,9 +222,73 @@ class _GroupsPageState extends State<GroupsPage> {
   }
 }
 
-class _GroupTile extends StatelessWidget {
-  const _GroupTile({required this.group, required this.selected, required this.onTap});
+/// 群组列表三态：加载中 / 空 / 失败（失败必须给重试，不得渲染成空列表）。
+class _GroupsListArea extends StatelessWidget {
+  const _GroupsListArea({required this.store, required this.selectedId});
 
+  final AppStore store;
+  final String? selectedId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final groups = store.groups;
+    if (store.groupsLoadFailed) {
+      // 失败三态：必须给重试，不得渲染成空列表或 0 轮。
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 34, color: colors.text3),
+            const SizedBox(height: 10),
+            Text(store.t('群组加载失败', 'Failed to load groups'),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.text2)),
+            const SizedBox(height: 5),
+            Text(store.lastError ?? '',
+                style: TextStyle(fontSize: 11, color: colors.text3), textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: () => store.refreshGroups(),
+              icon: const Icon(Icons.refresh, size: 15),
+              label: Text(store.t('重试', 'Retry'), style: const TextStyle(fontSize: 11.5)),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (groups.isEmpty) {
+      return const EmptyState(
+        icon: Icons.group_outlined,
+        title: '暂无群组',
+        detail: '点击「新建群组」创建多 Agent 协作群',
+      );
+    }
+    final selected = store.selectedGroup;
+    if (selected == null) {
+      return ListView.builder(
+        itemCount: groups.length,
+        itemBuilder: (context, index) {
+          final group = groups[index];
+          return _GroupTile(
+            store: store,
+            group: group,
+            selected: group.id == selectedId,
+            onTap: () => store.selectGroup(group.id),
+          );
+        },
+      );
+    }
+    return _GroupDetail(store: store, groupId: selected.id);
+  }
+}
+
+class _GroupTile extends StatelessWidget {
+  const _GroupTile({required this.store, required this.group, required this.selected, required this.onTap});
+
+  final AppStore store;
   final GroupModel group;
   final bool selected;
   final VoidCallback onTap;
@@ -248,8 +296,20 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
-    final progress = group.progress;
+    // D1：列表卡片轮次走 store 的真实进度（refreshGroups 后批量补拉），
+    // 不再拿 group.progress 的 0 当默认值糊过去；无数据显示「—」。
+    final progress = store.groupProgressOf(group.id) ?? group.progress;
     final speakers = group.members.where((m) => m.role != 'user').length;
+    final delivery = progress['delivery_count'];
+    final rounds = delivery == null ? '—' : '$delivery';
+    final maxRounds = group.maxRounds == 0 ? '∞' : '${group.maxRounds}';
+    // D2：三态按后端真实 status 渲染；auto_relay 只描述「是否自动推进」。
+    final (pillLabel, pillTone) = switch (group.status) {
+      'active' => ('进行中', Tone.live),
+      'paused' => ('已暂停', Tone.warn),
+      'stopped' || 'ended' => ('已结束', Tone.idle),
+      _ => ('已归档', Tone.idle),
+    };
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -274,13 +334,13 @@ class _GroupTile extends StatelessWidget {
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
                   const SizedBox(height: 2),
                   Text(
-                    '$speakers 发言成员 · ${progress['delivery_count'] ?? 0}/${group.maxRounds == 0 ? '∞' : group.maxRounds} 轮 · ${group.autoRelay ? '自动接力' : '已暂停接力'}',
+                    '$speakers 发言成员 · $rounds/$maxRounds 轮 · ${group.autoRelay ? '自动接力' : '手动接力'}',
                     style: TextStyle(fontSize: 9.5, color: colors.text3),
                   ),
                 ],
               ),
             ),
-            Pill(label: group.status == 'active' ? '进行中' : '已归档', tone: group.status == 'active' ? Tone.live : Tone.idle),
+            Pill(label: pillLabel, tone: pillTone),
           ],
         ),
       ),
@@ -299,8 +359,6 @@ class _GroupDetail extends StatefulWidget {
 }
 
 class _GroupDetailState extends State<_GroupDetail> {
-  final _messageController = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -311,7 +369,6 @@ class _GroupDetailState extends State<_GroupDetail> {
 
   @override
   void dispose() {
-    _messageController.dispose();
     super.dispose();
   }
 
@@ -334,6 +391,8 @@ class _GroupDetailState extends State<_GroupDetail> {
         final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
         final currentSpeaker = progress['current_speaker'] as String? ??
             members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
+        // 流式输出：当前发言者的 live turn（assistant_delta 实时累积）
+        final live = store.liveFor(currentSpeaker);
         return Column(
       children: [
         Container(
@@ -348,7 +407,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                     child: Text(group.name,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
                   ),
-                  if (group.status == 'active')
+                  if (group.status == 'paused')
                     FilledButton.icon(
                       onPressed: () => store.startGroup(group.id),
                       icon: const Icon(Icons.play_arrow, size: 15),
@@ -442,7 +501,7 @@ class _GroupDetailState extends State<_GroupDetail> {
               Text(
                 '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == currentSpeaker, orElse: () => members.first).name}'
                 ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
-                ' · ${progress['collaboration_status'] == 'paused' ? store.t('已暂停', 'Paused') : ''}'
+                ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
                 '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
                 style: TextStyle(fontSize: 10, color: colors.text3),
               ),
@@ -450,57 +509,54 @@ class _GroupDetailState extends State<_GroupDetail> {
           ),
         ),
         Expanded(
-          child: messages.isEmpty
-              ? const EmptyState(
-                  icon: Icons.forum_outlined,
-                  title: '暂无消息',
-                  detail: '用户输入或 Agent 接力后这里会实时展示',
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final message = messages[index];
-                    final isUser = message['role'] == 'user';
-                    final sender = message['sender'] as String? ?? '';
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: isUser ? colors.surface2 : colors.surface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colors.lineSoft),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
-                                  size: 13, color: isUser ? colors.text2 : colors.lime),
-                              const SizedBox(width: 4),
-                              Text(isUser ? store.t('用户', 'You') : sender,
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
-                              const Spacer(),
-                              Text(_shortTime(message['created_at'] as String? ?? ''),
-                                  style: TextStyle(fontSize: 9, color: colors.text3)),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          MarkdownText((message['content'] as String? ?? '').trim(), fontSize: 12.5),
-                        ],
-                      ),
-                    );
-                  },
+          child: ChatScaffold(
+            mode: ChatComposerMode.group,
+            members: members,
+            title: group.name,
+            subtitle:
+                '${progress['delivery_count'] ?? 0} 轮接力'
+                '${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
+                '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
+            groupProgress: progress,
+            items: [
+              for (final m in messages)
+                TimelineItem(
+                  kind: TimelineItemKind.message,
+                  at: (m['created_at'] as String? ?? ''),
+                  message: MessageModel(
+                    id: m['id'] as String? ?? '',
+                    role: (m['role'] as String?) ?? 'agent',
+                    kind: (m['kind'] as String?) ?? 'text',
+                    content: (m['content'] as String?) ?? '',
+                    createdAt: (m['created_at'] as String?) ?? '',
+                  ),
                 ),
+              if (live != null && live.running && live.text.trim().isNotEmpty)
+                TimelineItem(
+                  kind: TimelineItemKind.message,
+                  at: DateTime.now().toUtc().toIso8601String(),
+                  message: MessageModel(
+                    id: 'live',
+                    role: 'assistant',
+                    kind: 'text',
+                    content: live.text,
+                    createdAt: DateTime.now().toUtc().toIso8601String(),
+                  ),
+                ),
+            ],
+            onSend: (text) {
+              store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
+            },
+          ),
         ),
         Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
           color: colors.surface,
-          child: Column(
+          child: Row(
             children: [
-              SizedBox(
-                height: 64,
+              Expanded(
+                child: SizedBox(
+                height: 56,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
@@ -508,47 +564,11 @@ class _GroupDetailState extends State<_GroupDetail> {
                       _memberChip(store: store, group: group, index: index, member: members[index]),
                   ],
                 ),
+                ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      decoration: InputDecoration(
-                        hintText: store.t(
-                          '输入消息，@成员可指定发言…',
-                          'Type a message, @ a member to address it…',
-                        ),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      ),
-                      onChanged: store.setGroupDraft,
-                      onSubmitted: (text) {
-                        store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
-                        _messageController.clear();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: store.t('发送', 'Send'),
-                    onPressed: () {
-                      store.sendGroupMessage(group.id, _messageController.text, mentions: store.groupMentions);
-                      _messageController.clear();
-                    },
-                    icon: const Icon(Icons.send, size: 18),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Text(store.t('成员', 'Members'),
-                      style: TextStyle(fontSize: 10, color: colors.text3)),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () async {
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: () async {
                       final id = await showDialog<String>(
                         context: context,
                         builder: (context) => _AddMemberDialog(store: store, groupId: group.id, existing: senderIds),
@@ -556,8 +576,6 @@ class _GroupDetailState extends State<_GroupDetail> {
                       if (id != null) store.addGroupMember(group.id, id, 'speaker');
                     },
                     child: Text(store.t('＋ 添加成员', '+ Member'), style: const TextStyle(fontSize: 10.5)),
-                  ),
-                ],
               ),
             ],
           ),
@@ -625,6 +643,45 @@ class _GroupDetailState extends State<_GroupDetail> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _CollapsibleText extends StatefulWidget {
+  const _CollapsibleText({required this.text});
+
+  final String text;
+
+  @override
+  State<_CollapsibleText> createState() => _CollapsibleTextState();
+}
+
+class _CollapsibleTextState extends State<_CollapsibleText> {
+  static const _threshold = 160;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    if (text.length <= _threshold) {
+      return MarkdownText(text, fontSize: 12.5);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MarkdownText(
+          _expanded ? text : '${text.substring(0, _threshold)}…',
+          fontSize: 12.5,
+        ),
+        const SizedBox(height: 3),
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Text(
+            _expanded ? '收起' : '展开全文',
+            style: const TextStyle(fontSize: 10.5, color: Color(0xFF8A7CFF), decoration: TextDecoration.underline),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -702,9 +759,4 @@ class _AddMemberDialog extends StatelessWidget {
       ],
     );
   }
-}
-
-String _shortTime(String value) {
-  if (value.length < 16) return value;
-  return value.substring(5, 16).replaceAll('T', ' ');
 }

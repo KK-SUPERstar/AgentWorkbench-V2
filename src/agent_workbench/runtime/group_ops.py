@@ -179,9 +179,12 @@ class GroupOpsMixin:
             sessions[session_id] = session
         if self.deleting_sessions.intersection(members):
             raise ValueError("成员会话正在删除")
+        role_map = dict(roles or {})
 
         # 载体协作：relay 模式，一个方向，链边按发言顺序建立（首棒到次棒…）。
-        initiator = members[0]
+        # 初始任务投给第一个发言成员（非 user）；全 user 时回退成员[0]。
+        speakers = [sid for sid in members if role_map.get(sid) != "user"]
+        initiator = speakers[0] if speakers else members[0]
         partner = next(m for m in members if m != initiator)
         collab = await self.start_collaboration(
             initiator_session_id=initiator,
@@ -237,7 +240,7 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
-        if group.status != "active":
+        if group.status == "archived":
             raise ValueError("已归档群组不能编辑，请先取消归档")
         collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
         busy = collab is not None and collab.status == CollaborationStatus.RUNNING.value
@@ -287,7 +290,7 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
-        if group.status != "active":
+        if group.status == "archived":
             raise ValueError("已归档群组不能添加成员")
         session = self.repo.sessions.get(session_id)
         if session is None:
@@ -461,18 +464,11 @@ class GroupOpsMixin:
 
         target = self._next_speaker(group.id, turn.session_id)
         if target is None:
-            group.ended_reason = group.ended_reason or "single_speaker"
-            self.repo.groups.update(group)
-            self.event_bus.emit("group", None, status="ended", group_id=group.id,
-                                reason="群组只有一个发言成员，自动接力结束")
+            self._finish_group(group, "single_speaker")
             return
 
         if group.max_rounds > 0 and collab.delivery_count >= group.max_rounds:
-            group.ended_reason = "max_rounds"
-            self.repo.groups.update(group)
-            self.signals.close(group.id)
-            self.event_bus.emit("group", None, status="ended", group_id=group.id,
-                                reason="达到最大轮次")
+            self._finish_group(group, "max_rounds")
             return
 
         delivery, reason = await self.bus.enqueue(
@@ -534,17 +530,39 @@ class GroupOpsMixin:
         return speakers[0]
 
     # ---- 控制 ------------------------------------------------------------
+
+    def _finish_group(self, group: AgentGroup, reason: str, *, status: str = "ended") -> None:
+        """统一收尾（三条结束路径共用）：写 status + ended_reason、关协作
+        signal、emit 一次。只有这一处写终态，避免单发言者/达上限/用户停止
+        三处各写一遍、漏改 status（契约 §5.2.1 的终态条款）。
+
+        signals.close 收的是 collaboration_id（不是 group.id）。
+        """
+        group.status = status
+        group.ended_reason = reason
+        group.auto_relay = False  # 终态群组不再自动接力
+        self.repo.groups.update(group)
+        if group.collaboration_id:
+            self.signals.close(group.collaboration_id)
+        self.event_bus.emit("group", None, status=status, group_id=group.id, reason=reason)
+
     async def start_group(self, group_id: str) -> dict[str, Any]:
         group = self.repo.groups.get(group_id)
         if group is None:
             return {"status": "error", "error": "群组不存在"}
         if group.status == "archived":
             return {"status": "denied", "error": "群组已归档"}
+        if group.status in ("ended", "stopped"):
+            return {"status": "denied", "error": "群组已结束，无法重新开始"}
         collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
         if collab is None:
             return {"status": "error", "error": "群组载体协作不存在"}
         if collab.status == CollaborationStatus.PAUSED.value:
             await self.resume_collaboration(collab.id)
+        if group.status == "paused":
+            # 开始 = 恢复：群组状态回到 active，与 resume_group 语义一致。
+            group.status = "active"
+            self.repo.groups.update(group)
         self.event_bus.emit("group", None, status="started", group_id=group_id)
         return {"status": "ok", "collaboration_status": self.repo.collaborations.get(collab.id).status}
 
@@ -554,6 +572,7 @@ class GroupOpsMixin:
         if group is None:
             raise KeyError("群组不存在")
         group.auto_relay = False
+        group.status = "paused"
         self.repo.groups.update(group)
         if group.collaboration_id:
             self.pause_collaboration(group.collaboration_id)
@@ -566,6 +585,7 @@ class GroupOpsMixin:
         if group.collaboration_id:
             await self.resume_collaboration(group.collaboration_id)
         group.auto_relay = True
+        group.status = "active"
         self.repo.groups.update(group)
         self.event_bus.emit("group", None, status="resumed", group_id=group_id)
 
@@ -575,7 +595,4 @@ class GroupOpsMixin:
             raise KeyError("群组不存在")
         if group.collaboration_id:
             self.stop_collaboration(group.collaboration_id, reason=reason)
-        group.auto_relay = False
-        group.ended_reason = reason
-        self.repo.groups.update(group)
-        self.event_bus.emit("group", None, status="stopped", group_id=group_id, reason=reason)
+        self._finish_group(group, reason, status="stopped")
