@@ -265,9 +265,10 @@ class CollaborationService(ServiceBase):
         return self.runtime.set_group_workspace(group_id, workspace_path)
 
     async def send_group_message(self, group_id: str, sender_session_id: str, text: str,
-                                 mention_session_ids: list[str] | None = None):
+                                 mention_session_ids: list[str] | None = None,
+                                 client_message_id: str | None = None):
         return await self.runtime.send_group_message(
-            group_id, sender_session_id, text, mention_session_ids
+            group_id, sender_session_id, text, mention_session_ids, client_message_id
         )
 
     async def start_group(self, group_id: str):
