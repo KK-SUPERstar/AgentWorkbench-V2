@@ -12,6 +12,11 @@ import '../workbench/chat_scaffold.dart';
 import '../workbench/message_timeline.dart';
 
 /// 工作台：普通会话统一骨架（ChatScaffold：头部 + 时间线 + ChatComposer）。
+///
+/// 性能与语义树稳定性：流式增量（assistant_delta / 工具事件）只重建
+/// [MessageTimelineArea]（自监听 store），头部与 Composer 骨架只在结构
+/// 变更（会话切换 / 轮次结束 / 错误 / 工作区提示）时重建——避免整树
+/// 每帧重建导致的 AXTree 语义节点风暴。
 class WorkbenchPage extends StatefulWidget {
   const WorkbenchPage({super.key, required this.store});
 
@@ -22,9 +27,8 @@ class WorkbenchPage extends StatefulWidget {
 }
 
 class _WorkbenchPageState extends State<WorkbenchPage> {
-  List<MessageModel> _messages = const [];
   String? _loadedSessionId;
-  String? _error;
+  Map<String, dynamic>? _lastError;
   int _workspacePromptSeq = 0;
 
   AppStore get store => widget.store;
@@ -43,27 +47,34 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   void _onStoreChanged() {
     final id = store.selectedId;
+    final error = id == null ? null : store.errorFor(id);
+    var structural = false;
     if (id != _loadedSessionId) {
       _loadedSessionId = id;
-      if (id == null) {
-        setState(() {
-          _messages = const [];
-          _error = null;
-        });
-      } else {
-        _loadMessages(id);
-      }
+      structural = true;
     } else if (id != null) {
       final live = store.liveFor(id);
-      if (live != null && !live.running && _messages.isNotEmpty) {
-        final last = store.recentEvents.isEmpty ? null : store.recentEvents.last;
-        if (last != null && last['kind'] == 'turn_finished' && last['session_id'] == id) {
-          _loadMessages(id);
+      if (live != null && !live.running && _hasTurnFinished(id)) {
+          structural = true; // 轮次结束：骨架刷新（时间线自行重载消息）
         }
+    }
+    if (error != _lastError) {
+      _lastError = error;
+      structural = true;
+    }
+    if (structural) {
+      setState(() {});
+    }
+    _maybePromptWorkspace();
+  }
+
+  bool _hasTurnFinished(String id) {
+    for (final e in store.recentEvents.reversed) {
+      if (e['session_id'] == id) {
+        return e['kind'] == 'turn_finished';
       }
     }
-    setState(() {});
-    _maybePromptWorkspace();
+    return false;
   }
 
   /// Parity with legacy `_prompt_workspace_required`: a tool refused to run
@@ -96,34 +107,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     }
   }
 
-  Future<void> _loadMessages(String id) async {
-    final api = store.api;
-    if (api == null) return;
-    try {
-      final rows = await api.messages(id);
-      if (!mounted) return;
-      setState(() {
-        _messages = rows;
-        _error = null;
-      });
-      store.clearLiveText(id);
-      // 执行事件（工具/变更/测试卡片数据源）随消息一起刷新
-      unawaited(store.loadSessionEvents(id));
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = '$error');
-    }
-  }
-
-  Future<void> _send(String text) async {
-    final session = store.selectedSession;
-    if (session == null) return;
-    await store.sendMessage(session.id, text);
-    unawaited(store.loadSessionMetrics(session.id));
-    unawaited(store.loadSessionEvents(session.id));
-    await _loadMessages(session.id);
-  }
-
   @override
   Widget build(BuildContext context) {
     final session = store.selectedSession;
@@ -137,13 +120,119 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     final contextPayload = store.contextFor(session.id);
     final permissions = ((contextPayload?['permissions'] as Map?) ?? session.permissions)
         .map((key, value) => MapEntry(key.toString(), value == true));
-    final live = store.liveFor(session.id);
-    final apiError = store.errorFor(session.id);
-    final loadError = _error;
-    final running = live?.running == true || session.isRunning;
 
-    // 统一时间线：消息 + 真实执行事件（工具/命令/文件变更/测试）按时间合并
-    final events = store.sessionEventsOf(session.id) ?? const <Map<String, dynamic>>[];
+    return ChatScaffold(
+      mode: ChatComposerMode.normal,
+      session: session,
+      title: session.name,
+      subtitle: session.modelDisplayName.isEmpty ? session.adapterType : session.modelDisplayName,
+      permissions: permissions,
+      running: store.liveFor(session.id)?.running == true || session.isRunning,
+      modelLabel: session.modelDisplayName.isEmpty ? session.adapterType : session.modelDisplayName,
+      metrics: store.sessionMetricsOf(session.id),
+      items: const [],
+      timelineArea: MessageTimelineArea(
+        store: store,
+        sessionId: session.id,
+      ),
+      errorCard: _lastError == null
+          ? null
+          : ChatErrorCard(
+              payload: _lastError!,
+              sessionId: session.id,
+              onRetry: () => store.retryTurn(
+                  session.id, _lastError!['turn_id'] as String?),
+              onContinue: () => store.continueRequest(session.id),
+            ),
+      onOpenInfo: () => showSessionInfo(
+        context,
+        store: store,
+        session: session,
+        onChanged: () => store.refreshSessions(),
+      ),
+      onOpenDiagnostics: () => showSessionDiagnostics(
+        context,
+        store: store,
+        sessionId: session.id,
+        sessionName: session.name,
+      ),
+      readAdvice: store.readAdviceFor(session.id),
+      onDismissReadAdvice: () => store.dismissReadAdvice(session.id),
+    );
+  }
+}
+
+/// 时间线区：自监听 store——流式增量与工具事件只重建本区域（虚拟列表），
+/// 不触及头部/Composer 语义节点。轮次结束自动重载消息。
+class MessageTimelineArea extends StatefulWidget {
+  const MessageTimelineArea({super.key, required this.store, required this.sessionId});
+
+  final AppStore store;
+  final String sessionId;
+
+  @override
+  State<MessageTimelineArea> createState() => _MessageTimelineAreaState();
+}
+
+class _MessageTimelineAreaState extends State<MessageTimelineArea> {
+  List<MessageModel> _messages = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStoreChanged);
+    _loadMessages();
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    final s = widget.store;
+    if (!mounted) return;
+    // 轮次结束：重载消息（真实完成态）
+    final live = s.liveFor(widget.sessionId);
+    if (live != null && !live.running && _hasTurnFinished()) {
+      unawaited(_loadMessages());
+      return;
+    }
+    setState(() {});
+  }
+
+  bool _hasTurnFinished() {
+    for (final e in widget.store.recentEvents.reversed) {
+      if (e['session_id'] == widget.sessionId) {
+          return e['kind'] == 'turn_finished';
+        }
+    }
+    return false;
+  }
+
+  Future<void> _loadMessages() async {
+    final api = widget.store.api;
+    if (api == null) return;
+    try {
+      final rows = await api.messages(widget.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _messages = rows;
+        _loading = false;
+      });
+      unawaited(widget.store.loadSessionEvents(widget.sessionId));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final events = widget.store.sessionEventsOf(widget.sessionId) ?? const <Map<String, dynamic>>[];
+    final live = widget.store.liveFor(widget.sessionId);
     final items = <TimelineItem>[
       for (final message in _messages)
         TimelineItem(
@@ -202,46 +291,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         ),
     ]..sort((a, b) => a.at.compareTo(b.at));
 
-    return ChatScaffold(
-      mode: ChatComposerMode.normal,
-      session: session,
-      title: session.name,
-      subtitle: session.modelDisplayName.isEmpty ? session.adapterType : session.modelDisplayName,
-      permissions: permissions,
-      running: running,
-      modelLabel: session.modelDisplayName.isEmpty ? session.adapterType : session.modelDisplayName,
-      metrics: store.sessionMetricsOf(session.id),
+    return MessageTimeline(
       items: items,
-      onSend: _send,
-      onStop: () => store.stop(session.id),
-      onPermission: (permission, grant) =>
-          store.setPermission(session.id, permission, grant),
-      onWorkspace: (path) => store.setWorkspace(session.id, path, reason: 'composer'),
-      onOpenInfo: () => showSessionInfo(
-        context,
-        store: store,
-        session: session,
-        onChanged: () => store.refreshSessions(),
-      ),
-      onOpenDiagnostics: () => showSessionDiagnostics(
-        context,
-        store: store,
-        sessionId: session.id,
-        sessionName: session.name,
-      ),
-      errorCard: apiError == null
-          ? null
-          : ChatErrorCard(
-              payload: apiError,
-              sessionId: session.id,
-              onRetry: () =>
-                  store.retryTurn(session.id, (apiError['turn_id'] as String?)),
-              onContinue: () => store.continueRequest(session.id),
-            ),
-      readAdvice: store.readAdviceFor(session.id),
-      loadError: loadError,
-      onRetryLoad: () => _loadMessages(session.id),
-      onDismissReadAdvice: () => store.dismissReadAdvice(session.id),
+      emptyTitle: _loading ? '加载中…' : '还没有消息',
+      emptyDetail: '输入内容后，消息经 REST 发到 Python Runtime',
     );
   }
 
@@ -251,17 +304,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     return value is String ? value : '';
   }
 
-  String _testSummary(Map<String, dynamic> e) {
-    final summary = _firstPayloadText(e['payload'], ['summary', 'message']);
-    return summary.isEmpty ? (e['tool_name'] as String? ?? '测试结果') : summary;
-  }
-
   String _firstPayloadText(Map<String, dynamic>? payload, List<String> keys) {
     for (final key in keys) {
       final value = _payloadText(payload, key);
       if (value.isNotEmpty) return value;
     }
     return '';
+  }
+
+  String _testSummary(Map<String, dynamic> e) {
+    final summary = _firstPayloadText(e['payload'], ['summary', 'message']);
+    return summary.isEmpty ? (e['tool_name'] as String? ?? '测试结果') : summary;
   }
 
   int? _payloadInt(Map<String, dynamic>? payload, String key) {

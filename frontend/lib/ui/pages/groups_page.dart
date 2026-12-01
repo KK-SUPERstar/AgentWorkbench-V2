@@ -407,33 +407,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                     child: Text(group.name,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
                   ),
-                  if (group.status == 'paused')
-                    FilledButton.icon(
-                      onPressed: () => store.startGroup(group.id),
-                      icon: const Icon(Icons.play_arrow, size: 15),
-                      label: Text(store.t('开始', 'Start'), style: const TextStyle(fontSize: 11)),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                        minimumSize: const Size(0, 30),
-                      ),
-                    ),
-                  if (group.status == 'active' && progress['auto_relay'] == true)
-                    TextButton.icon(
-                      onPressed: () => store.pauseGroup(group.id),
-                      icon: const Icon(Icons.pause, size: 15),
-                      label: Text(store.t('暂停接力', 'Pause relay'), style: const TextStyle(fontSize: 11)),
-                    ),
-                  if (group.status == 'active' && progress['auto_relay'] != true)
-                    TextButton.icon(
-                      onPressed: () => store.resumeGroup(group.id),
-                      icon: const Icon(Icons.play_arrow, size: 15),
-                      label: Text(store.t('继续', 'Resume'), style: const TextStyle(fontSize: 11)),
-                    ),
-                  IconButton(
-                    tooltip: store.t('停止', 'Stop'),
-                    onPressed: () => store.stopGroup(group.id),
-                    icon: Icon(Icons.stop, size: 18, color: colors.danger),
-                  ),
+                  // 开始/暂停/继续/停止已迁入 ChatScaffold 群组控制条（避免重复入口）
                   TextButton(
                     onPressed: () async {
                       final name = await showDialog<String>(
@@ -547,6 +521,10 @@ class _GroupDetailState extends State<_GroupDetail> {
             onSend: (text) {
               store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
             },
+            onStartGroup: () => store.startGroup(group.id),
+            onPauseGroup: () => store.pauseGroup(group.id),
+            onResumeGroup: () => store.resumeGroup(group.id),
+            onStopGroup: () => store.stopGroup(group.id),
           ),
         ),
         Container(
