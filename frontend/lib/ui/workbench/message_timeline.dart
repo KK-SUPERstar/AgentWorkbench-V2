@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/unified_message.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'chat_cards.dart';
@@ -16,6 +17,7 @@ class TimelineItem {
     this.diff,
     this.test,
     this.progress,
+    this.unified,
   });
 
   final TimelineItemKind kind;
@@ -25,6 +27,7 @@ class TimelineItem {
   final FileDiffData? diff;
   final TestResultData? test;
   final ProgressData? progress;
+  final UnifiedMessage? unified;
 }
 
 enum TimelineItemKind { message, tool, diff, test, progress }
@@ -81,15 +84,25 @@ class ProgressData {
 /// 消息渲染：用户浅灰气泡；Agent 正文无大面积背景（细边框 + 身份标识）；
 /// 系统提示弱化。
 class MessageRenderer extends StatelessWidget {
-  const MessageRenderer({super.key, required this.message, required this.isUser});
+  const MessageRenderer({
+    super.key,
+    required this.message,
+    required this.isUser,
+    this.unified,
+  });
 
   final MessageModel message;
   final bool isUser;
+  final UnifiedMessage? unified;
 
   @override
   Widget build(BuildContext context) {
     final colors = Palette.of(context);
     final content = message.content.trim();
+    // 文档 §5：前端只根据事件更新视图——状态徽标来自统一 DTO 的 status 字段。
+    final showStatus = unified != null &&
+        unified!.status != MessageStatus.unknown &&
+        unified!.status != MessageStatus.created;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(11),
@@ -115,6 +128,10 @@ class MessageRenderer extends StatelessWidget {
                 isUser ? '用户' : (message.role == 'assistant' ? 'Agent' : message.role),
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.text2),
               ),
+              if (showStatus) ...[
+                const SizedBox(width: 6),
+                _StatusPill(status: unified!.status),
+              ],
               const Spacer(),
               Text(_shortTime(message.createdAt ?? ''),
                   style: TextStyle(fontSize: 9.5, color: colors.text3)),
@@ -134,6 +151,38 @@ class MessageRenderer extends StatelessWidget {
   }
 }
 
+/// 消息状态徽标（文档 §5：前端只根据事件更新视图，不自行推断后端状态）。
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.status});
+
+  final MessageStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final color = switch (status.tone) {
+      'live' => colors.lime,
+      'success' => colors.success,
+      'error' => colors.danger,
+      'warning' => colors.warning,
+      'info' => colors.primary,
+      _ => colors.text3,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        status.label,
+        style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w600, color: color),
+      ),
+    );
+  }
+}
+
 /// 统一时间线：虚拟列表（ListView.builder）、增量更新、滚动语义——
 /// 默认贴底；用户上翻不强制拉回；提供"回到最新"按钮。
 class MessageTimeline extends StatefulWidget {
@@ -142,11 +191,15 @@ class MessageTimeline extends StatefulWidget {
     required this.items,
     this.emptyTitle = '还没有消息',
     this.emptyDetail = '输入内容后，消息经 REST 发到 Python Runtime',
+    this.onLoadMore,
+    this.loadingMore = false,
   });
 
   final List<TimelineItem> items;
   final String emptyTitle;
   final String emptyDetail;
+  final Future<void> Function()? onLoadMore;
+  final bool loadingMore;
 
   @override
   State<MessageTimeline> createState() => _MessageTimelineState();
@@ -155,6 +208,7 @@ class MessageTimeline extends StatefulWidget {
 class _MessageTimelineState extends State<MessageTimeline> {
   final _scroll = ScrollController();
   bool _stickToBottom = true;
+  bool _loadingMoreTriggered = false;
 
   @override
   void initState() {
@@ -173,6 +227,16 @@ class _MessageTimelineState extends State<MessageTimeline> {
     final distance = _scroll.position.maxScrollExtent - _scroll.position.pixels;
     final stick = distance < 80;
     if (stick != _stickToBottom) setState(() => _stickToBottom = stick);
+    // 文档 §7：历史分页——滚到顶触发加载更早消息
+    if (widget.onLoadMore != null && !widget.loadingMore && !_loadingMoreTriggered) {
+      if (_scroll.position.pixels <= 0 && _scroll.position.maxScrollExtent > 0) {
+        _loadingMoreTriggered = true;
+        widget.onLoadMore!().whenComplete(() {
+          _loadingMoreTriggered = false;
+          if (mounted) setState(() {});
+        });
+      }
+    }
   }
 
   void _jumpToLatest() {
@@ -210,13 +274,25 @@ class _MessageTimelineState extends State<MessageTimeline> {
         ListView.builder(
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          itemCount: widget.items.length,
+          itemCount: widget.items.length + (widget.loadingMore ? 1 : 0),
           itemBuilder: (context, index) {
-            final item = widget.items[index];
+            if (widget.loadingMore && index == 0) {
+              return const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Center(
+                  child: SizedBox(
+                    width: 16, height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+            final item = widget.items[index - (widget.loadingMore ? 1 : 0)];
             return switch (item.kind) {
               TimelineItemKind.message => MessageRenderer(
                   message: item.message!,
                   isUser: item.message!.role == 'user',
+                  unified: item.unified,
                 ),
               TimelineItemKind.tool => ToolEventCard(
                   kind: 'tool',

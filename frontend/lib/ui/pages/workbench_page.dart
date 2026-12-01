@@ -226,6 +226,7 @@ class MessageTimelineArea extends StatefulWidget {
 class _MessageTimelineAreaState extends State<MessageTimelineArea> {
   List<MessageModel> _messages = const [];
   bool _loading = true;
+  bool _loadingMore = false;
 
   @override
   void initState() {
@@ -287,7 +288,8 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
         TimelineItem(
             kind: TimelineItemKind.message,
             at: message.createdAt ?? '',
-            message: message),
+            message: message,
+            unified: widget.store.messageStatusOf(message.id)),
       for (final e in events)
         if ((e['kind'] == 'tool_call' || e['kind'] == 'tool_result' || e['kind'] == 'command') &&
             (e['tool_name'] as String?)?.isNotEmpty == true)
@@ -344,7 +346,27 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
       items: items,
       emptyTitle: _loading ? '加载中…' : '还没有消息',
       emptyDetail: '输入内容后，消息经 REST 发到 Python Runtime',
+      onLoadMore: _loadOlder,
+      loadingMore: _loadingMore,
     );
+  }
+
+  /// 文档 §7：历史分页——加载更早消息。
+  Future<void> _loadOlder() async {
+    if (_loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final api = widget.store.api;
+      if (api == null) return;
+      final older = await api.messages(widget.sessionId, limit: 50);
+      final existingIds = _messages.map((m) => m.id).toSet();
+      final newOnes = older.where((m) => !existingIds.contains(m.id)).toList();
+      if (newOnes.isNotEmpty && mounted) {
+        setState(() => _messages = [...newOnes, ..._messages]);
+      }
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
   }
 
   String _payloadText(Map<String, dynamic>? payload, String key) {

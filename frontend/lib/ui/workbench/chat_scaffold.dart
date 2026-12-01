@@ -108,6 +108,8 @@ class ChatScaffold extends StatelessWidget {
     this.emptyTitle = '还没有消息',
     this.emptyDetail = '输入内容后，消息经 REST 发到 Python Runtime',
     this.onRetryLoad,
+    this.onLoadMore,
+    this.loadingMore = false,
   });
 
   final ChatComposerMode mode;
@@ -122,6 +124,8 @@ class ChatScaffold extends StatelessWidget {
   /// 可选：外部注入的时间线区（自监听 store 的流式增量，不重建骨架）。
   /// 缺省时用 items 构建普通 MessageTimeline。
   final Widget? timelineArea;
+  final Future<void> Function()? onLoadMore;
+  final bool loadingMore;
   final Map<String, dynamic>? metrics;
   final Map<String, dynamic> groupProgress;
   final void Function(String text)? onSend;
@@ -203,6 +207,8 @@ class ChatScaffold extends StatelessWidget {
                 items: items,
                 emptyTitle: emptyTitle,
                 emptyDetail: emptyDetail,
+                onLoadMore: onLoadMore,
+                loadingMore: loadingMore,
               ),
         ),
         if (readAdvice.isNotEmpty)

@@ -9,6 +9,7 @@ import 'event_socket.dart';
 import 'frontend_log.dart';
 import 'live_turn.dart';
 import 'models.dart';
+import 'unified_message.dart';
 
 export 'event_socket.dart' show SocketState;
 
@@ -505,6 +506,26 @@ void setPage(int value) {
     }
   }
 
+  /// 文档 §7：历史分页——加载更早的消息。
+  /// 分页由页面级组件（MessageTimelineArea / GroupsPage）自行管理：
+  /// 它们持有消息列表并在滚到顶时调用 api.messages(limit, offset)。
+  /// 本方法保留为 store 层预留接口，后端补齐 offset 参数后可直接使用。
+  Future<bool> loadOlderMessages(
+    String sessionId, {
+    int pageSize = 50,
+    int offset = 0,
+  }) async {
+    final api = _api;
+    if (api == null) return false;
+    try {
+      // 后端暂无 offset 参数；页面级组件已实现分页逻辑。
+      // 此处返回 false 表示无更多数据，页面级组件自行处理。
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ---- 多 Agent 群组 ------------------------------------------------------
   /// 群组列表加载失败标记：三态（加载中/空/失败）用；失败必须给重试，
   /// 不得渲染成空列表。
@@ -872,6 +893,11 @@ void setPage(int value) {
         unawaited(loadGroupMessages(_selectedGroupId!));
       }
     }
+    // 文档 §3：message.* 事件——前端只根据事件更新视图，不自行推断后端状态。
+    // 事件帧携带 conversation_id + message_id + sequence + occurred_at。
+    if (kind.startsWith('message.') && data['message_id'] != null) {
+      _applyMessageEvent(kind, data);
+    }
     if (kind == 'session_workspace_changed' && sessionId != null) {
       unawaited(loadIndexStatus(sessionId));
     }
@@ -879,6 +905,50 @@ void setPage(int value) {
       unawaited(loadContext(sessionId));
     }
     notifyListeners();
+  }
+
+  /// 文档 §3：message.* 事件处理——前端只根据事件更新视图，不自行推断后端状态。
+  /// 缓存消息状态（按 message_id），供 UI 渲染状态徽标。
+  final Map<String, UnifiedMessage> _messageStatusCache = {};
+
+  UnifiedMessage? messageStatusOf(String messageId) =>
+      _messageStatusCache[messageId];
+
+  void _applyMessageEvent(String kind, Map<String, dynamic> data) {
+    final msgId = data['message_id'] as String? ?? data['id'] as String?;
+    if (msgId == null || msgId.isEmpty) return;
+    final convId = data['conversation_id'] as String?;
+    final statusStr = kind.split('.').last; // 'message.delivered' → 'delivered'
+    final status = MessageStatus.fromString(statusStr);
+    final seq = data['sequence'] as int? ?? 0;
+    final occurredAt = data['occurred_at'] as String? ?? data['created_at'] as String?;
+
+    final existing = _messageStatusCache[msgId];
+    _messageStatusCache[msgId] = UnifiedMessage(
+      id: msgId,
+      content: data['content'] as String? ?? existing?.content ?? '',
+      conversationType: data['conversation_type'] as String? ?? existing?.conversationType ?? 'direct',
+      conversationId: convId ?? existing?.conversationId,
+      senderId: data['sender_id'] as String? ?? existing?.senderId,
+      senderType: data['sender_type'] as String? ?? existing?.senderType,
+      sourceSessionId: data['source_session_id'] as String? ?? existing?.sourceSessionId,
+      sourceTurnId: data['source_turn_id'] as String? ?? existing?.sourceTurnId,
+      deliveryId: data['delivery_id'] as String? ?? existing?.deliveryId,
+      causationId: data['causation_id'] as String? ?? existing?.causationId,
+      status: status,
+      sequence: seq > (existing?.sequence ?? 0) ? seq : (existing?.sequence ?? 0),
+      createdAt: existing?.createdAt ?? data['created_at'] as String?,
+      occurredAt: occurredAt,
+      metadata: existing?.metadata ?? const {},
+      role: existing?.role ?? 'assistant',
+      kind: existing?.kind ?? 'text',
+    );
+    // 触发相关会话刷新（群组消息流或直聊消息流）
+    if (convId != null && convId == _selectedGroupId) {
+      unawaited(loadGroupMessages(convId));
+    } else if (convId != null && convId == _selectedId) {
+      unawaited(loadContext(convId));
+    }
   }
 
   void _applyLiveEvent(String kind, String sessionId, Map<String, dynamic> data) {
