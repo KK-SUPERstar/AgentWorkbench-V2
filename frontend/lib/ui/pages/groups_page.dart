@@ -285,6 +285,17 @@ class _GroupsListArea extends StatelessWidget {
   }
 }
 
+/// ended_reason 机器码 → 人话（界面不露机器码；后端直接存人话时原样显示）。
+String _endedReasonLabel(String? reason) {
+  if (reason == null || reason.isEmpty) return '';
+  return switch (reason) {
+    'user_stop' || '用户停止群组' || '群组删除' => '用户停止',
+    'single_speaker' => '单发言者结束',
+    'max_rounds' => '达到最大轮次',
+    _ => reason,
+  };
+}
+
 class _GroupTile extends StatelessWidget {
   const _GroupTile({required this.store, required this.group, required this.selected, required this.onTap});
 
@@ -407,33 +418,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                     child: Text(group.name,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
                   ),
-                  if (group.status == 'paused')
-                    FilledButton.icon(
-                      onPressed: () => store.startGroup(group.id),
-                      icon: const Icon(Icons.play_arrow, size: 15),
-                      label: Text(store.t('开始', 'Start'), style: const TextStyle(fontSize: 11)),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                        minimumSize: const Size(0, 30),
-                      ),
-                    ),
-                  if (group.status == 'active' && progress['auto_relay'] == true)
-                    TextButton.icon(
-                      onPressed: () => store.pauseGroup(group.id),
-                      icon: const Icon(Icons.pause, size: 15),
-                      label: Text(store.t('暂停接力', 'Pause relay'), style: const TextStyle(fontSize: 11)),
-                    ),
-                  if (group.status == 'active' && progress['auto_relay'] != true)
-                    TextButton.icon(
-                      onPressed: () => store.resumeGroup(group.id),
-                      icon: const Icon(Icons.play_arrow, size: 15),
-                      label: Text(store.t('继续', 'Resume'), style: const TextStyle(fontSize: 11)),
-                    ),
-                  IconButton(
-                    tooltip: store.t('停止', 'Stop'),
-                    onPressed: () => store.stopGroup(group.id),
-                    icon: Icon(Icons.stop, size: 18, color: colors.danger),
-                  ),
+                  // 开始/暂停/继续/停止已迁入 ChatScaffold 群组控制条（避免重复入口）
                   TextButton(
                     onPressed: () async {
                       final name = await showDialog<String>(
@@ -502,7 +487,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                 '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == currentSpeaker, orElse: () => members.first).name}'
                 ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
                 ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
-                '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
+                '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
                 style: TextStyle(fontSize: 10, color: colors.text3),
               ),
             ],
@@ -516,7 +501,7 @@ class _GroupDetailState extends State<_GroupDetail> {
             subtitle:
                 '${progress['delivery_count'] ?? 0} 轮接力'
                 '${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
-                '${group.endedReason == null ? '' : ' · ${group.endedReason}'}',
+                '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
             groupProgress: progress,
             items: [
               for (final m in messages)
@@ -547,6 +532,10 @@ class _GroupDetailState extends State<_GroupDetail> {
             onSend: (text) {
               store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
             },
+            onStartGroup: () => store.startGroup(group.id),
+            onPauseGroup: () => store.pauseGroup(group.id),
+            onResumeGroup: () => store.resumeGroup(group.id),
+            onStopGroup: () => store.stopGroup(group.id),
           ),
         ),
         Container(

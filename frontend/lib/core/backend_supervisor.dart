@@ -84,6 +84,8 @@ class BackendSupervisor {
         environment: {
           'PYTHONUTF8': '1',
           'PYTHONIOENCODING': 'utf-8',
+          // worktree 无独立 .venv：确保 import agent_workbench 解析到本树 src
+          if (repoRoot != null) 'PYTHONPATH': '$repoRoot\\src',
         },
         includeParentEnvironment: true,
       );
