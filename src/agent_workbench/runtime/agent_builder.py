@@ -10,6 +10,7 @@ from agent_workbench.config import DEFAULT_MAX_READ_CHARS
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.providers.factory import build_model, model_settings
 from agent_workbench.tools.context import SessionDeps
+from agent_workbench.tools.middleware import build_tool_hooks
 from agent_workbench.tools.registry import default_registry, tool_allowed
 
 
@@ -41,6 +42,12 @@ def build_agent(
                     max_search_results=200,
                 )
             )
+
+    # Observation-only tool middleware rides the official Hooks capability, so
+    # `read_file` keeps its name, schema, return text and permission checks.
+    hooks = build_tool_hooks(deps)
+    if hooks is not None:
+        capabilities.append(hooks)
 
     # Reuse the official compaction stack: cheap tool-result clearing first,
     # then an LLM summary only when the history is still near the window.

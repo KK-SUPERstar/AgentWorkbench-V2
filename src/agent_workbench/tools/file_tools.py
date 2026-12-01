@@ -153,6 +153,7 @@ async def read_symbol(
             history = await asyncio.to_thread(
                 index.note_read, deps.session_id, found["path"], sha,
                 int(found["line"]), int(found["end_line"]),
+                agent_id=deps.agent_id or "", turn_id=deps.turn_id or "",
             )
         except Exception:  # noqa: BLE001
             pass

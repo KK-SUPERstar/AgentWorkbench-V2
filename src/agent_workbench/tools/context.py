@@ -31,3 +31,6 @@ class SessionDeps:
     memory_context: str = ""
     memory_authorized: bool = False
     side_effects: Any | None = None
+    turn_id: str | None = None
+    agent_id: str | None = None
+    read_advice: Callable[[dict[str, Any]], None] | None = None

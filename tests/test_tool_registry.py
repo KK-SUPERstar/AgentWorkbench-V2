@@ -112,6 +112,51 @@ def test_duplicate_registration_is_rejected():
         registry.register(ToolSpec(name="dup", func=tool))
 
 
+def test_default_registry_registers_git_diff_as_read_only(tmp_path):
+    registry = default_registry()
+    described = {item["name"]: item for item in registry.describe()}
+    assert described["git_diff"]["permission"] == "read"
+    assert described["git_diff"]["side_effect"] is False
+    assert described["git_diff"]["capability"] == "git"
+
+    names = {spec.name for spec in registry.for_session(session=_session(), workspace=tmp_path, collaboration_mode=None)}
+    assert "git_diff" in names
+
+
+def test_default_registry_declares_sources_with_honest_boundaries():
+    registry = default_registry()
+    sources = {source.name: source for source in registry.sources()}
+    assert set(sources) == {"mcp:agent-workbench", "skills"}
+
+    mcp = sources["mcp:agent-workbench"]
+    assert mcp.kind == "mcp" and mcp.executable is True and mcp.transport == "stdio"
+    assert "max_bytes" in mcp.note  # same name, different contract from local read_file
+
+    skills = sources["skills"]
+    assert skills.executable is False
+    assert "Skills 运行时" in skills.boundary
+
+
+def test_non_executable_spec_is_never_exposed(tmp_path):
+    async def ghost(ctx) -> str:
+        return "never"
+
+    registry = ToolRegistry()
+    registry.register(ToolSpec(name="ghost", func=ghost, executable=False))
+    exposed = registry.for_session(session=_session(), workspace=tmp_path, collaboration_mode=None)
+    assert "ghost" not in {spec.name for spec in exposed}
+    assert "ghost" in registry.names()  # still discoverable for the capability matrix
+
+
+def test_duplicate_source_is_rejected():
+    from agent_workbench.tools.registry import ToolSource
+
+    registry = ToolRegistry()
+    registry.register_source(ToolSource(name="s", kind="skills", executable=False))
+    with pytest.raises(ValueError):
+        registry.register_source(ToolSource(name="s", kind="skills", executable=False))
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="WindowsWorkspace capability is Windows-only")
 def test_agent_builder_assembles_index_tool_from_registry(tmp_path, monkeypatch):
     from pydantic_ai.models.test import TestModel

@@ -25,6 +25,7 @@ from agent_workbench.runtime.budget import (
 )
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
+from agent_workbench.runtime.index_builder import IndexBuildCoordinator
 from agent_workbench.runtime.memory import MemoryService
 from agent_workbench.runtime.signal_hub import CollaborationSignalHub
 from agent_workbench.runtime.subscriptions import SubscriptionRuntime
@@ -74,6 +75,7 @@ class RuntimeManager:
         self.bus.set_wake(self._wake)
         self.signals = CollaborationSignalHub(repo, event_bus)
         self.subscriptions = SubscriptionRuntime(repo, event_bus, wake=self._wake_subscription)
+        self.index_builder = IndexBuildCoordinator(event_bus)
         self._started = False
         self._watchdog_task: asyncio.Task | None = None
         self.idle_scan_interval = DEFAULT_IDLE_SCAN_INTERVAL
@@ -156,7 +158,8 @@ class RuntimeManager:
         # when a session actually needs to execute.
         from agent_workbench.runtime.session_worker import SessionWorker
 
-        if session_id in self.deleting_sessions or self.repo.sessions.get(session_id) is None:
+        session = self.repo.sessions.get(session_id)
+        if session_id in self.deleting_sessions or session is None:
             raise ValueError("会话正在删除或已删除")
         worker = self.workers.get(session_id)
         if worker is None:
@@ -178,6 +181,11 @@ class RuntimeManager:
             )
             self.workers[session_id] = worker
             worker.start()
+        if session.workspace_path:
+            try:
+                self.index_builder.schedule(session.workspace_path, session_id)
+            except Exception:  # noqa: BLE001
+                pass
         return worker
 
     async def _wake(self, session_id: str) -> None:
@@ -631,6 +639,10 @@ class RuntimeManager:
 
     async def shutdown(self) -> None:
         self._started = False
+        try:
+            await self.index_builder.close()
+        except Exception:  # noqa: BLE001
+            pass
         self.subscriptions.stop()
         self.signals.stop()
         if self._watchdog_task is not None:
@@ -658,6 +670,14 @@ class RuntimeManager:
 
             await WEB_POOL.close_all()
         except Exception:
+            pass
+        # Index handles live for the process; release them so a restart or an
+        # in-process test run leaves no locked WAL behind.
+        try:
+            from agent_workbench.tools.file_index import close_all as close_indexes
+
+            close_indexes()
+        except Exception:  # noqa: BLE001
             pass
 
     def _collab_dict(self, collab: Collaboration) -> dict[str, Any]:

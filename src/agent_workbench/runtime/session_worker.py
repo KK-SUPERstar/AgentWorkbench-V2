@@ -483,7 +483,11 @@ class SessionWorker:
             memory_context=memory_context,
             memory_authorized=memory_authorized,
             side_effects=self._side_effects,
+            turn_id=turn.id,
+            agent_id=session.agent_id or "",
+            read_advice=self._on_read_advice,
         )
+        self._read_advice_seen = set()
         conversation = (
             None
             if session.adapter_type in ("codex", "web_playwright")
@@ -1089,6 +1093,40 @@ class SessionWorker:
         if self._side_effects is not None:
             self._side_effects.clear()
         self._side_effects = None
+
+    def _on_read_advice(self, advice: dict) -> None:
+        """Surface a duplicate/stale read hint without changing the read.
+
+        The tool middleware calls this after the official ``read_file`` has
+        already returned. Everything here is best-effort: a failure cannot
+        fail the turn, and nothing is injected into the tool result.
+        """
+        payload = {key: value for key, value in advice.items() if key != "turn_id"}
+        try:
+            self.event_bus.emit(
+                "harness_file_read_advice", self.session_id,
+                turn_id=advice.get("turn_id"), **payload,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        if not (advice.get("repeat") or advice.get("changed")):
+            return
+        key = (
+            f"{advice.get('path')}:{advice.get('first_line')}-{advice.get('last_line')}:"
+            f"{advice.get('version')}"
+        )
+        seen = getattr(self, "_read_advice_seen", None)
+        if seen is None:
+            self._read_advice_seen = seen = set()
+        if key in seen:
+            return
+        seen.add(key)
+        hint = str(advice.get("hint") or "").strip()
+        if hint:
+            self._append_note(
+                f"读取提示（仅提示，不影响本次读取）：{hint}",
+                turn_id=advice.get("turn_id"),
+            )
 
     def _append_note(self, text: str, turn_id: str | None = None) -> None:
         try:

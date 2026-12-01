@@ -225,6 +225,7 @@ class FileIndex:
         self.refresh_seconds = refresh_seconds
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._update_lock = threading.Lock()
         self._conn = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
@@ -272,6 +273,7 @@ class FileIndex:
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 """
             )
+            self._ensure_read_columns()
             try:
                 self._conn.execute(
                     "CREATE VIRTUAL TABLE IF NOT EXISTS files_fts USING fts5(path, content, tokenize='unicode61')"
@@ -281,7 +283,37 @@ class FileIndex:
 
     # ---------------------------------------------------------------- update
 
-    def update(self, *, force: bool = False) -> IndexUpdate:
+    def _ensure_read_columns(self) -> None:
+        """Add read-ledger context columns without dropping an existing index."""
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(file_reads)")}
+        additions = {
+            "agent_id": "TEXT NOT NULL DEFAULT ''",
+            "turn_id": "TEXT NOT NULL DEFAULT ''",
+            "mtime_ns": "INTEGER NOT NULL DEFAULT 0",
+            "full_sha256": "TEXT NOT NULL DEFAULT ''",
+        }
+        for name, ddl in additions.items():
+            if name not in columns:
+                self._conn.execute(f"ALTER TABLE file_reads ADD COLUMN {name} {ddl}")
+
+    def update(self, *, force: bool = False, progress: Any | None = None) -> IndexUpdate:
+        """Refresh the index.
+
+        Concurrent callers do not queue: the second one returns the last
+        recorded counters with ``throttled=True``. That keeps a burst of tool
+        calls from walking the tree N times while one walk is already running.
+        """
+        if not self._update_lock.acquire(blocking=False):
+            stats = IndexUpdate(**{k: int(v) for k, v in self._stats_meta().items()})
+            stats.total_files = self._count("files")
+            stats.throttled = True
+            return stats
+        try:
+            return self._update_locked(force=force, progress=progress)
+        finally:
+            self._update_lock.release()
+
+    def _update_locked(self, *, force: bool = False, progress: Any | None = None) -> IndexUpdate:
         started = time.perf_counter()
         with self._lock:
             last = self._meta_get("last_update_epoch")
@@ -298,78 +330,99 @@ class FileIndex:
         result = IndexUpdate()
         seen: set[str] = set()
         candidates = list(self._walk())
+        total = len(candidates)
+        scanned = 0
+
+        def report() -> None:
+            if progress is None:
+                return
+            try:
+                progress({
+                    "scanned": scanned, "total": total,
+                    "indexed": result.indexed, "updated": result.updated,
+                    "unchanged": result.unchanged, "removed": result.removed,
+                    "skipped": result.skipped,
+                })
+            except Exception:  # noqa: BLE001
+                pass
+
         with self._lock:
             existing = {
                 row["path"]: row for row in self._conn.execute(
                     "SELECT id, path, mtime_ns, size, sha256 FROM files"
                 ).fetchall()
             }
-            for absolute, relative, lang in candidates:
-                if len(seen) >= self.max_files:
-                    result.skipped += 1
-                    continue
-                try:
-                    stat = absolute.stat()
-                except OSError:
-                    result.skipped += 1
-                    continue
-                if stat.st_size > self.max_file_bytes:
-                    result.skipped += 1
-                    continue
-                seen.add(relative)
-                previous = existing.get(relative)
-                if (
-                    previous is not None
-                    and previous["mtime_ns"] == stat.st_mtime_ns
-                    and previous["size"] == stat.st_size
-                ):
-                    result.unchanged += 1
-                    continue
-                try:
-                    data = absolute.read_bytes()
-                except OSError:
-                    result.skipped += 1
-                    continue
-                if not _is_probably_text(data):
-                    result.skipped += 1
-                    self._delete_path(relative)
-                    continue
-                text = data.decode("utf-8", errors="replace")
-                digest = _sha256(data)
-                with self._conn:
-                    if previous is None:
-                        cursor = self._conn.execute(
-                            "INSERT INTO files(path, mtime_ns, size, sha256, lang, lines, indexed_at)"
-                            " VALUES (?,?,?,?,?,?,?)",
-                            (relative, stat.st_mtime_ns, stat.st_size, digest, lang,
-                             text.count("\n") + 1, _now()),
-                        )
-                        file_id = int(cursor.lastrowid)
-                        result.indexed += 1
-                    else:
-                        file_id = int(previous["id"])
-                        self._conn.execute(
-                            "UPDATE files SET mtime_ns=?, size=?, sha256=?, lang=?, lines=?, indexed_at=?"
-                            " WHERE id=?",
-                            (stat.st_mtime_ns, stat.st_size, digest, lang,
-                             text.count("\n") + 1, _now(), file_id),
-                        )
-                        self._conn.execute("DELETE FROM symbols WHERE file_id=?", (file_id,))
-                        result.updated += 1
-                    self._write_fts(file_id, relative, text)
-                    symbols = extract_symbols(text, lang)
-                    if symbols:
-                        self._conn.executemany(
-                            "INSERT INTO symbols(file_id, name, kind, line, end_line, signature)"
-                            " VALUES (?,?,?,?,?,?)",
-                            [(file_id, item["name"], item["kind"], item["line"],
-                              item["end_line"], item["signature"]) for item in symbols],
-                        )
 
+        for absolute, relative, lang in candidates:
+            scanned += 1
+            if scanned % 100 == 0:
+                report()
+            if len(seen) >= self.max_files:
+                result.skipped += 1
+                continue
+            try:
+                stat = absolute.stat()
+            except OSError:
+                result.skipped += 1
+                continue
+            if stat.st_size > self.max_file_bytes:
+                result.skipped += 1
+                continue
+            seen.add(relative)
+            previous = existing.get(relative)
+            if (
+                previous is not None
+                and previous["mtime_ns"] == stat.st_mtime_ns
+                and previous["size"] == stat.st_size
+            ):
+                result.unchanged += 1
+                continue
+            try:
+                data = absolute.read_bytes()
+            except OSError:
+                result.skipped += 1
+                continue
+            if not _is_probably_text(data):
+                result.skipped += 1
+                with self._lock, self._conn:
+                    self._delete_path(relative)
+                continue
+            text = data.decode("utf-8", errors="replace")
+            digest = _sha256(data)
+            with self._lock, self._conn:
+                if previous is None:
+                    cursor = self._conn.execute(
+                        "INSERT INTO files(path, mtime_ns, size, sha256, lang, lines, indexed_at)"
+                        " VALUES (?,?,?,?,?,?,?)",
+                        (relative, stat.st_mtime_ns, stat.st_size, digest, lang,
+                         text.count("\n") + 1, _now()),
+                    )
+                    file_id = int(cursor.lastrowid)
+                    result.indexed += 1
+                else:
+                    file_id = int(previous["id"])
+                    self._conn.execute(
+                        "UPDATE files SET mtime_ns=?, size=?, sha256=?, lang=?, lines=?, indexed_at=?"
+                        " WHERE id=?",
+                        (stat.st_mtime_ns, stat.st_size, digest, lang,
+                         text.count("\n") + 1, _now(), file_id),
+                    )
+                    self._conn.execute("DELETE FROM symbols WHERE file_id=?", (file_id,))
+                    result.updated += 1
+                self._write_fts(file_id, relative, text)
+                symbols = extract_symbols(text, lang)
+                if symbols:
+                    self._conn.executemany(
+                        "INSERT INTO symbols(file_id, name, kind, line, end_line, signature)"
+                        " VALUES (?,?,?,?,?,?)",
+                        [(file_id, item["name"], item["kind"], item["line"],
+                          item["end_line"], item["signature"]) for item in symbols],
+                    )
+
+        with self._lock, self._conn:
             for relative in set(existing) - seen:
                 self._delete_path(relative)
                 result.removed += 1
-
             result.total_files = self._count("files")
             self._set_meta("last_update_epoch", str(time.time()))
             self._set_meta("last_update_at", _now())
@@ -381,6 +434,7 @@ class FileIndex:
                 self._set_meta(f"last_{key}", str(value))
 
         result.duration_ms = int((time.perf_counter() - started) * 1000)
+        report()
         return result
 
     def _walk(self) -> Iterable[tuple[Path, str, str]]:
@@ -509,32 +563,127 @@ class FileIndex:
             "alternatives": [m for m in matches[1:]],
         }
 
-    def note_read(self, session_id: str, path: str, sha256_value: str, first_line: int, last_line: int) -> dict[str, Any]:
+    def record_read(
+        self,
+        *,
+        session_id: str,
+        path: str,
+        version: str,
+        first_line: int,
+        last_line: int,
+        agent_id: str = "",
+        turn_id: str = "",
+        full_sha256: str = "",
+        mtime_ns: int = 0,
+    ) -> dict[str, Any]:
+        """Record one read and describe how it relates to earlier reads.
+
+        ``version`` is the version token carried by the read result itself
+        (the official file tool prints ``hash:<sha256[:12]>``), so the ledger
+        never guesses whether the bytes on disk changed.
+
+        The return value is advisory only. Callers may show it to the Agent or
+        the user; nothing here blocks or rewrites a read.
+        """
+        previous_reads = 0
+        previous_version = ""
+        changed = False
         with self._lock, self._conn:
-            row = self._conn.execute(
+            latest = self._conn.execute(
+                "SELECT sha256, mtime_ns FROM file_reads WHERE session_id=? AND path=?"
+                " ORDER BY last_at DESC LIMIT 1",
+                (session_id, path),
+            ).fetchone()
+            if latest is not None:
+                previous_version = str(latest["sha256"])
+                changed = previous_version != version
+            exact = self._conn.execute(
                 "SELECT count FROM file_reads WHERE session_id=? AND path=? AND first_line=?"
                 " AND last_line=? AND sha256=?",
-                (session_id, path, first_line, last_line, sha256_value),
+                (session_id, path, first_line, last_line, version),
             ).fetchone()
-            previous = int(row["count"]) if row else 0
-            if row:
+            previous_reads = int(exact["count"]) if exact else 0
+            if exact:
                 self._conn.execute(
-                    "UPDATE file_reads SET count=count+1, last_at=? WHERE session_id=? AND path=?"
-                    " AND first_line=? AND last_line=? AND sha256=?",
-                    (_now(), session_id, path, first_line, last_line, sha256_value),
+                    "UPDATE file_reads SET count=count+1, last_at=?, agent_id=?, turn_id=?,"
+                    " mtime_ns=?, full_sha256=? WHERE session_id=? AND path=? AND first_line=?"
+                    " AND last_line=? AND sha256=?",
+                    (_now(), agent_id, turn_id, mtime_ns, full_sha256, session_id, path,
+                     first_line, last_line, version),
                 )
             else:
                 self._conn.execute(
-                    "INSERT INTO file_reads(session_id, path, sha256, first_line, last_line, count, last_at)"
-                    " VALUES (?,?,?,?,?,1,?)",
-                    (session_id, path, sha256_value, first_line, last_line, _now()),
+                    "INSERT INTO file_reads(session_id, path, sha256, first_line, last_line,"
+                    " count, last_at, agent_id, turn_id, mtime_ns, full_sha256)"
+                    " VALUES (?,?,?,?,?,1,?,?,?,?,?)",
+                    (session_id, path, version, first_line, last_line, _now(), agent_id,
+                     turn_id, mtime_ns, full_sha256),
                 )
-        return {"repeat": previous > 0, "previous_reads": previous}
+            # Prior reads only: the row just written would otherwise always
+            # "overlap" itself and make every first read look like a repeat.
+            overlaps = self._conn.execute(
+                "SELECT first_line, last_line, count FROM file_reads WHERE session_id=? AND path=?"
+                " AND sha256=? AND NOT (last_line < ? OR first_line > ?)"
+                " AND NOT (first_line=? AND last_line=?) LIMIT 10",
+                (session_id, path, version, first_line, last_line, first_line, last_line),
+            ).fetchall()
+
+        repeat = previous_reads > 0
+        if changed:
+            hint = (
+                f"文件在上次读取后已变更（{previous_version} → {version}），"
+                "之前读到的内容可能已过期，建议重新读取。"
+            )
+        elif repeat:
+            hint = (
+                f"这是本会话第 {previous_reads + 1} 次读取 {path} 的同一区间，"
+                "内容未变，可复用已有结果。"
+            )
+        else:
+            hint = ""
+        return {
+            "path": path,
+            "version": version,
+            "full_sha256": full_sha256,
+            "changed": changed,
+            "previous_version": previous_version,
+            "repeat": repeat,
+            "repeat_count": previous_reads,
+            "first_line": first_line,
+            "last_line": last_line,
+            "agent_id": agent_id,
+            "turn_id": turn_id,
+            "overlaps": [
+                {"first_line": int(row["first_line"]), "last_line": int(row["last_line"])}
+                for row in overlaps
+            ],
+            "hint": hint,
+        }
+
+    def note_read(self, session_id: str, path: str, sha256_value: str, first_line: int, last_line: int,
+                  *, agent_id: str = "", turn_id: str = "") -> dict[str, Any]:
+        """Backward-compatible wrapper used by ``read_symbol``."""
+        advice = self.record_read(
+            session_id=session_id, path=path, version=sha256_value[:12],
+            first_line=first_line, last_line=last_line,
+            agent_id=agent_id, turn_id=turn_id, full_sha256=sha256_value,
+        )
+        return {
+            "repeat": advice["repeat"],
+            "previous_reads": advice["repeat_count"],
+            "changed": advice["changed"],
+            "hint": advice["hint"],
+        }
 
     def file_sha256(self, relative: str) -> str | None:
         with self._lock:
             row = self._conn.execute("SELECT sha256 FROM files WHERE path=?", (relative,)).fetchone()
         return row["sha256"] if row else None
+
+    def file_mtime_ns(self, relative: str) -> int | None:
+        with self._lock:
+            row = self._conn.execute("SELECT mtime_ns FROM files WHERE path=?", (relative,)).fetchone()
+        return int(row["mtime_ns"]) if row else None
 
     def status(self) -> dict[str, Any]:
         with self._lock:
@@ -565,8 +714,16 @@ class FileIndex:
                 self._conn.execute("DELETE FROM files_fts")
 
     def close(self) -> None:
+        """Flush the WAL and release the handle; safe to call twice."""
         with self._lock:
-            self._conn.close()
+            try:
+                self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except sqlite3.Error:
+                pass
+            try:
+                self._conn.close()
+            except sqlite3.ProgrammingError:
+                pass
 
     # ---------------------------------------------------------------- helpers
 
