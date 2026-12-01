@@ -180,7 +180,6 @@ class _GroupsPageState extends State<GroupsPage> {
       builder: (context, _) {
         final colors = Palette.of(context);
         final groups = store.groups;
-        final selected = store.selectedGroup;
         final selectedId = store.selectedGroupId;
         return Column(
       children: [
@@ -211,30 +210,74 @@ class _GroupsPageState extends State<GroupsPage> {
           ),
         ),
         Expanded(
-          child: selected == null
-              ? groups.isEmpty
-                  ? EmptyState(
-                      icon: Icons.group_outlined,
-                      title: store.t('暂无群组', 'No groups'),
-                      detail: store.t('点击「新建群组」创建多 Agent 协作群', 'Create a group to start multi-agent relay'),
-                    )
-                  : ListView.builder(
-                      itemCount: groups.length,
-                      itemBuilder: (context, index) {
-                        final group = groups[index];
-                        return _GroupTile(
-                          group: group,
-                          selected: group.id == selectedId,
-                          onTap: () => store.selectGroup(group.id),
-                        );
-                      },
-                    )
-              : _GroupDetail(store: store, groupId: selected.id),
+          child: _GroupsListArea(store: store, selectedId: selectedId),
         ),
       ],
         );
       },
     );
+  }
+}
+
+/// 群组列表三态：加载中 / 空 / 失败（失败必须给重试，不得渲染成空列表）。
+class _GroupsListArea extends StatelessWidget {
+  const _GroupsListArea({required this.store, required this.selectedId});
+
+  final AppStore store;
+  final String? selectedId;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final groups = store.groups;
+    if (store.groupsLoadFailed) {
+      // 失败三态：必须给重试，不得渲染成空列表或 0 轮。
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 34, color: colors.text3),
+            const SizedBox(height: 10),
+            Text(store.t('群组加载失败', 'Failed to load groups'),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: colors.text2)),
+            const SizedBox(height: 5),
+            Text(store.lastError ?? '',
+                style: TextStyle(fontSize: 11, color: colors.text3), textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: () => store.refreshGroups(),
+              icon: const Icon(Icons.refresh, size: 15),
+              label: Text(store.t('重试', 'Retry'), style: const TextStyle(fontSize: 11.5)),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (groups.isEmpty) {
+      return const EmptyState(
+        icon: Icons.group_outlined,
+        title: '暂无群组',
+        detail: '点击「新建群组」创建多 Agent 协作群',
+      );
+    }
+    final selected = store.selectedGroup;
+    if (selected == null) {
+      return ListView.builder(
+        itemCount: groups.length,
+        itemBuilder: (context, index) {
+          final group = groups[index];
+          return _GroupTile(
+            group: group,
+            selected: group.id == selectedId,
+            onTap: () => store.selectGroup(group.id),
+          );
+        },
+      );
+    }
+    return _GroupDetail(store: store, groupId: selected.id);
   }
 }
 
@@ -334,6 +377,46 @@ class _GroupDetailState extends State<_GroupDetail> {
         final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
         final currentSpeaker = progress['current_speaker'] as String? ??
             members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
+        // 流式输出：当前发言者的 live turn（assistant_delta 实时累积）
+        final live = store.liveFor(currentSpeaker);
+        Widget? liveBubble;
+        if (live != null && live.running && live.text.trim().isNotEmpty) {
+          final speakerName = members.firstWhere((m) => m.sessionId == currentSpeaker,
+              orElse: () => members.first).name;
+          liveBubble = Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: colors.lime.withValues(alpha: 0.4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.smart_toy_outlined, size: 13),
+                    const SizedBox(width: 4),
+                    Text(speakerName,
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 6, height: 6,
+                      decoration: BoxDecoration(color: colors.lime, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(store.t('生成中', 'streaming'),
+                        style: TextStyle(fontSize: 9, color: colors.lime)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(live.text.trim(),
+                    style: TextStyle(fontSize: 12.5, color: colors.text)),
+              ],
+            ),
+          );
+        }
         return Column(
       children: [
         Container(
@@ -450,49 +533,66 @@ class _GroupDetailState extends State<_GroupDetail> {
           ),
         ),
         Expanded(
-          child: messages.isEmpty
-              ? const EmptyState(
+          child: Column(
+            children: [
+              if (messages.isEmpty && liveBubble == null)
+                const EmptyState(
                   icon: Icons.forum_outlined,
                   title: '暂无消息',
                   detail: '用户输入或 Agent 接力后这里会实时展示',
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final message = messages[index];
-                    final isUser = message['role'] == 'user';
-                    final sender = message['sender'] as String? ?? '';
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: isUser ? colors.surface2 : colors.surface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: colors.lineSoft),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
-                                  size: 13, color: isUser ? colors.text2 : colors.lime),
-                              const SizedBox(width: 4),
-                              Text(isUser ? store.t('用户', 'You') : sender,
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
-                              const Spacer(),
-                              Text(_shortTime(message['created_at'] as String? ?? ''),
-                                  style: TextStyle(fontSize: 9, color: colors.text3)),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          MarkdownText((message['content'] as String? ?? '').trim(), fontSize: 12.5),
-                        ],
-                      ),
-                    );
-                  },
+              else
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    itemCount: messages.length + (liveBubble == null ? 0 : 1),
+                    itemBuilder: (context, index) {
+                      if (liveBubble != null && index == messages.length) {
+                        return liveBubble;
+                      }
+                      final message = messages[index];
+                      final isUser = message['role'] == 'user';
+                      final sender = message['sender'] as String? ?? '';
+                      final content = (message['content'] as String? ?? '').trim();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isUser ? colors.surface2 : colors.surface,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: colors.lineSoft),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
+                                    size: 13, color: isUser ? colors.text2 : colors.lime),
+                                const SizedBox(width: 4),
+                                Text(isUser ? store.t('用户', 'You') : sender,
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
+                                const SizedBox(width: 6),
+                                if (!isUser)
+                                  Pill(
+                                    label: message['role'] == 'agent' ? store.t('发言', 'speaking') : '',
+                                    tone: Tone.idle,
+                                  ),
+                                const Spacer(),
+                                Text(_shortTime(message['created_at'] as String? ?? ''),
+                                    style: TextStyle(fontSize: 9, color: colors.text3)),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            _CollapsibleText(text: content),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
+            ],
+          ),
         ),
         Container(
           padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -625,6 +725,45 @@ class _GroupDetailState extends State<_GroupDetail> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _CollapsibleText extends StatefulWidget {
+  const _CollapsibleText({required this.text});
+
+  final String text;
+
+  @override
+  State<_CollapsibleText> createState() => _CollapsibleTextState();
+}
+
+class _CollapsibleTextState extends State<_CollapsibleText> {
+  static const _threshold = 160;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    if (text.length <= _threshold) {
+      return MarkdownText(text, fontSize: 12.5);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MarkdownText(
+          _expanded ? text : '${text.substring(0, _threshold)}…',
+          fontSize: 12.5,
+        ),
+        const SizedBox(height: 3),
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Text(
+            _expanded ? '收起' : '展开全文',
+            style: const TextStyle(fontSize: 10.5, color: Color(0xFF8A7CFF), decoration: TextDecoration.underline),
+          ),
+        ),
+      ],
     );
   }
 }
