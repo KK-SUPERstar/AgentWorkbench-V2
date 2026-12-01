@@ -1,0 +1,83 @@
+# 前后端能力对应矩阵与缺口补齐计划
+
+> 盘点时点：`r1-freeze-20261201`（`44a70b0`）
+> 口径：总纲 v2 §0.1 的五态 —— `已接入` / `部分接入` / `无入口` / `仅内部基础设施` / `外部 Adapter 不支持`
+> 证据：后端路由 `src/agent_workbench/api/routers/*.py`；前端 `frontend/lib/**`（文件:行号）；Flutter 测试 `frontend/test/`
+
+## 1. 结论先行
+
+- 25 项已交付/已登记能力中：**已接入 9、部分接入 7、无入口 4、仅内部 3、Adapter 不支持 2**。
+- 4 个 `无入口` 全部是"后端可用、前端没入口"：引擎级设置、Harness 预算汇总/用量、运行诊断（`/stats`/`/info`）、会话语义信号。
+- 1 个 `部分接入` 属安全相关，必须优先补：**uncertain 投递的副作用明细**（`/recovery/{id}/effects` 无前端调用），用户做"重试/放弃"裁决时看不到已执行了哪些外部操作。
+- 现有 Flutter 覆盖并不薄：会话/消息/工具卡/错误卡/恢复/任务/记忆/协作/监督/设置都有真实页面；缺口集中在 **Harness 治理面**，不是主流程。
+
+## 2. 能力矩阵（H1 / H2 / R1）
+
+| # | 能力 | 阶段/所有者 | 后端入口 | Flutter 入口 | 状态 |
+|---|---|---|---|---|---|
+| 1 | 预算四类上限 + 轮内/工具后双检 | H1 `runtime/budget.py` | `/tasks/{id}/budget`、`/budget-events`、`/harness/budget/{scope}`、`/harness/usage/{scope}` | `tasks_page.dart` 预算卡、`inspector.dart:90-94` 任务预算 | 部分接入（缺 Harness 汇总与用量历史） |
+| 2 | 轮次中断 + 部分输出留存 | H1 `session_worker` | `assistant_interrupted`、`turn_finished(interrupted)`、`/sessions/{id}/errors` | `workbench_page.dart` 消息流、`error_card.dart` | 已接入 |
+| 3 | 七类连接错误 + 退避 + 四层错误卡 | H1 `providers/{errors,retry}.py` | `/sessions/{id}/errors`、`/context.latest_error`、`session_connection` | `error_card.dart:1-254`、`status_bar.dart` | 已接入 |
+| 4 | 恢复与 uncertain 投递处置 | H1 `runtime/recovery` | `/tasks-recovery`、`/recovery/uncertain`、`/recovery/{id}/actions`、`/resolve` | `tasks_page.dart:149-259`（列表 + resolve） | 部分接入（缺 `/recovery/{id}/effects`） |
+| 5 | 外部副作用幂等与缓存复用 | H1 `runtime/side_effects.py` | 副作用记录、`uncertain` 状态 | 仅 uncertain 处置入口 | 部分接入（无副作用时间线） |
+| 6 | 失败重试 / 继续生成 | H1 | `/sessions/{id}/retry`、`/continue` | `composer.dart`、`app_store.retryTurn/continueRequest` | 已接入 |
+| 7 | 执行守卫策略与阻断事件 | H1 `runtime/guard.py` | `/harness/guard/settings`、`/harness/guard/events` | `settings_page.dart:245` 策略卡、`:91` 事件列表 | 已接入 |
+| 8 | 任务创建 / 暂停 / 恢复 / 取消 | H1 `runtime/manager.py` | `POST /tasks`、`/pause`、`/resume`、`/cancel` | `tasks_page.dart:189-218`（暂停/恢复/取消） | 部分接入（**创建任务无入口**） |
+| 9 | Turn 验证人工裁决 | H1 | `/verifications/pending`、`/verifications/{turn}/resolve` | `tasks_page.dart:152,259` | 已接入 |
+| 10 | 工具注册表能力矩阵（registered vs executable） | H2 `tools/registry.py` | `/harness/tools` | `settings_page.dart:271,410-430` | 已接入 |
+| 11 | 工具权限门控（read/write/terminal） | H2 `tools/middleware.py` | `/sessions/{id}/permissions` | `composer.dart:209`、`new_session_dialog.dart:274`、`inspector.dart:107` | 已接入 |
+| 12 | 文件索引状态四态 | H2 `runtime/index_builder.py` | `/harness/index/{id}`、`harness_index_*` 事件 | `status_bar.dart` chip、`app_store.loadIndexStatus` | 已接入 |
+| 13 | 重复读取提示（只提示不阻断） | H2 `tools/middleware.py` | `harness_file_read_advice` | `status_bar.dart` 提示 pill | 已接入 |
+| 14 | 索引构建取消 / 手动重建 | H2 | `IndexBuildCoordinator.cancel/close` | 无按钮（仅随会话关闭） | 部分接入 |
+| 15 | 账本容量裁剪 / 附件保留 20 | H2 | `tools/file_index.py` 内部策略 | — | 仅内部基础设施 |
+| 16 | MCP 实际执行 | H2 登记 / D3 | `mcp:agent-workbench` 登记，`executable=false` | 能力矩阵显示"不可执行"+ note | 外部 Adapter 不支持 |
+| 17 | Skills 运行时 | H2 登记 / D4 | `skills` 源 `executable=false` | 同上 | 外部 Adapter 不支持 |
+| 18 | tree-sitter 符号解析 | H2 / D5 | `parser=regex` | — | 仅内部基础设施 |
+| 19 | `git_diff` 工具 | H2 | `tools/git_tools.py` | `tool_card.dart` 文本结果 | 部分接入（无结构化 diff 视图） |
+| 20 | 事件目录 / 状态机 / SQL 门禁 / TurnFinalizer | R1 | 内部 | — | 仅内部基础设施 |
+| 21 | 引擎级 Harness 设置 | R1 路由 | `GET/PUT /harness/settings/{engine}` | 无调用 | 无入口 |
+| 22 | Harness 预算汇总与用量 | R1 路由 | `/harness/budget/{scope_kind}/{scope_id}`、`/harness/usage/...` | 仅任务级预算，无汇总页 | 无入口 |
+| 23 | 运行诊断（统计 / 信息 / 崩溃） | R1 路由 | `/stats`、`/info`、`/crash` | 无调用 | 无入口 |
+| 24 | 会话协作信号与活跃协作 | R1 路由 | `/sessions/{id}/signals`、`/sessions/{id}/collaborations` | 拓扑页只读 `/collaborations` 列表 | 无入口 |
+| 25 | 记忆检索 | R1 前既有 | `/memory/search` | 记忆页本地过滤，未调后端检索 | 部分接入 |
+
+## 3. 缺口补齐计划
+
+优先级按"用户是否会被卡住 / 是否安全相关"排，不按代码量排。
+
+| 缺口 | 优先级 | 归属阶段 | 做法（真实数据，不做占位） | 验收 |
+|---|---|---|---|---|
+| G1 uncertain 副作用明细（#4/#5） | **P0** | R2.6 前置小批 | `ApiClient.recoveryEffects(id)` + 任务页恢复抽屉列出 effects（工具名/状态/时间/错误），与已有 resolve 按钮同屏 | 真实造一条 `uncertain`，能在界面看到副作用并完成裁决 |
+| G2 任务创建入口（#8） | P1 | H3 首批（与 Harness 中心框架同批） | 任务页"新建任务"表单（目标/预算/成员），复用 `POST /tasks` 契约 | 建任务→派发→预算触发全链路可见 |
+| G3 引擎级设置页（#21） | P1 | H3 首批 | Harness 中心"引擎设置"区：工具/文件/保障/预算四引擎的设置读写，直接映射 `/harness/settings/{engine}` | 每项设置保存后回读一致，审计事件可查 |
+| G4 预算总览与用量（#1/#22） | P1 | H3 首批 | 总览页汇总各 scope 预算/用量/触发次数；数据来自 `/harness/budget|usage`，聚合缺路由则在 HarnessService 暴露只读聚合（不新增业务规则） | 数字与 DB 计数一致；无数据显「未知」+ 原因 |
+| G5 索引取消/重建（#14） | P2 | H4 前后 | 索引区加"重建""取消"按钮，接现有 coordinator 能力 | 取消后 chip 回 idle，重建产生新 build_id |
+| G6 结构化 diff 视图（#19） | P2 | H4 前后 | 工具卡识别 `git_diff` 后渲染增删行，保留原文折叠 | 真实仓库改动可用 |
+| G7 会话信号/活跃协作（#24） | P2 | H4（与 DAG 协作同批） | 拓扑页展示 peer 信号流与活跃协作计数 | 两个会话互发信号可见 |
+| G8 记忆后端检索（#25） | P2 | H4 | 搜索框改调 `/memory/search`，保留本地过滤作 fallback | 关键词命中来自后端结果 |
+| G9 运行诊断页（#23） | P3 | H6 诊断区 | 版本/DB 版本/迁移号/崩溃记录聚合 | 与 `/info`、`/stats` 一致 |
+
+## 4. Harness 管理中心导航与建设节奏
+
+不等到 H6 一次性建九区；**每个引擎交付时同批建自己的区**。H6 只做整合与设计统一。
+
+| 导航区 | 数据来源（已存在/将建） | 建设时点 |
+|---|---|---|
+| 总览 | `/stats`、`/info`、事件聚合、预算汇总 | H3 首批（G4 同批） |
+| 工具引擎 | `/harness/tools`、工具调用账本 | H3 首批（设置页能力迁入） |
+| 文件智能 | `/harness/index/{id}`、read advice、索引策略 | H3 首批 |
+| 执行保障 | `/harness/guard/*`、`/recovery/*` | H3 首批（G1 已补 P0） |
+| 预算 | `/harness/budget`、`/harness/usage`、`/tasks/{id}/budget-events` | H3 首批（G4） |
+| 上下文 | H3 新增：窗口占用、压缩记录 | H3 同批 |
+| 缓存 | H3 新增：命中率、失效原因、稳定前缀 | H3 同批 |
+| 规划 | H4 新增：DAG、节点状态、接管 | H4 同批 |
+| 模型路由 | H5 新增：注册、健康、匹配、转移 | H5 同批 |
+
+**禁止**：先把九个空壳页建出来再填数据；未建设引擎在导航中显示"未启用"并注明原因，不显示假指标。
+
+## 5. 门禁与验收接入
+
+1. 每阶段验收报告必须附本矩阵的更新版（只增不改历史行，用"变更"列标注）。
+2. 冻结前检查：本阶段新增/变更能力中 `无入口` 数量必须为 0；存量 `无入口` 按 §3 的归属阶段处理。
+3. `flutter analyze` 0 error/0 warning、`flutter test` 全绿、F13 全绿是 F15 的前置。
+4. 真实运行验收：每补一个入口，必须有"真实后端 + 真实桌面"的一次操作证据（事件序列或截图 + 对应事件 id）。
