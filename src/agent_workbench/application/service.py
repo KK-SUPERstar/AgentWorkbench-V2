@@ -43,6 +43,7 @@ from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
 from agent_workbench.storage.repositories import Repository
+from agent_workbench.tools.registry import default_registry
 from agent_workbench.utils.ids import new_id
 
 
@@ -1728,6 +1729,57 @@ class AppService:
             """,
             (engine, key, json.dumps(value, ensure_ascii=False, separators=(",", ":")), utc_now()),
         )
+
+    # ---- H2 tool capability surface --------------------------------------
+
+    def harness_tool_capabilities(self) -> dict[str, Any]:
+        """Registered tools and sources, with executability kept explicit.
+
+        The UI must never present a registered-but-unavailable source as a
+        working switch, so counts are computed separately and every row keeps
+        its own ``executable`` flag and ``boundary`` text.
+        """
+        registry = default_registry()
+        tools = registry.describe()
+        sources = [dataclasses.asdict(source) for source in registry.sources()]
+        executable = [tool for tool in tools if tool["executable"]]
+        return {
+            "items": tools,
+            "sources": sources,
+            "counts": {
+                "registered": len(tools),
+                "executable": len(executable),
+                "local_executable": sum(1 for tool in executable if tool["source"] == "local"),
+                "sources": len(sources),
+                "unavailable_sources": sum(1 for source in sources if not source["executable"]),
+            },
+        }
+
+    def harness_index_status(self, session_id: str) -> dict[str, Any]:
+        """Index coverage plus live build state for one session's workspace."""
+        from agent_workbench.tools.file_index import index_for
+
+        session = self.repo.sessions.get(session_id)
+        if session is None:
+            raise KeyError(f"session not found: {session_id}")
+        workspace = session.workspace_path
+        if not workspace:
+            return {
+                "available": False,
+                "reason": "workspace_not_set",
+                "session_id": session_id,
+                "index": None,
+                "build": None,
+            }
+        index = index_for(workspace)
+        status = index.status()
+        return {
+            "available": True,
+            "session_id": session_id,
+            "workspace": workspace,
+            "index": status,
+            "build": self.runtime.index_builder.state_for(workspace),
+        }
 
     # ---- H1 turn errors (read-only facade; names/signatures are frozen) ---
 

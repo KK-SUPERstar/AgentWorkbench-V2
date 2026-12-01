@@ -32,6 +32,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Map<String, dynamic> _codex = const {};
   Map<String, dynamic> _settings = const {};
   Map<String, dynamic> _guard = const {};
+  Map<String, dynamic> _tools = const {};
   List<Map<String, dynamic>> _guardEvents = const [];
   String? _error;
   bool _busy = false;
@@ -91,6 +92,12 @@ class _SettingsPageState extends State<SettingsPage> {
       } catch (_) {
         guard = const {};
       }
+      Map<String, dynamic> tools = const {};
+      try {
+        tools = await api.harnessTools();
+      } catch (_) {
+        tools = const {};
+      }
       if (!mounted) return;
       final modelRows = ((models as Map)['items'] as List? ?? const [])
           .whereType<Map>()
@@ -107,6 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _settings = (settings as Map?)?.cast<String, dynamic>() ?? const {};
         _guard = guard;
         _guardEvents = guardEvents;
+        _tools = tools;
         _guardDirty = false;
         _error = null;
       });
@@ -260,6 +268,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ]),
         const SizedBox(height: 10),
+        _card(colors, '工具能力（已登记 / 可执行）', _toolCapabilityRows(colors)),
+        const SizedBox(height: 10),
         _card(colors, '守卫事件', [
           if (_guardEvents.isEmpty)
             Text('暂无守卫事件', style: TextStyle(fontSize: 10.5, color: colors.text3))
@@ -397,8 +407,96 @@ class _SettingsPageState extends State<SettingsPage> {
     return 'system';
   }
 
-  Widget _card(AppColors colors, String title, List<Widget> children) {
-    return SurfaceCard(
+  /// Capability matrix: registered is not the same as runnable. Local tools are
+  /// always executable; external sources carry their own flag and boundary.
+  List<Widget> _toolCapabilityRows(AppColors colors) {
+    if (_tools.isEmpty) {
+      return [Text('工具能力不可用（后端未暴露 /harness/tools）', style: TextStyle(fontSize: 10.5, color: colors.text3))];
+    }
+    final items = (_tools['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final sources = (_tools['sources'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    final counts = (_tools['counts'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    return [
+      Text(
+        '已登记 ${counts['registered'] ?? items.length} · 可执行 ${counts['executable'] ?? 0}'
+        ' · 来源 ${counts['sources'] ?? sources.length}（不可用 ${counts['unavailable_sources'] ?? 0}）',
+        style: TextStyle(fontSize: 10.5, color: colors.text2),
+      ),
+      const SizedBox(height: 6),
+      for (final tool in items)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 150,
+                child: Text(tool['name']?.toString() ?? '',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: colors.text)),
+              ),
+              SizedBox(
+                width: 110,
+                child: Text(tool['capability']?.toString() ?? '—',
+                    style: TextStyle(fontSize: 10, color: colors.text3)),
+              ),
+              SizedBox(
+                width: 70,
+                child: Text('权限 ${tool['permission'] ?? '—'}',
+                    style: TextStyle(fontSize: 9.5, color: colors.text3)),
+              ),
+              if (tool['side_effect'] == true)
+                const Pill(label: '有副作用', tone: Tone.warn),
+              const Spacer(),
+              Pill(
+                label: tool['executable'] == true ? '可执行' : '仅登记',
+                tone: tool['executable'] == true ? Tone.live : Tone.idle,
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 4),
+      Text('外部来源（登记 ≠ 可执行）', style: TextStyle(fontSize: 10, color: colors.text3)),
+      const SizedBox(height: 4),
+      for (final source in sources)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${source['name']} · ${source['kind']}${(source['transport'] ?? '') == '' ? '' : ' / ${source['transport']}'}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: colors.text),
+                    ),
+                  ),
+                  Pill(
+                    label: source['executable'] == true ? '可执行' : '仅登记',
+                    tone: source['executable'] == true ? Tone.live : Tone.warn,
+                  ),
+                ],
+              ),
+              if ('${source['boundary'] ?? ''}'.isNotEmpty)
+                Text(source['boundary'].toString(),
+                    style: TextStyle(fontSize: 9.5, color: colors.text3)),
+              if ('${source['note'] ?? ''}'.isNotEmpty)
+                Text(source['note'].toString(),
+                    style: TextStyle(fontSize: 9.5, color: colors.text3)),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget _card(AppColors colors, String title, List<Widget> children) {    return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

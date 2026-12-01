@@ -65,6 +65,9 @@ DEFAULT_TOOL_TIMEOUT = 60.0
 DEFAULT_INDEX_MAX_FILES = 20_000
 DEFAULT_INDEX_MAX_FILE_BYTES = 512_000
 DEFAULT_INDEX_REFRESH_SECONDS = 2.0
+# Read-ledger rows kept per session; older windows are pruned so a long-lived
+# session cannot grow the index database without bound.
+DEFAULT_INDEX_MAX_READ_ROWS = 50_000
 DEFAULT_MAX_DELIVERIES = 20
 DEFAULT_COMMAND_TIMEOUT = 120
 DEFAULT_MAX_TOOL_OUTPUT_CHARS = 20_000

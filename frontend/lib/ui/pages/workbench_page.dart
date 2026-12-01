@@ -254,7 +254,17 @@ setState(() {});
                   ],
                 ),
         ),
-        ExecutionStatusBar(live: live, sessionStatus: session.status),
+        if (store.readAdviceFor(session.id).isNotEmpty)
+          _ReadAdviceBanner(
+            advice: store.readAdviceFor(session.id),
+            onDismiss: () => store.dismissReadAdvice(session.id),
+          ),
+        ExecutionStatusBar(
+          live: live,
+          sessionStatus: session.status,
+          index: store.indexFor(session.id),
+          readAdvice: store.readAdviceFor(session.id),
+        ),
         Composer(
           session: session,
           permissions: permissions,
@@ -432,6 +442,60 @@ class _StreamingBubble extends StatelessWidget {
               MarkdownText(text),
           ],
         ),
+      ),
+    );
+  }
+}
+/// Non-blocking banner for duplicate / stale reads. It mirrors the system
+/// note the Agent already received; dismissing it only clears the UI.
+class _ReadAdviceBanner extends StatelessWidget {
+  const _ReadAdviceBanner({required this.advice, required this.onDismiss});
+
+  final List<Map<String, dynamic>> advice;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final latest = advice.last;
+    final changed = latest['changed'] == true;
+    final path = latest['path']?.toString() ?? '';
+    final window = '${latest['first_line'] ?? '?'}-${latest['last_line'] ?? '?'}';
+    final count = (latest['repeat_count'] as num?)?.toInt() ?? 0;
+    final hint = latest['hint']?.toString() ?? '';
+    final headline = changed
+        ? '文件已变更（此前版本 ${latest['previous_version'] ?? '未知'}）'
+        : (count > 0 ? '同一区间已读过 $count 次，内容未变' : '读取提示');
+    return Container(
+      margin: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.surface2,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.content_copy_outlined, size: 12, color: colors.warning),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '读取提示 · $path L$window · $headline${hint.isEmpty ? '' : ' · $hint'}'
+              '${advice.length > 1 ? '（本轮共 ${advice.length} 条）' : ''}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: colors.text2),
+            ),
+          ),
+          Text('仅提示', style: TextStyle(fontSize: 9, color: colors.text3)),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            iconSize: 13,
+            tooltip: '收起',
+            onPressed: onDismiss,
+            icon: Icon(Icons.close, size: 13, color: colors.text3),
+          ),
+        ],
       ),
     );
   }

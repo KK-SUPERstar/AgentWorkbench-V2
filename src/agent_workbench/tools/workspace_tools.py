@@ -108,7 +108,33 @@ def _save_attachment(deps: SessionDeps, tool: str, content: str) -> str | None:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{tool}_{new_id('out')}.log"
     path.write_text(content, encoding="utf-8", errors="replace")
+    _prune_attachments(folder, tool)
     return str(path)
+
+
+def _prune_attachments(folder: Path, tool: str, keep: int = 20) -> int:
+    """Keep only the newest ``keep`` attachments of one tool in a session.
+
+    Tool outputs can be large (diffs, command logs) and the model only ever
+    references the newest few; without this the attachments folder grows for
+    the lifetime of the install. Pruning is best-effort and never fails a tool.
+    """
+    try:
+        candidates = sorted(
+            folder.glob(f"{tool}_*.log"),
+            key=lambda item: item.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return 0
+    removed = 0
+    for stale in candidates[keep:]:
+        try:
+            stale.unlink()
+            removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def _check_dangerous(command: str, deps: SessionDeps) -> str | None:
