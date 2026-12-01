@@ -35,6 +35,9 @@ def build_services(
     credentials: Any | None = None,
     supervisor: Any | None = None,
     send_message: Any | None = None,
+    memory: Any | None = None,
+    memory_policy: Any | None = None,
+    deletions: Any | None = None,
 ) -> Services:
     """Instantiate the seven services with only the shared ports."""
     kwargs: dict[str, Any] = {"repo": repo, "runtime": runtime, "event_bus": event_bus}
@@ -42,7 +45,9 @@ def build_services(
     return Services(
         session=SessionService(**kwargs, models=model_service),
         task=TaskService(**kwargs),
-        memory=MemoryDomainService(**kwargs),
+        memory=MemoryDomainService(
+            **kwargs, memory=memory, memory_policy=memory_policy, deletions=deletions
+        ),
         collaboration=CollaborationService(**kwargs),
         supervision=SupervisionService(**kwargs, supervisor=supervisor, send_message=send_message),
         model=model_service,
@@ -62,6 +67,7 @@ __all__ = [
     "TaskService",
     "build_services",
 ]
+
 
 
 

@@ -42,10 +42,21 @@ def test_gate_passes_on_current_tree():
 def test_baseline_shape_is_usable():
     payload = json.loads(BASELINE.read_text(encoding="utf-8"))
     fingerprints = payload["sql_fingerprints"]
-    assert len(fingerprints) >= 20
+    assert len(fingerprints) >= 1
     assert all("::" in item for item in fingerprints)
     assert payload["sql_sites"] >= len(fingerprints)
     assert payload["note"]
+
+
+def test_application_layer_owns_no_sql():
+    """R2.3: every application-layer statement moved into storage/.
+
+    Locked as a property, not a count: any future inline SQL in application/
+    shows up as a fingerprint with that prefix and fails here.
+    """
+    payload = json.loads(BASELINE.read_text(encoding="utf-8"))
+    application = [f for f in payload["sql_fingerprints"] if f.startswith("application/")]
+    assert application == []
 
 
 def test_gate_detects_unregistered_sql(tmp_path: Path):
@@ -93,3 +104,4 @@ def test_size_targets_are_documented(rel: str, cap: int):
 
     namespace = runpy.run_path(str(SCRIPT))
     assert namespace["SIZE_TARGETS"][rel] == cap
+
