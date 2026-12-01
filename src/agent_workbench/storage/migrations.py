@@ -768,6 +768,38 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_turn_errors_turn
             ON turn_errors(turn_id);
     """),
+    (13, """
+        -- 多 Agent 群组会话：群组是协作之上的薄控制器，成员仍各持独立 Session。
+        -- speak_policy 第一版固定 round_robin（确定性发言顺序，无大模型主持人）。
+        CREATE TABLE IF NOT EXISTS agent_groups (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            objective TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            workspace_path TEXT,
+            speak_policy TEXT NOT NULL DEFAULT 'round_robin',
+            max_rounds INTEGER NOT NULL DEFAULT 0,
+            auto_relay INTEGER NOT NULL DEFAULT 1,
+            collaboration_id TEXT,
+            task_id TEXT,
+            ended_reason TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_groups_status
+            ON agent_groups(status, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS group_members (
+            group_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'member',
+            speak_order INTEGER NOT NULL DEFAULT 0,
+            joined_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_group_members_order
+            ON group_members(group_id, speak_order ASC);
+    """),
 ]
 
 

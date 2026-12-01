@@ -368,6 +368,52 @@ class CollaborationEdge:
     created_at: str = field(default_factory=utc_now)
 
 
+
+@dataclass(slots=True)
+class AgentGroup:
+    """多 Agent 群组：协作之上的薄控制器（成员各持独立 Session）。"""
+
+    id: str
+    name: str
+    objective: str = ""
+    status: str = "active"  # active | archived
+    workspace_path: str | None = None
+    speak_policy: str = "round_robin"
+    max_rounds: int = 0  # 0 = 不限
+    auto_relay: bool = True
+    collaboration_id: str | None = None
+    task_id: str | None = None
+    ended_reason: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "objective": self.objective,
+            "status": self.status,
+            "workspace_path": self.workspace_path,
+            "speak_policy": self.speak_policy,
+            "max_rounds": self.max_rounds,
+            "auto_relay": bool(self.auto_relay),
+            "collaboration_id": self.collaboration_id,
+            "task_id": self.task_id,
+            "ended_reason": self.ended_reason,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+
+@dataclass(slots=True)
+class GroupMember:
+    group_id: str
+    session_id: str
+    role: str = "member"  # user | speaker | reviewer | ...
+    speak_order: int = 0
+    joined_at: str = field(default_factory=utc_now)
+
+
 @dataclass(slots=True)
 class ExecutionEvent:
     id: str

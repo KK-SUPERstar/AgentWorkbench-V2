@@ -192,3 +192,83 @@ class TaskModel {
         updatedAt: json['updated_at'] as String?,
       );
 }
+
+class GroupMemberModel {
+  GroupMemberModel({
+    required this.sessionId,
+    required this.role,
+    required this.speakOrder,
+    this.name = '',
+    this.status = '',
+    this.modelDisplayName = '',
+    this.workspacePath,
+  });
+
+  final String sessionId;
+  final String role;
+  final int speakOrder;
+  final String name;
+  final String status;
+  final String modelDisplayName;
+  final String? workspacePath;
+
+  static GroupMemberModel fromJson(Map<String, dynamic> json) => GroupMemberModel(
+        sessionId: json['session_id'] as String? ?? '',
+        role: json['role'] as String? ?? 'member',
+        speakOrder: json['speak_order'] as int? ?? 0,
+        name: json['name'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        modelDisplayName: json['model_display_name'] as String? ?? '',
+        workspacePath: json['workspace_path'] as String?,
+      );
+}
+
+class GroupModel {
+  GroupModel({
+    required this.id,
+    required this.name,
+    required this.status,
+    this.objective = '',
+    this.workspacePath,
+    this.speakPolicy = 'round_robin',
+    this.maxRounds = 0,
+    this.autoRelay = true,
+    this.collaborationId,
+    this.taskId,
+    this.endedReason,
+    this.members = const [],
+    this.progress = const {},
+  });
+
+  final String id;
+  final String name;
+  final String status;
+  final String objective;
+  final String? workspacePath;
+  final String speakPolicy;
+  final int maxRounds;
+  final bool autoRelay;
+  final String? collaborationId;
+  final String? taskId;
+  final String? endedReason;
+  final List<GroupMemberModel> members;
+  final Map<String, dynamic> progress;
+
+  static GroupModel fromJson(Map<String, dynamic> json) => GroupModel(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? '',
+        status: json['status'] as String? ?? 'active',
+        objective: json['objective'] as String? ?? '',
+        workspacePath: json['workspace_path'] as String?,
+        speakPolicy: json['speak_policy'] as String? ?? 'round_robin',
+        maxRounds: json['max_rounds'] as int? ?? 0,
+        autoRelay: json['auto_relay'] as bool? ?? true,
+        collaborationId: json['collaboration_id'] as String?,
+        taskId: json['task_id'] as String?,
+        endedReason: json['ended_reason'] as String?,
+        members: ((json['members'] as List?) ?? const [])
+            .map((e) => GroupMemberModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        progress: ((json['progress'] as Map?) ?? const {}).cast<String, dynamic>(),
+      );
+}
