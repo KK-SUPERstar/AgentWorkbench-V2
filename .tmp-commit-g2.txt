@@ -1,0 +1,21 @@
+feat(frontend): 会话诊断面板可回放事件与失败轮次（R2-G2）
+
+执行事件、失败轮次、待消费投递原本只能从 WebSocket 实时流里看，页面
+重开就丢。工作台头部新增「会话诊断」入口，三个页签分别接：
+
+- GET /sessions/{id}/events：kind、相对时间、工具与状态、payload 摘要
+- GET /sessions/{id}/errors：最近失败高亮 + 历史列表（分类/错误码/HTTP
+  状态/是否可重试）
+- GET /sessions/{id}/pending：真实计数，并写明「0 只代表队列清空，不代表
+  空闲」
+
+加载中、空态、失败态都有明确文案，失败可重试，不会静默显示空列表。
+
+测试 session_diagnostics_test.dart（5 例）：打开面板即断言三个请求各发一次；
+切页签看到后端真实字段；点「重新读取」后请求数变 2；后端 500 时出现错误
+与重试按钮。
+
+顺带修掉两条自己引入的 analyze 告警（prefer_initializing_formals、
+unnecessary_underscores），不让新增文件增加技术债。
+
+门禁：三条缺口从 known_gaps 删除并绑定 ui，29 detected / 29 registered。

@@ -1,0 +1,10 @@
+R3-B: 给 A 线的开工通知（基线结论 + 三条提醒）
+
+- 记录 A 基点 d891e0e 的准入基线结论：卫生 PASS、门禁 PASS
+  （routes 156 / missing 0 / gaps 0 / exemptions 5）、前端 analyze 0 issues
+  （在 c270158 上跑，git diff 证明两者 frontend/src/tests 完全一致）。
+- 写明主树当前可 rebase 点 c270158。
+- 三条提醒：不提交 frontend/windows/flutter/generated_*（A 那边已被
+  flutter build 改动）、不动 feature-parity.json 的 known_gaps/exemptions、
+  冲突自行 rebase。
+- 提前说明 check_admission.py 可自跑，以及 M1 的四条硬出口。

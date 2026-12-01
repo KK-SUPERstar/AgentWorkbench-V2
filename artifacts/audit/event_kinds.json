@@ -1,0 +1,293 @@
+{
+  "kinds": {
+    "adapter_retry": 2,
+    "agent_archived": 1,
+    "agent_created": 1,
+    "agent_deleted": 1,
+    "agent_updated": 2,
+    "approval": 1,
+    "assistant_delta": 1,
+    "assistant_done": 1,
+    "assistant_interrupted": 1,
+    "cancelled": 6,
+    "codex_approval": 1,
+    "collaboration": 6,
+    "completed": 4,
+    "delivery": 8,
+    "dom": 1,
+    "error": 14,
+    "failed": 10,
+    "harness_file_read_advice": 1,
+    "harness_index_completed": 1,
+    "harness_index_failed": 1,
+    "harness_index_progress": 1,
+    "harness_index_started": 1,
+    "login_required": 1,
+    "message_added": 6,
+    "runtime": 2,
+    "session_archived": 1,
+    "session_connection": 1,
+    "session_created": 1,
+    "session_deleted": 1,
+    "session_permission_granted": 1,
+    "session_permission_revoked": 1,
+    "session_status": 1,
+    "session_updated": 2,
+    "session_workspace_changed": 1,
+    "status": 3,
+    "subscription": 5,
+    "subscription_blocked": 2,
+    "supervisor": 1,
+    "supervisor_alert": 1,
+    "task": 3,
+    "text_delta": 3,
+    "thread_status": 1,
+    "tool_call": 7,
+    "tool_effect": 1,
+    "tool_result": 8,
+    "turn_completed": 1,
+    "turn_error": 1,
+    "turn_finished": 4,
+    "turn_started": 1,
+    "turn_verification": 1,
+    "warning": 2,
+    "workspace_required": 1
+  },
+  "sites": {
+    "cancelled": [
+      "adapters\\codex_native.py:307",
+      "adapters\\codex_native.py:362",
+      "adapters\\pydantic_ai.py:152",
+      "adapters\\web_agent.py:115",
+      "adapters\\web_agent.py:195",
+      "adapters\\web_playwright.py:335"
+    ],
+    "failed": [
+      "adapters\\codex_native.py:311",
+      "adapters\\codex_native.py:322",
+      "adapters\\pydantic_ai.py:157",
+      "adapters\\pydantic_ai.py:167",
+      "adapters\\web_agent.py:144",
+      "adapters\\web_agent.py:200",
+      "adapters\\web_agent.py:205",
+      "adapters\\web_playwright.py:277",
+      "adapters\\web_playwright.py:299",
+      "runtime\\session_worker.py:527"
+    ],
+    "error": [
+      "adapters\\codex_native.py:321",
+      "adapters\\web_agent.py:143",
+      "application\\session_deletion.py:29",
+      "runtime\\manager.py:154",
+      "runtime\\session_worker.py:277",
+      "runtime\\session_worker.py:467",
+      "runtime\\session_worker.py:472",
+      "runtime\\session_worker.py:532",
+      "runtime\\session_worker.py:566",
+      "runtime\\session_worker.py:581",
+      "runtime\\session_worker.py:588",
+      "runtime\\session_worker.py:600",
+      "runtime\\session_worker.py:658",
+      "runtime\\session_worker.py:714"
+    ],
+    "status": [
+      "adapters\\codex_native.py:333",
+      "adapters\\pydantic_ai.py:202",
+      "adapters\\web_playwright.py:260"
+    ],
+    "completed": [
+      "adapters\\codex_native.py:368",
+      "adapters\\pydantic_ai.py:252",
+      "adapters\\web_agent.py:192",
+      "adapters\\web_playwright.py:295"
+    ],
+    "text_delta": [
+      "adapters\\codex_native.py:446",
+      "adapters\\pydantic_ai.py:214",
+      "adapters\\pydantic_ai.py:220"
+    ],
+    "turn_completed": [
+      "adapters\\codex_native.py:460"
+    ],
+    "warning": [
+      "adapters\\codex_native.py:473",
+      "adapters\\web_agent.py:190"
+    ],
+    "thread_status": [
+      "adapters\\codex_native.py:495"
+    ],
+    "tool_call": [
+      "adapters\\codex_native.py:503",
+      "adapters\\codex_native.py:514",
+      "adapters\\codex_native.py:522",
+      "adapters\\codex_native.py:530",
+      "adapters\\pydantic_ai.py:228",
+      "adapters\\web_agent.py:243",
+      "runtime\\session_worker.py:719"
+    ],
+    "tool_result": [
+      "adapters\\codex_native.py:554",
+      "adapters\\codex_native.py:562",
+      "adapters\\codex_native.py:575",
+      "adapters\\codex_native.py:583",
+      "adapters\\pydantic_ai.py:238",
+      "adapters\\web_agent.py:256",
+      "runtime\\session_worker.py:756",
+      "runtime\\session_worker.py:842"
+    ],
+    "approval": [
+      "adapters\\codex_native.py:626"
+    ],
+    "adapter_retry": [
+      "adapters\\pydantic_ai.py:183",
+      "runtime\\session_worker.py:525"
+    ],
+    "dom": [
+      "adapters\\web_playwright.py:71"
+    ],
+    "login_required": [
+      "adapters\\web_playwright.py:132"
+    ],
+    "agent_created": [
+      "application\\service.py:251"
+    ],
+    "agent_updated": [
+      "application\\service.py:271",
+      "application\\service.py:280"
+    ],
+    "agent_archived": [
+      "application\\service.py:276"
+    ],
+    "agent_deleted": [
+      "application\\service.py:284"
+    ],
+    "session_created": [
+      "application\\service.py:532"
+    ],
+    "session_updated": [
+      "application\\service.py:564",
+      "application\\service.py:661"
+    ],
+    "session_workspace_changed": [
+      "application\\service.py:606"
+    ],
+    "session_permission_granted": [
+      "application\\service.py:634"
+    ],
+    "session_permission_revoked": [
+      "application\\service.py:648"
+    ],
+    "session_archived": [
+      "application\\service.py:654"
+    ],
+    "subscription": [
+      "application\\service.py:660",
+      "application\\service.py:801",
+      "application\\service.py:816",
+      "runtime\\manager.py:93",
+      "runtime\\subscriptions.py:360"
+    ],
+    "turn_verification": [
+      "application\\service.py:1048"
+    ],
+    "session_deleted": [
+      "application\\session_deletion.py:84"
+    ],
+    "delivery": [
+      "messaging\\bus.py:57",
+      "messaging\\bus.py:62",
+      "messaging\\bus.py:93",
+      "messaging\\bus.py:97",
+      "messaging\\bus.py:101",
+      "messaging\\bus.py:106",
+      "messaging\\bus.py:115",
+      "runtime\\manager.py:103"
+    ],
+    "harness_index_started": [
+      "runtime\\index_builder.py:95"
+    ],
+    "harness_index_completed": [
+      "runtime\\index_builder.py:126"
+    ],
+    "harness_index_failed": [
+      "runtime\\index_builder.py:132"
+    ],
+    "harness_index_progress": [
+      "runtime\\index_builder.py:139"
+    ],
+    "runtime": [
+      "runtime\\manager.py:97",
+      "runtime\\manager.py:149"
+    ],
+    "collaboration": [
+      "runtime\\manager.py:281",
+      "runtime\\manager.py:511",
+      "runtime\\manager.py:523",
+      "runtime\\manager.py:538",
+      "runtime\\manager.py:555",
+      "runtime\\manager.py:571"
+    ],
+    "task": [
+      "runtime\\manager.py:318",
+      "runtime\\manager.py:346",
+      "runtime\\manager.py:414"
+    ],
+    "turn_started": [
+      "runtime\\session_worker.py:391"
+    ],
+    "message_added": [
+      "runtime\\session_worker.py:405",
+      "runtime\\session_worker.py:415",
+      "runtime\\session_worker.py:429",
+      "runtime\\session_worker.py:601",
+      "runtime\\session_worker.py:1018",
+      "runtime\\session_worker.py:1137"
+    ],
+    "assistant_delta": [
+      "runtime\\session_worker.py:517"
+    ],
+    "assistant_done": [
+      "runtime\\session_worker.py:602"
+    ],
+    "turn_finished": [
+      "runtime\\session_worker.py:603",
+      "runtime\\session_worker.py:922",
+      "runtime\\session_worker.py:936",
+      "runtime\\session_worker.py:1070"
+    ],
+    "tool_effect": [
+      "runtime\\session_worker.py:706"
+    ],
+    "workspace_required": [
+      "runtime\\session_worker.py:801"
+    ],
+    "codex_approval": [
+      "runtime\\session_worker.py:877"
+    ],
+    "assistant_interrupted": [
+      "runtime\\session_worker.py:1019"
+    ],
+    "turn_error": [
+      "runtime\\session_worker.py:1044"
+    ],
+    "harness_file_read_advice": [
+      "runtime\\session_worker.py:1106"
+    ],
+    "session_connection": [
+      "runtime\\session_worker.py:1143"
+    ],
+    "session_status": [
+      "runtime\\session_worker.py:1151"
+    ],
+    "subscription_blocked": [
+      "runtime\\subscriptions.py:377",
+      "runtime\\subscriptions.py:413"
+    ],
+    "supervisor": [
+      "runtime\\supervisor.py:101"
+    ],
+    "supervisor_alert": [
+      "runtime\\supervisor.py:255"
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "ref": "80634ef39f1e810afab6d5d0ce3bfbd336dd9800",
+  "mode": "fast",
+  "verdict": "FAIL",
+  "checks": [
+    {
+      "name": "hygiene",
+      "status": "PASS",
+      "detail": "1 files",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "name": "gate",
+      "status": "FAIL",
+      "detail": "feature parity: routes 157  missing entries 0  known gaps 0 detected / 0 registered  exemptions 5",
+      "cmd": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe scripts/check_boundaries.py --strict-size",
+      "returncode": 1,
+      "seconds": 2.3
+    },
+    {
+      "name": "flutter-analyze",
+      "status": "PASS",
+      "detail": "[临时树 aw-fe-80634ef3] No issues found! (ran in 2.8s)",
+      "cmd": "G:\\AgentWorkbench\\.tools\\flutter\\bin\\flutter.bat analyze",
+      "returncode": 0,
+      "seconds": 6.8
+    }
+  ]
+}

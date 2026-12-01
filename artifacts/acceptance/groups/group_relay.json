@@ -1,0 +1,133 @@
+{
+  "total": 25,
+  "passed": 25,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "fake_model_up",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "backend_up",
+      "ok": true,
+      "detail": "port=64651"
+    },
+    {
+      "name": "model_created",
+      "ok": "model_614139642e27749d",
+      "detail": "{\"id\": \"model_614139642e27749d\", \"display_name\": \"Fake Relay\", \"provider\": \"openai\", \"base_url\": \"http://127.0.0.1:9121/"
+    },
+    {
+      "name": "sessions_created",
+      "ok": true,
+      "detail": "{\"\\u7528\\u6237\\u4f1a\\u8bdd\": \"sess_4a1b78aa3253c1d1\", \"Agent A\": \"sess_374ad7ca0d301a6f\", \"Agent B\": \"sess_900c3d1e11a4f57c\"}"
+    },
+    {
+      "name": "group_created",
+      "ok": true,
+      "detail": "接力写诗：把上一句续写下去，每轮输出 8 字"
+    },
+    {
+      "name": "group_started",
+      "ok": true,
+      "detail": "{\"status\": \"ok\", \"collaboration_status\": \"running\"}"
+    },
+    {
+      "name": "five_relay_rounds",
+      "ok": true,
+      "detail": "delivery_count=5 turn_count=6"
+    },
+    {
+      "name": "user_message_accepted",
+      "ok": true,
+      "detail": "{\"status\": \"queued\", \"delivered\": 1, \"targets\": [\"sess_374ad7ca0d301a6f\"]}"
+    },
+    {
+      "name": "user_message_influences_output",
+      "ok": true,
+      "detail": "messages=2 marker_seen=True"
+    },
+    {
+      "name": "mention_accepted",
+      "ok": true,
+      "detail": "{\"status\": \"queued\", \"delivered\": 1, \"targets\": [\"sess_900c3d1e11a4f57c\"]}"
+    },
+    {
+      "name": "mention_target_replied",
+      "ok": true,
+      "detail": "marker_seen=True"
+    },
+    {
+      "name": "ws_events",
+      "ok": true,
+      "detail": "kinds=['assistant_delta', 'assistant_done', 'delivery', 'error', 'group', 'message_added', 'session_connection', 'session_status', 'turn_finished', 'turn_started']"
+    },
+    {
+      "name": "pause_group",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pause_stops_relay",
+      "ok": true,
+      "detail": "before=12 after=12"
+    },
+    {
+      "name": "resume_group",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resume_continues_relay",
+      "ok": true,
+      "detail": "delivery_count=13"
+    },
+    {
+      "name": "stop_group",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stop_ended_collaboration",
+      "ok": true,
+      "detail": "{\"group_id\": \"grp_fbedb3f9b8775124\", \"status\": \"active\", \"collaboration_status\": \"ended\", \"delivery_count\": 13, \"turn_co"
+    },
+    {
+      "name": "budget_pause",
+      "ok": true,
+      "detail": "{\"status\": \"paused\", \"budget\": {\"max_deliveries\": 20, \"max_model_calls\": 2}, \"budget_blocked\": true, \"recovery_required\": true}"
+    },
+    {
+      "name": "dedup_one_delivery_per_round",
+      "ok": true,
+      "detail": "delivery_count=13 turn_count=15"
+    },
+    {
+      "name": "backend_restarted",
+      "ok": true,
+      "detail": "port=64778"
+    },
+    {
+      "name": "group_survives_restart",
+      "ok": true,
+      "detail": "groups=17"
+    },
+    {
+      "name": "post_restart_resume",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "post_restart_message_queued",
+      "ok": true,
+      "detail": "{\"status\": \"queued\", \"delivered\": 1, \"targets\": [\"sess_374ad7ca0d301a6f\"]}"
+    },
+    {
+      "name": "restart_resumes_relay",
+      "ok": true,
+      "detail": "before=0 after=1"
+    }
+  ],
+  "at": "2026-12-01T17:29:42+0800"
+}

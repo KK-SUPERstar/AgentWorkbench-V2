@@ -1,0 +1,29 @@
+{
+  "ref": "87fb4b7aa2c302251321f6d1436ac7651a45ae16",
+  "mode": "fast",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "name": "hygiene",
+      "status": "PASS",
+      "detail": "1 files",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "name": "gate",
+      "status": "PASS",
+      "detail": "feature parity: routes 156  missing entries 0  known gaps 0 detected / 0 registered  exemptions 5",
+      "cmd": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe scripts/check_boundaries.py --strict-size",
+      "returncode": 0,
+      "seconds": 1.4
+    },
+    {
+      "name": "flutter-analyze",
+      "status": "SKIP",
+      "detail": "ref!=HEAD 或主树有改动（head=9cfc7e54 ref=87fb4b7a dirty=1），为避免用主树代码冒充快照，跳过",
+      "returncode": 0,
+      "seconds": 0
+    }
+  ]
+}

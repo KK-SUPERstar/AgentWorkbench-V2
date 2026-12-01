@@ -1,0 +1,1 @@
+{"ts": "2026-12-01T15:08:43.852Z", "side": "backend", "cat": "audit", "event": "codex_account_read", "level": "info", "pid": 13544, "trace_id": "tr_93f1d3b021a201bc", "span_id": "sp_a57a241f", "session_id": null, "task_id": null, "turn_id": null, "home_mode": "shared", "ok": null}

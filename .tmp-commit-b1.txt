@@ -1,0 +1,21 @@
+R3-B: 纪律修订为双线并行（单写入者 + 快照验收）
+
+R3 起 A（G:\AW-GROUP / feature/group-collaboration）负责产品功能，
+B（G:\AgentWorkbench / feature/flutter-migration）只做验收与治理。
+
+AGENTS.md 改动：
+- 第 0 节：阶段改为 R1+R2 已冻结、R3 双线进行中；写明两条树/分支的
+  所有权；数据库改 Migration 13；接手阅读顺序改为先读并行开发协议。
+- 第 1 节：删除旧条款「只在 G:\AgentWorkbench、main 分支开发；不创建
+  额外 worktree」，替换为「一棵树只能有一个写入者」，并写明原因
+  （R2.6 验收时两边同时写主树，同一 commit 连跑三次得到 3/6/11 个不同
+  失败，只能靠 git archive 快照才验出真结论）；新增「验收一律在提交
+  快照上跑」「禁止能编译冒充已验收」「功能与 lint 不得混提交」
+  「禁止扩大白名单/豁免」。
+- 第 2/3 节：技术基线改回真实栈（Flutter 3.50.1 / material_ui，删除
+  PySide6、qasync 等 Qt 时代条目）；模块边界改为 frontend/lib/ui +
+  AppStore→ApiClient；补群组会话（Migration 13、接力只由 completed
+  终态触发）一句。
+- 第 4 节：开发命令补 check_boundaries、独立数据目录的 pytest、
+  flutter analyze/test/build 与探针页序；删除已不存在的 PyInstaller
+  打包段落（P5 已暂停）。

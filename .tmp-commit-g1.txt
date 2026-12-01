@@ -1,0 +1,24 @@
+feat(frontend): 恢复裁决显示外部副作用明细（R2-G1）
+
+后端 GET /recovery/{delivery_id}/effects 一直存在，前端零调用：用户面对
+uncertain 投递点「重试/放弃」时，看不到此前已经执行过的外部写操作。
+
+- ApiClient 新增 recoveryEffects()；构造支持注入 http.Client，让测试能在
+  传输层断言真实请求，生产仍走 http.Client()
+- tasks_page 在选中的投递下展示「外部副作用（N）」：tool_name · status ·
+  policy [· error]，并统计未完成/未知条数
+- 重投确认框按副作用实况生成文案：有风险时列出具体工具与状态、要求先核实
+  外部系统；无记录时说明可安全重投
+- 修复首屏 bug：_selectedDeliveryId 在 setState 之后才落定，导致首次进入
+  时 actions 列表永远为空
+- recovery_effects_test.dart（4 例）断言用户操作真的发出
+  GET /recovery/{id}/effects 与 POST /recovery/{id}/resolve，以及取消确认
+  不发请求，而不是只验证方法存在
+
+门禁：该条从已知缺口改为 kind=status + ui 绑定，白名单删除对应指纹，
+32 detected / 32 registered。同时把 4 个依赖「这条仍是缺口」的测试改为
+向副本注入假路由，避免每补一条缺口就要改一遍测试。
+
+验证：feature parity 25 例通过；独立负例复核 12 例按预期失败；
+flutter test 15 例通过；flutter analyze 55 issues（53 条既有 + 2 条新文件
+的 material 弃用提示，同源于待清理的 lint 技术债，不改变结论）。

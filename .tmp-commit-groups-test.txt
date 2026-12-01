@@ -1,0 +1,22 @@
+test(frontend): 群组页 widget 测试验证真实 API 触发
+
+原 group_chat_test.dart 无法编译（material.dart 与 material_ui.dart 重复导入导致
+MaterialApp/Scaffold/TextField 二义，且调用了 http.Client 上不存在的
+requestHistory），实际从未跑过。
+
+重写为 4 例，全部用 package:http/testing.dart 的 MockClient 顶在传输层
+（TestWidgetsFlutterBinding 会把真实 HttpClient 拦成 404），URL、query、body、
+JSON 解码、错误分支走生产代码；断言"用户点了之后发了什么请求"：
+
+1. 列表来自 GET /groups，选中群组后 GET /groups/{id}/messages 与 /progress，
+   页面渲染出消息、发送者与轮次行。
+2. 点成员 chip 后 groupMentions 含 s_b，输入并提交 → POST /groups/{id}/messages，
+   body 含 text、sender_session_id=s_user、mention s_b。
+3. 点「开始」→ POST /groups/{id}/start；点「暂停接力」→ POST .../pause。
+4. 打开新建群组对话框、填名称、勾两个成员、点创建 → POST /groups，body 含
+   群组名与 user/speaker 两种角色。
+
+测试环境 locale 是 en_US，setUp 里把界面语言固定为 zh，避免文案断言随宿主语言漂移。
+
+配合上一提交的修复，这 4 例是本轮唯一能证明"群组页真的连后端"的可执行证据：
+flutter test 84 passed。

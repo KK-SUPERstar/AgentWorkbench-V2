@@ -1,0 +1,12 @@
+on_turn_completed turn=turn_364d1ba8de2688a6 session=sess_e382946439742c00 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_364d1ba8de2688a6 turn_status=running out_len=16
+on_turn_completed turn=turn_45b1511bfd63ec42 session=sess_9bd9fbeae2a02282 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_45b1511bfd63ec42 turn_status=running out_len=16
+on_turn_completed turn=turn_046661d21b0194a8 session=sess_e382946439742c00 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_046661d21b0194a8 turn_status=running out_len=16
+on_turn_completed turn=turn_96dbe639f96f0f16 session=sess_e382946439742c00 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_96dbe639f96f0f16 turn_status=running out_len=16
+on_turn_completed turn=turn_746d155f4a339b43 session=sess_7e3d7e0b0fc971e6 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_746d155f4a339b43 turn_status=running out_len=16
+on_turn_completed turn=turn_4ddadde500f09deb session=sess_e382946439742c00 collab=collab_fcb74fc21f44274e group=grp_13d684c8bffcbd65 auto_relay=True status=active turn_status=running output_len=16
+_advance entered group=grp_13d684c8bffcbd65 turn=turn_4ddadde500f09deb turn_status=running out_len=16

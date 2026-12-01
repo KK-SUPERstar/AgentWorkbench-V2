@@ -1,0 +1,18 @@
+feat(frontend): 协作可正常完结，会话归属用后端真实计数（R2-G4）
+
+「结束协作」和「完结协作」不是一回事：stop 只切断消息流，finish 还会把
+协作置为 ended、关联任务置为 completed、取消未投递的投递、关闭信号并广播
+collaboration ended。界面原来只有前者。
+
+- topology_page 新增「完结协作」按钮，确认框说明它比停止多做哪些收尾
+- 按后端返回如实回显：state=ended → 已完结；note → 原样显示（不谎称刚完结）；
+  error → 完结失败原因
+- 会话节点「相关协作」改用 GET /sessions/{id}/collaborations 的真实计数，
+  并列出前 4 条归属，不再由前端按 initiator/partner 猜
+
+测试 collaboration_finish_test.dart（3 例）：选中节点即请求该会话协作；完结
+在确认前不发请求、确认后发出带 reason 的 finish 并回显；取消不发请求。
+拓扑节点是固定尺寸卡片，测试把 textScaler 调到 0.8，避免测试字体造成假溢出。
+
+门禁：两条缺口从 known_gaps 删除并绑定 topology_page.dart，
+24 detected / 24 registered。

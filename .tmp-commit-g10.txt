@@ -1,0 +1,26 @@
+R2-G10: 引擎设置与用量预算界面
+
+补齐 R2 能力对齐白名单里最后一批 H3 缺口（4 条），门禁
+`known gaps: 7 detected / 7 registered` 降到 `3 detected / 3 registered`，剩余全部属 R2-G11。
+
+- `GET /harness/settings/{engine}`：设置页新增「引擎设置」卡片，默认读 `guard`，
+  引擎名可改、可重读，逐键显示 JSON 摘要。
+- `PUT /harness/settings/{engine}`：每键「编辑」弹 JSON 对话框，`jsonDecode` 成功才发
+  PUT（body `{key, value}`）并重读；解析失败只在页面报错且不发请求。
+- `GET /harness/budget/{scope_kind}/{id}`、`GET /harness/usage/{scope_kind}/{id}`：
+  会话诊断面板扩到 6 页签，新增「用量与预算」，按当前会话作用域展示五行汇总、
+  `by_provider` / `by_model` 分桶，以及独立的分桶用量。
+
+成本三态按后端语义区分，`unknown` 不渲染成 `$0`：`known` 显示金额、
+`partial` 显示金额并注明「部分记录缺价格」、`unknown` 显示「未知（无价格记录，不按 0 计算）」。
+
+白名单同步按指纹删除这 4 条（门禁自身报 `baseline gap no longer detected`，属预期）。
+
+测试 `frontend/test/harness_console_test.dart` 6 例，用 `MockClient` 顶在传输层，
+验证真实用户操作（开面板 / 点编辑 / 提交）触发真实 API 调用与渲染结果。
+全量 Flutter 测试 66 例通过；`check_boundaries.py` RESULT: PASS；
+`verify_parity_gate_negatives.py` 12 例 RESULT: PASS；`test_feature_parity_gate.py` 25 例通过。
+
+实现坑：`_EngineValueDialog` 字段不能叫 `key`（与 `Widget.key` 冲突，返回类型必须是 `Key?`），
+改名 `settingKey`；对话框内 `TextEditingController` 必须由对话框自身 `State` 释放，
+在 `showDialog` 返回后立即 dispose 会在退场动画期间被 `TextField` 使用。

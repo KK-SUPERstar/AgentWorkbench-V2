@@ -1,0 +1,15 @@
+feat(frontend): 任务详情补齐约束、验收、参与会话与聚合用量（R2-G3）
+
+任务详情面板原来只消费预算/轮次/投递/预算事件，三样信息拿不到：
+
+- GET /tasks/{id}：列表接口不返回 constraints / acceptance / 起止时间，
+  详情面板新增「约束」「验收」两个区块逐键展开
+- GET /tasks/{id}/sessions：新增「参与会话 (N)」，id 经 store 的会话名映射
+- GET /tasks/{id}/usage：轮次 / 模型调用 / Token / 工具调用 / 投递数，
+  全部来自后端 SQL 聚合；接口失败时显示「用量数据不可用」，不假装是 0
+
+测试 task_detail_test.dart（4 例）：选中任务后三个请求各发一次；约束与验收
+文本来自详情接口；用量数字与后端一致；参与会话逐条列出。
+
+门禁：三条缺口从 known_gaps 删除并绑定 tasks_page.dart，
+26 detected / 26 registered。

@@ -1,0 +1,358 @@
+G:\AgentWorkbench\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+........................................................................ [ 16%]
+..................FFFFFFFFF................F.....F...................... [ 32%]
+........................................................................ [ 48%]
+........................................................................ [ 64%]
+........................................................................ [ 81%]
+........................................................................ [ 97%]
+........s...                                                             [100%]
+================================== FAILURES ===================================
+__________________ test_group_create_and_deterministic_relay __________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_group_create_and_determin0')
+
+    @pytest.mark.asyncio
+    async def test_group_create_and_deterministic_relay(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22EA1F740>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22FA8D3D0>
+name = '接力群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+___________ test_group_relay_is_idempotent_and_never_self_triggers ____________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_group_relay_is_idempotent0')
+
+    @pytest.mark.asyncio
+    async def test_group_relay_is_idempotent_and_never_self_triggers(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="幂等群")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22FA70950>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22EA7B020>
+name = '幂等群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+___________________ test_failed_turn_does_not_advance_relay ___________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_failed_turn_does_not_adva0')
+
+    @pytest.mark.asyncio
+    async def test_failed_turn_does_not_advance_relay(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="失败群")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22FA82AE0>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22FA81040>
+name = '失败群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+___________________ test_user_message_priority_and_mention ____________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_user_message_priority_and0')
+
+    @pytest.mark.asyncio
+    async def test_user_message_priority_and_mention(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="用户群")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:161: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22FD074A0>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22FD05BE0>
+name = '用户群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+___________________ test_pause_stops_relay_but_stop_cancels ___________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_pause_stops_relay_but_sto0')
+
+    @pytest.mark.asyncio
+    async def test_pause_stops_relay_but_stop_cancels(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="控制群")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22FD06930>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22FD071D0>
+name = '控制群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+_____________________ test_max_rounds_and_single_speaker ______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_max_rounds_and_single_spe0')
+
+    @pytest.mark.asyncio
+    async def test_max_rounds_and_single_speaker(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="上限群", max_rounds=1)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22A86D8E0>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22A86C590>
+name = '上限群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 1, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+______________________ test_group_lifecycle_and_members _______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_group_lifecycle_and_membe0')
+
+    @pytest.mark.asyncio
+    async def test_group_lifecycle_and_members(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="生命群")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:240: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22A86D400>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22A86DC70>
+name = '生命群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+_______________________ test_budget_pause_blocks_relay ________________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_budget_pause_blocks_relay0')
+
+    @pytest.mark.asyncio
+    async def test_budget_pause_blocks_relay(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="预算群", budget={"max_model_calls": 1})
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22A86EE10>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22A86F5F0>
+name = '预算群', objective = '把关键词传下去', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = {'max_model_calls': 1}
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+______________________ test_group_messages_shared_stream ______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_group_messages_shared_str0')
+
+    @pytest.mark.asyncio
+    async def test_group_messages_shared_stream(tmp_path):
+        repo = _repo(tmp_path)
+        _sessions(repo)
+        manager = _manager(tmp_path, repo)
+        try:
+>           group = await _make_group(repo, manager, name="消息群", objective="接力写诗")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_group_relay.py:287: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22A8940B0>
+manager = <agent_workbench.runtime.manager.RuntimeManager object at 0x000002B22A894950>
+name = '消息群', objective = '接力写诗', members = ('s_user', 's_a', 's_b')
+roles = None, max_rounds = 0, budget = None
+
+    def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
+                    members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+>       return manager.create_group(
+               ^^^^^^^^^^^^^^^^^^^^
+            name=name, objective=objective,
+            member_session_ids=list(members), roles=roles or {"s_user": "user"},
+            max_rounds=max_rounds, budget=budget,
+        )
+E       AttributeError: 'RuntimeManager' object has no attribute 'create_group'
+
+tests\test_group_relay.py:59: AttributeError
+_________________ test_migration_is_version_12_and_idempotent _________________
+
+repo = <agent_workbench.storage.repositories.Repository object at 0x000002B22FA73DD0>
+
+    def test_migration_is_version_12_and_idempotent(repo):
+>       assert current_version(repo.db) == 12
+E       assert 13 == 12
+E        +  where 13 = current_version(<agent_workbench.storage.database.Database object at 0x000002B22FA71100>)
+E        +    where <agent_workbench.storage.database.Database object at 0x000002B22FA71100> = <agent_workbench.storage.repositories.Repository object at 0x000002B22FA73DD0>.db
+
+tests\test_harness_budget.py:32: AssertionError
+________ test_upgrade_from_version_10_preserves_data_and_is_idempotent ________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-148/test_upgrade_from_version_10_p0')
+
+    def test_upgrade_from_version_10_preserves_data_and_is_idempotent(tmp_path):
+        """A DB already at migration 10 upgrades to 11; existing rows survive."""
+        from agent_workbench.storage import migrations as migrations_mod
+    
+        db_path = tmp_path / "legacy.db"
+        # Build a version-10 database by applying migrations 1..10 only.
+        db = Database(db_path)
+        legacy = [item for item in MIGRATIONS if item[0] <= 10]
+        for version, script in legacy:
+            with db.transaction() as conn:
+                conn.executescript(script)
+                conn.execute(
+                    "INSERT INTO schema_migrations(version, applied_at) VALUES (?, datetime('now'))",
+                    (version,),
+                )
+        assert current_version(db) == 10
+    
+        # Seed a row into an existing legacy table so we can prove it survives.
+        db.execute(
+            "INSERT INTO secrets(id, ciphertext, created_at) VALUES (?, ?, ?)",
+            ("sec-legacy", b"blob", "2026-01-01T00:00:00"),
+        )
+    
+        result = apply_migrations(db)
+        assert result.from_version == 10
+>       assert result.to_version == 12
+E       assert 13 == 12
+E        +  where 13 = MigrationResult(from_version=10, to_version=13, applied=[11, 12, 13]).to_version
+
+tests\test_harness_budget.py:174: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_group_relay.py::test_group_create_and_deterministic_relay
+FAILED tests/test_group_relay.py::test_group_relay_is_idempotent_and_never_self_triggers
+FAILED tests/test_group_relay.py::test_failed_turn_does_not_advance_relay - A...
+FAILED tests/test_group_relay.py::test_user_message_priority_and_mention - At...
+FAILED tests/test_group_relay.py::test_pause_stops_relay_but_stop_cancels - A...
+FAILED tests/test_group_relay.py::test_max_rounds_and_single_speaker - Attrib...
+FAILED tests/test_group_relay.py::test_group_lifecycle_and_members - Attribut...
+FAILED tests/test_group_relay.py::test_budget_pause_blocks_relay - AttributeE...
+FAILED tests/test_group_relay.py::test_group_messages_shared_stream - Attribu...
+FAILED tests/test_harness_budget.py::test_migration_is_version_12_and_idempotent
+FAILED tests/test_harness_budget.py::test_upgrade_from_version_10_preserves_data_and_is_idempotent
+11 failed, 432 passed, 1 skipped in 206.78s (0:03:26)

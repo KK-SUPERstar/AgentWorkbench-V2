@@ -1,0 +1,92 @@
+{
+  "total": 17,
+  "passed": 17,
+  "checks": [
+    {
+      "name": "backend_up",
+      "ok": true,
+      "detail": "port=41423"
+    },
+    {
+      "name": "real_agents_bound",
+      "ok": true,
+      "detail": "{\"user\": \"sess_2bfe7277fefdd4fb\", \"a\": \"sess_2d68fe58617124d3\", \"b\": \"sess_c5c17b9e98b11695\"}"
+    },
+    {
+      "name": "group_created",
+      "ok": true,
+      "detail": "接力创作：请把上一句续写成诗，每轮恰好 6 个字"
+    },
+    {
+      "name": "group_started",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "five_real_relay_rounds",
+      "ok": true,
+      "detail": "delivery_count=5 turn_count=6"
+    },
+    {
+      "name": "user_interjection",
+      "ok": true,
+      "detail": "{\"status\": \"queued\", \"delivered\": 1, \"targets\": [\"sess_2d68fe58617124d3\"]}"
+    },
+    {
+      "name": "interjection_influences_next_round",
+      "ok": true,
+      "detail": "marker_seen=True messages=14"
+    },
+    {
+      "name": "mention_queued",
+      "ok": true,
+      "detail": "{\"status\": \"queued\", \"delivered\": 1, \"targets\": [\"sess_c5c17b9e98b11695\"]}"
+    },
+    {
+      "name": "mention_target_replied",
+      "ok": true,
+      "detail": "marker_seen=True"
+    },
+    {
+      "name": "pause",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pause_stops_relay",
+      "ok": true,
+      "detail": "before=9 after=9"
+    },
+    {
+      "name": "resume",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "resume_continues_relay",
+      "ok": true,
+      "detail": "delivery_count=10"
+    },
+    {
+      "name": "stop",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stop_ends_relay",
+      "ok": true,
+      "detail": "at_stop=10 after=10"
+    },
+    {
+      "name": "collaboration_ended",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no_uncertain_replay",
+      "ok": true,
+      "detail": "uncertain=0"
+    }
+  ],
+  "at": "2026-12-01T23:15:34+0800"
+}

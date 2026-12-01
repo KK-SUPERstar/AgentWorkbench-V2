@@ -1,0 +1,26 @@
+R2-G11: 系统诊断界面（进程/统计/崩溃）
+
+补齐 R2 能力对齐白名单最后 3 条（H6），门禁从
+`3 detected / 3 registered` 降到 **`0 detected / 0 registered`**，139 条路由全部有前端入口或显式豁免。
+
+新建 `frontend/lib/ui/dialogs/system_diagnostics_dialog.dart`，入口是设置页「后端进程」卡片的
+「系统诊断」按钮，一次 `Future.wait` 并行拉三个接口，分三个页签：
+
+- `GET /system/info`：PID / 父 PID / 监听地址 / 版本 / 就绪状态 / 启动时间 / 已运行时长 /
+  Migration 版本 / WS 客户端数 / 数据目录 / 日志目录。
+- `GET /system/stats`：会话数（含归档）/ 任务数 / WS 客户端 / 待发队列 / 丢弃事件数；
+  丢弃 > 0 时明确提示「实时视图可能缺帧，请到会话诊断回放核对」。
+- `GET /system/crash`：最近 50 条崩溃记录，事件名 + 时间 + side + session + 错误原文。
+
+三条失败路径都不伪装：接口报错显示「读取系统信息失败」+ 重试，页签内容写「不可用」，
+不退回全 0 统计，也不显示默认的「已就绪」。
+
+测试 `frontend/test/system_diagnostics_test.dart` 8 例，用 `MockClient` 顶在传输层，
+覆盖真实请求发出、字段渲染、时长换算、WS 丢弃警示、崩溃条目、空态、500 失败重试、
+以及从设置页按钮真的打开对话框。全量 Flutter 测试 74 例通过。
+
+门禁侧：白名单清空为 `[]`；`test_report_lists_exemptions_for_audit` 改成按清单长度断言
+（清空后不再要求打印空的 KNOWN GAP 段）；新增
+`test_empty_whitelist_still_rejects_new_gap`——白名单空了也不能关掉检查，把一条已接入路由
+改写成 `gap` 登记必须 FAIL。`pytest tests/test_feature_parity_gate.py` 26 例通过；
+`verify_parity_gate_negatives.py` 12 例 RESULT: PASS；`check_boundaries.py` RESULT: PASS。

@@ -1,0 +1,22 @@
+R2-G8: 补齐历史回放入口（工具调用 / 协作信号 / trace 反查日志）
+
+三条都在「事后可核对」这条线上，落点统一到会话诊断面板：
+
+- GET /sessions/{id}/tool-calls：新增页签「工具调用 (N)」，工具名 / 时间 / 状态 /
+  耗时 / 失败原因；空态说明只读对话不产生记录。
+- GET /sessions/{id}/signals：新增页签「协作信号 (N)」，对端名 / 状态 / 待投递数 /
+  最近事件与年龄 / stale 标记；空态说明单独会话永远是空的。
+- GET /system/logs/trace/{id}：失败轮次每行带「trace 日志」按钮，打开
+  TraceLogsDialog，按分类汇总并逐条列出时间 / 分类 / 事件 / 消息。
+
+面板从 3 页签扩到 5 页签，_load 用一次 Future.wait 并发拉五份数据；任一失败显示
+红色 banner 并可重试，不静默空列表。ApiClient 新增 sessionSignals / traceLogs。
+
+测试 frontend/test/session_replay_test.dart 7 例：打开即拉 tool-calls 与 signals；
+工具页签渲染工具名/状态/失败原因；工具空态；信号页签渲染对端、待投递数与 stale；
+信号空态；点 trace 日志按 t1 反查并显示分类汇总与两条记录；trace 空态。
+
+既有 test/session_diagnostics_test.dart 5 例仍全绿。
+门禁基线 12 -> 9（detected 9 / registered 9），RESULT: PASS；
+负例复核 12 例全 PASS；pytest test_feature_parity_gate.py 25 passed；
+flutter test 全量 54 passed。

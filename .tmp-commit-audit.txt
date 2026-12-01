@@ -1,0 +1,12 @@
+docs(audit): 群组与单独会话消息架构专项审计（后端侧，只读）
+
+- 结论：群组时间线没有独立消息实体，是运行时聚合成员 session 的 messages；
+  群组用两方 collaborations 承载 N 人
+- P0-1（已实测复现）：send_group_message 传 source_turn_id=None，去重 SQL 用
+  source_turn_id IS ?，SQLite 下 NULL IS NULL 成立 —— 用户连发两条给同一 Agent，
+  第二条被静默忽略，deliveries 只落一行
+- P0-2：群组时间线无独立实体，带来 500 条截断无分页、created_at 排序、无群组级
+  消息 ID、删成员 session 级联带走群组历史
+- P1：移除成员不取消其 queued 投递；用户消息与 delivery 无外键关联；
+  两方 collaboration 承载群组导致 initiator/partner 语义失真
+- 明确区分“设计使然”与“缺陷”，未验证项单独列出

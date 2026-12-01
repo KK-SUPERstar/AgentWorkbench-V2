@@ -1,0 +1,10 @@
+R3-B: A/B 文件信箱（.handoff）作为投递通道
+
+两条线跑在两个 worktree，没有共享聊天通道，靠投递文件交接。
+
+- .gitignore 忽略 .handoff/（本地通道，不入库）。
+- G:\AgentWorkbench\.handoff\B-to-A\ 由 B 写、A 只读；
+  .handoff\A-to-B\ 由 A 写、B 只读。
+- 规则写进 .handoff/README.md 与协议 §2.1：只投对方箱子、不改对方
+  worktree、文件名带日期与包号、同包修订在文件里追加。
+- 已放入 R3-KICKOFF-A.md 副本；A 用绝对路径读取，无需 merge 主树。

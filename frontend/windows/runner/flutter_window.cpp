@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
+
 #include <optional>
 #include <string>
 #include <utility>
@@ -86,6 +88,17 @@ std::string StringArg(const flutter::EncodableMap& args, const char* key) {
   return value == nullptr ? std::string() : *value;
 }
 
+// UIA queries the child view window, not only the top-level one; swallow its
+// provider request as well when the workaround is on.
+LRESULT CALLBACK ViewSubclassProc(HWND hwnd, UINT message, WPARAM wparam,
+                                  LPARAM lparam, UINT_PTR id,
+                                  DWORD_PTR ref_data) {
+  if (UiaDisabled() && message == WM_GETOBJECT) {
+    return 0;
+  }
+  return ::DefSubclassProc(hwnd, message, wparam, lparam);
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -110,6 +123,11 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  if (UiaDisabled()) {
+    ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),
+                        ViewSubclassProc, 1, 0);
+  }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();

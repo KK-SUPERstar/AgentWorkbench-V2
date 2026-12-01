@@ -1,0 +1,18 @@
+docs: 双线分工计划书（A 产品线 / B 治理线）
+
+按用户要求把 R3 拆成并行两线，各自成文：
+
+- docs/plan/R3-A-GROUP-PRODUCT-LINE.md（交给 Agent A）
+  工作目录 G:/AW-GROUP、分支 feature/group-collaboration、基点 d891e0e。
+  一期 5 个可验收结果：真实 2 Agent ≥5 轮接力、插话/@/暂停继续停止、WS
+  group 事件驱动刷新、失败三态不伪装、与 Scheduler/EventBus/Hook 契约成文。
+  含 6 个工作包、与 B 的接口契约、验收清单、风险与时间盒。
+
+- docs/plan/R3-B-GOVERNANCE-LINE.md（本会话执行）
+  主树只做验收与治理，不写 A 的功能代码。6 个工作包：建 worktree 并修订
+  AGENTS.md 的旧"单树"条款、每轮快照式验收流水线、门禁维护与防绕过、
+  Release 真实运行验收、CI 口径、文档与 r3-freeze 标签。含 A 提交进主树的
+  8 条准入与 4 项待用户拍板事项。
+
+两份计划书都基于今天的实测基线（routes 156 / gaps 0、pytest 443+1skip、
+flutter 84 / analyze 0、r2-freeze-20261201 -> 920360e），不写未验证的能力。

@@ -1,0 +1,29 @@
+前端功能: 客户端全局字号调节（85%–150%）
+
+设置页「外观」卡片新增两路独立缩放：全局字号（默认 100%）与等宽区域字号。
+
+实现只有**一个**缩放来源：`AppStore.fontScale`，经
+`applyGlobalTextScale` 注入 `MaterialApp.builder` 的 `MediaQuery.textScaler`。
+这样缩放参与布局（换行、行高、点击区域都跟着变），不是把渲染结果整体拉伸。
+原来写死的 `TextScaler.linear(1.0)`（Qt 迁移期的 13px 锁定）由用户偏好取代。
+
+- `AppStore`：新增 `fontScale` / `monoFontScale` 与 `previewFontScale` / `setFontScale`、
+  `previewMonoFontScale` / `setMonoFontScale`；拖动中只改内存并重绘，
+  松手（`onChangeEnd`）才落一次 `PUT /settings/font_scale`，
+  避免滑块每一帧都打一次接口。`loadPreferences` 读回两值，`saveLayout` 一并保存。
+- `AppStoreProvider`：InheritedWidget，让 `MaterialApp.builder` 之上也能拿到 store。
+- `MonoScope`：把等宽区域（输入框、代码/日志）的 `textScaler` 覆盖成
+  `monoFontScale`。`MediaQuery` 覆盖是绝对值替换，所以这里**不做除法也不做乘法**，
+  否则会出现 125% × 125% 的双重放大。
+- 设置页：「全局字号」「等宽区域字号」两个滑块（5% 一档）+ 「较小/标准/较大/特大」四档预设，
+  并说明缩放是参与布局的。
+
+顺带修掉一个真缺陷：设置页原先没有监听 store，改完字号后本页文字不重绘
+（`ListenableBuilder` 包住 ListView）。
+
+测试 `frontend/test/font_scale_test.dart` 7 例，用 `MockClient` 顶传输层：
+拖滑块真的发一次 `PUT /settings/font_scale` 且不逐帧发、点「特大」落 `1.50`、
+两路字号互不串、启动从后端读回 `1.25`/`0.85`、
+`MediaQuery.textScaler` 三档换算（13→13 / 13→19.5 / 20→17）、
+`MonoScope` 在全局 125% 下仍把等宽区锁在 100%、档位吸附与夹取。
+全量 Flutter 测试 80 例通过。
