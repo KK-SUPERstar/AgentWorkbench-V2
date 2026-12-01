@@ -1,0 +1,31 @@
+R3-B: 并行开发协议 + 准入检查脚本
+
+docs/plan/PARALLEL-DEV-PROTOCOL.md（新建）
+- 所有权表：G:\AW-GROUP 归 A 独占写入，主树归 B 只验收；豁免名单只
+  有 B 能动；r3-freeze 标签只有 B 能打。
+- 交接单模板（包号/提交/影响面/前置条件/自测数字/请验收项/已知边界），
+  没有交接单不验收。
+- 验收触发与 SLA：fast 10 分钟、full 40 分钟、紧急通道 15 分钟；
+  结论只有 PASS / FAIL，不写"基本可用"。
+- 里程碑 R3-M1（群组 UI 真实端到端）/ M2（体验与 WS）/ M3（契约成文）
+  / R3-FREEZE，出口条件写死。
+- 冲突由 A rebase，合并由 B 执行且合并后立刻 full 复跑。
+- 决策权划分（实现细节归 A；准入/豁免/合并/标签归 B；架构级与范围
+  变更归用户）。
+- 当前看板与违反协议的四条处理。
+
+scripts/check_admission.py（新建）
+- 在 git archive 出来的**提交快照**上跑，不在活树上跑（R2.6 的教训）。
+- fast：提交卫生（是否混入 artifacts/.tmp/密钥）、check_boundaries
+  --strict-size、flutter analyze。
+- full：追加快照内 pytest（独立 AGENT_WORKBENCH_DATA_DIR）、
+  flutter test、Windows Release 构建。
+- 前端检查只在 ref==HEAD 且代码无改动时执行，否则 SKIP 并写明原因，
+  绝不把"没跑"写成通过；SKIP 不计入 PASS 结论。
+- 输出 artifacts/audit/admission-<ref>-<ts>.json 作为证据。
+
+实测：在 808a8da 上 fast 跑通 —— hygiene PASS（2 files）、
+gate PASS（routes 156 / missing 0 / gaps 0 / exemptions 5），
+flutter-analyze 因主树有未提交改动按设计 SKIP。
+
+PROGRESS.md：当前状态补双线工作树与阶段说明。

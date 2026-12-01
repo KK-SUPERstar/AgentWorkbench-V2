@@ -1,0 +1,910 @@
+{
+  "turns": [
+    {
+      "id": "turn_b11cbd32c2d6a0e7",
+      "session_id": "sess_desktop_a",
+      "speaker": "桌面 Agent A",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T17:59:20.548+00:00"
+    },
+    {
+      "id": "turn_40ae24a03f11cddc",
+      "session_id": "sess_desktop_b",
+      "speaker": "桌面 Agent B",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T18:02:17.287+00:00"
+    },
+    {
+      "id": "turn_bc53557b030f72ae",
+      "session_id": "sess_desktop_b",
+      "speaker": "桌面 Agent B",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T18:08:11.635+00:00"
+    },
+    {
+      "id": "turn_4847e4e7275da23e",
+      "session_id": "sess_desktop_b",
+      "speaker": "桌面 Agent B",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T18:10:58.716+00:00"
+    },
+    {
+      "id": "turn_ce3ef3f47e8c07e7",
+      "session_id": "sess_56aba8994c2cda34",
+      "speaker": "监督 · Delivery Supervisor",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T18:11:50.811+00:00"
+    },
+    {
+      "id": "turn_2790d5d373edf721",
+      "session_id": "sess_56aba8994c2cda34",
+      "speaker": "监督 · Delivery Supervisor",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-29T21:42:39.045+00:00"
+    },
+    {
+      "id": "turn_c909a60bf34780fd",
+      "session_id": "sess_desktop_b",
+      "speaker": "桌面 Agent B",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T00:09:50.008+00:00"
+    },
+    {
+      "id": "turn_702bb9a4297db785",
+      "session_id": "sess_desktop_a",
+      "speaker": "桌面 Agent A",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T00:20:53.860+00:00"
+    },
+    {
+      "id": "turn_529bf7098713e1a6",
+      "session_id": "sess_31d0fb42a2929eea",
+      "speaker": "代码",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:39:24.409+00:00"
+    },
+    {
+      "id": "turn_0ca0540e2543ab62",
+      "session_id": "sess_c48d8e0dc59dd4eb",
+      "speaker": "监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:42:11.494+00:00"
+    },
+    {
+      "id": "turn_b197233a6eec7c2f",
+      "session_id": "sess_c48d8e0dc59dd4eb",
+      "speaker": "监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:42:50.457+00:00"
+    },
+    {
+      "id": "turn_32e2489ce607961b",
+      "session_id": "sess_c48d8e0dc59dd4eb",
+      "speaker": "监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:44:16.337+00:00"
+    },
+    {
+      "id": "turn_fa2431a10dd22f74",
+      "session_id": "sess_c48d8e0dc59dd4eb",
+      "speaker": "监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:47:18.334+00:00"
+    },
+    {
+      "id": "turn_976cd6cc6afc8b8d",
+      "session_id": "sess_850d19586f14726c",
+      "speaker": "新建会话",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T08:58:48.343+00:00"
+    },
+    {
+      "id": "turn_f29945fa95105090",
+      "session_id": "sess_850d19586f14726c",
+      "speaker": "新建会话",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:08:43.022+00:00"
+    },
+    {
+      "id": "turn_f4fd3e43fff97779",
+      "session_id": "sess_5e8078f61b416d8e",
+      "speaker": "codex",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:16:46.363+00:00"
+    },
+    {
+      "id": "turn_caa05426b01f49c4",
+      "session_id": "sess_850d19586f14726c",
+      "speaker": "新建会话",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:25:33.466+00:00"
+    },
+    {
+      "id": "turn_0ffc367ca2587ed0",
+      "session_id": "sess_c48d8e0dc59dd4eb",
+      "speaker": "监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:26:01.269+00:00"
+    },
+    {
+      "id": "turn_0bdce48e4194d6ff",
+      "session_id": "sess_5e8078f61b416d8e",
+      "speaker": "codex",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:33:14.200+00:00"
+    },
+    {
+      "id": "turn_abcf514c6505a2c0",
+      "session_id": "sess_84c2271bc89fe3b8",
+      "speaker": "CODEX-修改代码",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:37:05.804+00:00"
+    },
+    {
+      "id": "turn_d8fccc121ee3afc4",
+      "session_id": "sess_84c2271bc89fe3b8",
+      "speaker": "CODEX-修改代码",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:42:41.989+00:00"
+    },
+    {
+      "id": "turn_e448087b1d267ed3",
+      "session_id": "sess_84c2271bc89fe3b8",
+      "speaker": "CODEX-修改代码",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T09:53:42.709+00:00"
+    },
+    {
+      "id": "turn_912a0c8c499fc867",
+      "session_id": "sess_84c2271bc89fe3b8",
+      "speaker": "CODEX-修改代码",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:04:24.678+00:00"
+    },
+    {
+      "id": "turn_3a7c0d31bfffdd9b",
+      "session_id": "sess_850d19586f14726c",
+      "speaker": "新建会话",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:30:08.781+00:00"
+    },
+    {
+      "id": "turn_6b4131a9bb1f2741",
+      "session_id": "sess_63faef3f60ce7305",
+      "speaker": "监督 · 进度监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:32:59.394+00:00"
+    },
+    {
+      "id": "turn_2cf73df4953cc5cf",
+      "session_id": "sess_63faef3f60ce7305",
+      "speaker": "监督 · 进度监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:33:42.941+00:00"
+    },
+    {
+      "id": "turn_95326b79c90f784e",
+      "session_id": "sess_63faef3f60ce7305",
+      "speaker": "监督 · 进度监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:34:20.826+00:00"
+    },
+    {
+      "id": "turn_887d9c5dadfcc247",
+      "session_id": "sess_63faef3f60ce7305",
+      "speaker": "监督 · 进度监督",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:35:07.889+00:00"
+    },
+    {
+      "id": "turn_180911015f4668d6",
+      "session_id": "sess_84c2271bc89fe3b8",
+      "speaker": "CODEX-修改代码",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:37:29.102+00:00"
+    },
+    {
+      "id": "turn_6eeeaf60d8de0f08",
+      "session_id": "sess_31d0fb42a2929eea",
+      "speaker": "代码",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T10:57:10.806+00:00"
+    },
+    {
+      "id": "turn_099659c4b2b1b1a8",
+      "session_id": "sess_31d0fb42a2929eea",
+      "speaker": "代码",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T11:01:00.287+00:00"
+    },
+    {
+      "id": "turn_04ed995adeda9bfc",
+      "session_id": "sess_5699bd9d88afe135",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T11:42:41.741+00:00"
+    },
+    {
+      "id": "turn_f3f9cb7e88892122",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T12:11:23.039+00:00"
+    },
+    {
+      "id": "turn_9cfc94271e201746",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T12:15:00.646+00:00"
+    },
+    {
+      "id": "turn_c196a3d4029bcbbc",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T12:15:47.668+00:00"
+    },
+    {
+      "id": "turn_9fba9635a61295e8",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T12:31:24.730+00:00"
+    },
+    {
+      "id": "turn_bf897f54ab20f81d",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T12:47:16.879+00:00"
+    },
+    {
+      "id": "turn_d8fe0ef49f83c469",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T13:18:47.968+00:00"
+    },
+    {
+      "id": "turn_0d652060305c64c1",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T13:21:02.934+00:00"
+    },
+    {
+      "id": "turn_39d2c32f17601029",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T13:31:44.750+00:00"
+    },
+    {
+      "id": "turn_81e5c4766e272bd4",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T13:46:48.946+00:00"
+    },
+    {
+      "id": "turn_69fa89acbc4abf9d",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T14:00:19.526+00:00"
+    },
+    {
+      "id": "turn_fbf8a1c095ad168c",
+      "session_id": "sess_5699bd9d88afe135",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T14:09:04.696+00:00"
+    },
+    {
+      "id": "turn_1031fc40d05834d1",
+      "session_id": "sess_5699bd9d88afe135",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "interrupted",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T14:39:34.922+00:00"
+    },
+    {
+      "id": "turn_f0b9fae427bb4185",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T14:59:15.308+00:00"
+    },
+    {
+      "id": "turn_2b011953dbdb3e9e",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T15:01:27.841+00:00"
+    },
+    {
+      "id": "turn_45d0efd40342f072",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "interrupted",
+      "chain_depth": 0,
+      "created_at": "2026-11-30T15:07:18.112+00:00"
+    },
+    {
+      "id": "turn_b7eafc21ee2293da",
+      "session_id": "sess_41c06a5f768edcb3",
+      "speaker": "H2-验收-索引与读取提示",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T00:50:32.204+00:00"
+    },
+    {
+      "id": "turn_dc98bafd73535f76",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "interrupted",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:08:02.697+00:00"
+    },
+    {
+      "id": "turn_b2a3bfba85367e4e",
+      "session_id": "sess_5e81ef45d2d6ac0c",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:09:48.785+00:00"
+    },
+    {
+      "id": "turn_b4202a0607b1b1ff",
+      "session_id": "sess_5699bd9d88afe135",
+      "speaker": "deee",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:10:07.093+00:00"
+    },
+    {
+      "id": "turn_c3cea19b8b8df5f2",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:14:18.176+00:00"
+    },
+    {
+      "id": "turn_e39cb27ff95bf347",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:21.021+00:00"
+    },
+    {
+      "id": "turn_75b6873328600c00",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:24.202+00:00"
+    },
+    {
+      "id": "turn_deadec710ae4c32b",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:27.062+00:00"
+    },
+    {
+      "id": "turn_eae66c5e080408ef",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:30.415+00:00"
+    },
+    {
+      "id": "turn_582a6f264757b2e1",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:32.279+00:00"
+    },
+    {
+      "id": "turn_4590923de4340cce",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:34.104+00:00"
+    },
+    {
+      "id": "turn_5a218673a68c2652",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:35.144+00:00"
+    },
+    {
+      "id": "turn_a93ff269aa604868",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:37.157+00:00"
+    },
+    {
+      "id": "turn_c11cf78990fcc219",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:40.240+00:00"
+    },
+    {
+      "id": "turn_5d95615dca978c23",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:18:57.450+00:00"
+    },
+    {
+      "id": "turn_f269b175b2cbaedc",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:19:01.529+00:00"
+    },
+    {
+      "id": "turn_629b5a55c6521c34",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:19:02.405+00:00"
+    },
+    {
+      "id": "turn_8922ae3de8ea0d4e",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:19:11.473+00:00"
+    },
+    {
+      "id": "turn_8193f689918a73cd",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:19:28.433+00:00"
+    },
+    {
+      "id": "turn_02e47375bd219a50",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:23:13.366+00:00"
+    },
+    {
+      "id": "turn_10e79f065cbe1da2",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "interrupted",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:24:15.476+00:00"
+    },
+    {
+      "id": "turn_ab948573e93e7b02",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "interrupted",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:50:57.809+00:00"
+    },
+    {
+      "id": "turn_75bc6dcd3470e802",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "failed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T04:51:43.633+00:00"
+    },
+    {
+      "id": "turn_565ae88fa8d86ca2",
+      "session_id": "sess_f2af81c620c8f5a9",
+      "speaker": "doubao seed",
+      "trigger": "user",
+      "status": "cancelled",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T12:25:21.067+00:00"
+    },
+    {
+      "id": "turn_63dc7adc91371e27",
+      "session_id": "sess_db80781f05fa42bf",
+      "speaker": "xing free",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T14:36:50.888+00:00"
+    },
+    {
+      "id": "turn_676e1bb702b9d448",
+      "session_id": "sess_2d68fe58617124d3",
+      "speaker": "doubao seed 对话",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T15:11:52.119+00:00"
+    },
+    {
+      "id": "turn_59f84a82ffeec571",
+      "session_id": "sess_c5c17b9e98b11695",
+      "speaker": "xing free 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:12:20.646+00:00"
+    },
+    {
+      "id": "turn_198db46863bfa9b3",
+      "session_id": "sess_2d68fe58617124d3",
+      "speaker": "doubao seed 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 2,
+      "created_at": "2026-12-01T15:12:40.723+00:00"
+    },
+    {
+      "id": "turn_6262f03b533a70a0",
+      "session_id": "sess_c5c17b9e98b11695",
+      "speaker": "xing free 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 3,
+      "created_at": "2026-12-01T15:13:13.361+00:00"
+    },
+    {
+      "id": "turn_af29228d851c50ba",
+      "session_id": "sess_2d68fe58617124d3",
+      "speaker": "doubao seed 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 4,
+      "created_at": "2026-12-01T15:13:32.235+00:00"
+    },
+    {
+      "id": "turn_f2e6d89c18d514c6",
+      "session_id": "sess_c5c17b9e98b11695",
+      "speaker": "xing free 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 5,
+      "created_at": "2026-12-01T15:13:53.983+00:00"
+    },
+    {
+      "id": "turn_942dee54441e369b",
+      "session_id": "sess_2bfe7277fefdd4fb",
+      "speaker": "用户（真实 E2E）",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T15:13:59.557+00:00"
+    },
+    {
+      "id": "turn_533804eaccbee075",
+      "session_id": "sess_2d68fe58617124d3",
+      "speaker": "doubao seed 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:14:02.554+00:00"
+    },
+    {
+      "id": "turn_88f954d84e1fd38b",
+      "session_id": "sess_c5c17b9e98b11695",
+      "speaker": "xing free 对话",
+      "trigger": "delivery",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:14:21.697+00:00"
+    },
+    {
+      "id": "turn_7e92682da897a948",
+      "session_id": "sess_2bfe7277fefdd4fb",
+      "speaker": "用户（真实 E2E）",
+      "trigger": "user",
+      "status": "completed",
+      "chain_depth": 0,
+      "created_at": "2026-12-01T15:14:31.068+00:00"
+    },
+    {
+      "id": "turn_044d110eda8b6265",
+      "session_id": "sess_c5c17b9e98b11695",
+      "speaker": "xing free 对话",
+      "trigger": "delivery",
+      "status": "cancelled",
+      "chain_depth": 2,
+      "created_at": "2026-12-01T15:15:11.937+00:00"
+    },
+    {
+      "id": "turn_27ab2dbd6bf114fc",
+      "session_id": "sess_2d68fe58617124d3",
+      "speaker": "doubao seed 对话",
+      "trigger": "delivery",
+      "status": "cancelled",
+      "chain_depth": 6,
+      "created_at": "2026-12-01T15:15:14.808+00:00"
+    }
+  ],
+  "deliveries": [
+    {
+      "id": "dlv_33503d615720d300",
+      "sender_session_id": "sess_2d68fe58617124d3",
+      "recipient_session_id": "sess_c5c17b9e98b11695",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:12:17.427+00:00"
+    },
+    {
+      "id": "dlv_9f2553d40c4767b5",
+      "sender_session_id": "sess_c5c17b9e98b11695",
+      "recipient_session_id": "sess_2d68fe58617124d3",
+      "status": "completed",
+      "chain_depth": 2,
+      "created_at": "2026-12-01T15:12:37.482+00:00"
+    },
+    {
+      "id": "dlv_c8e454a1a51c6ed5",
+      "sender_session_id": "sess_2d68fe58617124d3",
+      "recipient_session_id": "sess_c5c17b9e98b11695",
+      "status": "completed",
+      "chain_depth": 3,
+      "created_at": "2026-12-01T15:13:10.198+00:00"
+    },
+    {
+      "id": "dlv_8786eef30de17619",
+      "sender_session_id": "sess_c5c17b9e98b11695",
+      "recipient_session_id": "sess_2d68fe58617124d3",
+      "status": "completed",
+      "chain_depth": 4,
+      "created_at": "2026-12-01T15:13:28.999+00:00"
+    },
+    {
+      "id": "dlv_6d57b775311f4217",
+      "sender_session_id": "sess_2d68fe58617124d3",
+      "recipient_session_id": "sess_c5c17b9e98b11695",
+      "status": "completed",
+      "chain_depth": 5,
+      "created_at": "2026-12-01T15:13:50.793+00:00"
+    },
+    {
+      "id": "dlv_934549eb983dd495",
+      "sender_session_id": "sess_2bfe7277fefdd4fb",
+      "recipient_session_id": "sess_2d68fe58617124d3",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:13:56.721+00:00"
+    },
+    {
+      "id": "dlv_0a64a7e9737439aa",
+      "sender_session_id": "sess_c5c17b9e98b11695",
+      "recipient_session_id": "sess_2d68fe58617124d3",
+      "status": "failed",
+      "chain_depth": 6,
+      "created_at": "2026-12-01T15:14:17.303+00:00"
+    },
+    {
+      "id": "dlv_bb80e2bdfd6d477a",
+      "sender_session_id": "sess_2bfe7277fefdd4fb",
+      "recipient_session_id": "sess_c5c17b9e98b11695",
+      "status": "completed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:14:19.211+00:00"
+    },
+    {
+      "id": "dlv_f3e217dee6671648",
+      "sender_session_id": "sess_2bfe7277fefdd4fb",
+      "recipient_session_id": "sess_2d68fe58617124d3",
+      "status": "failed",
+      "chain_depth": 1,
+      "created_at": "2026-12-01T15:14:28.612+00:00"
+    },
+    {
+      "id": "dlv_24a88444c48f0f1f",
+      "sender_session_id": "sess_2d68fe58617124d3",
+      "recipient_session_id": "sess_c5c17b9e98b11695",
+      "status": "failed",
+      "chain_depth": 2,
+      "created_at": "2026-12-01T15:15:08.435+00:00"
+    }
+  ],
+  "collaboration": {
+    "id": "collab_e82ba9c067bb8eda",
+    "status": "ended",
+    "delivery_count": 0,
+    "max_deliveries": 20
+  },
+  "groups": [
+    {
+      "id": "grp_e4d5954b880190a3",
+      "name": "agent 工作组",
+      "status": "active",
+      "max_rounds": 0,
+      "auto_relay": 1,
+      "ended_reason": null,
+      "session_id": "sess_f2af81c620c8f5a9",
+      "role": "user",
+      "speak_order": 0,
+      "member_name": "doubao seed"
+    },
+    {
+      "id": "grp_975ab77b4d865bcc",
+      "name": "R3-A1 真实接力群",
+      "status": "stopped",
+      "max_rounds": 0,
+      "auto_relay": 0,
+      "ended_reason": "用户停止群组",
+      "session_id": "sess_2bfe7277fefdd4fb",
+      "role": "user",
+      "speak_order": 0,
+      "member_name": "用户（真实 E2E）"
+    },
+    {
+      "id": "grp_e4d5954b880190a3",
+      "name": "agent 工作组",
+      "status": "active",
+      "max_rounds": 0,
+      "auto_relay": 1,
+      "ended_reason": null,
+      "session_id": "sess_db80781f05fa42bf",
+      "role": "speaker",
+      "speak_order": 1,
+      "member_name": "xing free"
+    },
+    {
+      "id": "grp_975ab77b4d865bcc",
+      "name": "R3-A1 真实接力群",
+      "status": "stopped",
+      "max_rounds": 0,
+      "auto_relay": 0,
+      "ended_reason": "用户停止群组",
+      "session_id": "sess_2d68fe58617124d3",
+      "role": "speaker",
+      "speak_order": 1,
+      "member_name": "doubao seed 对话"
+    },
+    {
+      "id": "grp_975ab77b4d865bcc",
+      "name": "R3-A1 真实接力群",
+      "status": "stopped",
+      "max_rounds": 0,
+      "auto_relay": 0,
+      "ended_reason": "用户停止群组",
+      "session_id": "sess_c5c17b9e98b11695",
+      "role": "speaker",
+      "speak_order": 2,
+      "member_name": "xing free 对话"
+    }
+  ]
+}

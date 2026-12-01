@@ -1,0 +1,8 @@
+docs(audit): P0 消息丢失修复方案定稿 —— 3 行改动，零迁移
+
+- 根因纠正：拦截来自 repositories.py:1105-1111 的 source_turn_id IS ? 查询
+  （SQLite 下 NULL IS NULL 为真），不是数据库唯一约束——实测直接插两行 NULL 源
+  均成功落库
+- 方案：仅对派生投递（source_turn_id 非空）去重；用户每次发言都应送达
+- 约定实施前的必做检查：grep 全部 bus.enqueue 调用点，确认无其他调用点依赖 NULL 去重
+- 含两条测试设计、影响面表、验收标准、明确不做的边界

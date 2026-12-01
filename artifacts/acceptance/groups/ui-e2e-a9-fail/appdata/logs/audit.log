@@ -1,0 +1,2 @@
+{"ts": "2026-12-01T16:06:59.714Z", "side": "backend", "cat": "audit", "event": "codex_account_read", "level": "info", "pid": 25596, "trace_id": "tr_7b87fba993fd9e0b", "span_id": "sp_6f319260", "session_id": null, "task_id": null, "turn_id": null, "home_mode": "shared", "ok": null}
+{"ts": "2026-12-01T16:07:38.214Z", "side": "backend", "cat": "audit", "event": "codex_account_read", "level": "info", "pid": 18636, "trace_id": "tr_14658f6b9d081431", "span_id": "sp_51ca9a0c", "session_id": null, "task_id": null, "turn_id": null, "home_mode": "shared", "ok": null}

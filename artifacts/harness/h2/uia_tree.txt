@@ -1,0 +1,3 @@
+﻿WINDOW: AgentWorkbench | class=FLUTTER_RUNNER_WIN32_WINDOW
+ControlType.Window name=[AgentWorkbench] id=[] rect=10,10,1,440x900
+  ControlType.Pane name=[FLUTTERVIEW] id=[] rect=18,41,1,424x861

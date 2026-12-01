@@ -1,0 +1,9 @@
+docs: R3 群组前端复核记录与 PROGRESS 更新
+
+- 新增 docs/audit/R3-GROUP-FRONTEND-VERIFY.md：记录 8a7bda0 交付时前端
+  未验证（实际 37 issues / 20 error，客户端编译不过）、9 项缺陷逐条修复、
+  修复后 analyze 0 / test 84 / pytest 443+1skip / 门禁 PASS / Release 真实
+  渲染群组页；并写明边界（真实库无群组数据，截图为空态；UI 未跑完整多轮
+  接力，接力语义由后端 25 项验收背书）。
+- R2.6-ACCEPTANCE.md §7.5 补后续：群组已由 8a7bda0 正式入库，门禁转 PASS。
+- PROGRESS.md 新增 R3 群组小节：提交链、回归数字、证据路径、清理结论。

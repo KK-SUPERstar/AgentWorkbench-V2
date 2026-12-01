@@ -1,0 +1,10 @@
+merge: 并入 A 线 R3 群组产品线（A1–A8 + A7，至 028e268）
+
+- 群组会话：Migration 13（agent_groups / group_members）、group_ops 确定性接力、
+  @定向 / 插话 / 暂停 / 继续 / 停止、deliveries 唯一约束与 turn 级去重
+- 前端：ChatScaffold 统一会话骨架、MessageTimeline 虚拟列表与贴底语义、
+  chat_cards 真实执行事件卡片、Markdown 表格、统一 ChatComposer、指标栏
+- A7：群组状态机四态（active/paused/stopped/ended）+ _finish_group 统一终态落库，
+  列表轮次走 store.groupProgressOf、按 status 三态渲染
+- 消除原 D1/D2 假指标：列表轮次 0/∞ → 真实 10/∞；stop 后「已暂停」→「已结束」
+- 与 B 线治理提交（协议 / 准入脚本 / 信箱 / 审计文档）无冲突，自动合并干净

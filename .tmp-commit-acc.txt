@@ -1,0 +1,6 @@
+docs(audit): R3 验收记录 —— M1 核心项通过，r3-freeze 暂不打
+
+- 合并 A 线至 028e268（e1f27fe），合并后五项全绿：pytest 451 / analyze 0 / test 96 / gate 157
+- D1/D2 在 Release 真实运行中消除：10/∞ 轮、已结束、手动接力，与 DB deliveries=10 对账
+- 如实记录未完成项：A9 滚动/失败态实测、A10 文档、ended_reason 机器码、_finish_group 幂等
+- 已知边界：CI 未真跑、群组详情页未目视、e2e 只覆盖两家供应商

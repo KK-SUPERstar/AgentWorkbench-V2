@@ -1,0 +1,20 @@
+R2-G9: 补齐 Supervisor 视角（会话绑定展示 / 单监督器告警）
+
+- GET /supervisors/sessions/{id}/supervisor：会话信息面板新增「监督者」块，
+  显示名称 / 模式 / 启停 / 审查目标数 / 是否自动暂停；未绑定则明说
+  「不会被自动审查，也不会产生告警」，不再让用户以为有审查。
+- GET /supervisors/{id}/alerts：监管页右侧详情在摘要下新增「该监督器告警 (N)」，
+  逐条列 severity + message，切换监督器时先清空再拉，失败显示「读取失败」
+  并给重试，不降级成 0 条冒充「没有告警」。
+
+后端告警字段是 severity（不是 level），新块按 severity 取色，level 只作兼容回退；
+全局流 alerts/all 与单监督器列表是两份口径，界面分开放，不互相顶替。
+
+测试：
+- session_info_test.dart 扩到 10 例（未绑定说明、绑定后名称/模式/目标数）。
+- supervision_alerts_test.dart 4 例：选中即拉自己的告警；全局流告警不冒充；
+  切换监督器换请求且不残留；读取失败显示错误并可重试。
+
+门禁基线 9 -> 7（detected 7 / registered 7），RESULT: PASS；
+负例复核 12 例全 PASS；pytest test_feature_parity_gate.py 25 passed；
+flutter test 全量 60 passed。

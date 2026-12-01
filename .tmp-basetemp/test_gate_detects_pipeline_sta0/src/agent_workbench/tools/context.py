@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+
+@dataclass
+class ActiveCollaboration:
+    collaboration_id: str
+    mode: str
+    self_session_id: str
+    peer_session_id: str
+    peer_name: str
+    allowed_targets: dict[str, str] = field(default_factory=dict)
+    send: Callable[[str, str], Awaitable[dict]] | None = None
+    finish: Callable[[str], Awaitable[dict]] | None = None
+
+
+@dataclass
+class SessionDeps:
+    session_id: str
+    session_name: str
+    workspace_root: Path | None
+    permissions: dict[str, bool]
+    attachments_dir: Path
+    max_output_chars: int = 20_000
+    default_command_timeout: float = 120.0
+    collaboration: ActiveCollaboration | None = None
+    peer_signals: Callable[[str | None], list[dict[str, Any]]] | None = None
+    memory_context: str = ""
+    memory_authorized: bool = False
+    side_effects: Any | None = None
+    turn_id: str | None = None
+    agent_id: str | None = None
+    read_advice: Callable[[dict[str, Any]], None] | None = None

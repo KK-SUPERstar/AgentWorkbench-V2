@@ -1,0 +1,211 @@
+......................................................................F. [ 17%]
+..........................FFFFF......................................... [ 35%]
+........................................................................ [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 88%]
+.............................................s...                        [100%]
+================================== FAILURES ===================================
+_____________ test_cancel_build_marks_state_and_releases_the_lock _____________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_cancel_build_marks_state_0')
+
+    @pytest.mark.asyncio
+    async def test_cancel_build_marks_state_and_releases_the_lock(tmp_path):
+        root = _root(tmp_path, files=600)
+        coordinator = IndexBuildCoordinator(_NullBus(), progress_interval=0.0)
+        index = fi.index_for(root)
+    
+        assert coordinator.schedule(root, "s1") is True
+        await asyncio.sleep(0.05)
+        await coordinator.close()
+    
+        state = coordinator.state_for(root)
+        assert state["building"] is False
+        assert state["phase"] == "cancelled"
+    
+        # The worker thread cannot be interrupted mid-walk; it must still release
+        # the update lock so the index stays usable afterwards.
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            result = await asyncio.to_thread(index.update, force=True)
+            if not result.throttled:
+                break
+            await asyncio.sleep(0.1)
+        else:
+>           pytest.fail("update lock was never released after cancellation")
+E           Failed: update lock was never released after cancellation
+
+tests\test_h2_hardening.py:154: Failed
+______________ test_partial_stream_interrupted_persists_partial _______________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_partial_stream_interrupte0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BF9058D8B0>
+
+    @pytest.mark.asyncio
+    async def test_partial_stream_interrupted_persists_partial(tmp_path, monkeypatch):
+        server, service, session, events = _open(
+            tmp_path, monkeypatch, scenario="partial_stream", params=FAST_RETRY,
+        )
+        try:
+            service.send_message(session.id, "hello")
+>           turn = await wait_terminal(service, session.id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_harness_interrupt.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+service = <agent_workbench.application.service.AppService object at 0x000001BF9061D0D0>
+session_id = 'sess_94131e54e0b9ce90', timeout = 15.0
+
+    async def wait_terminal(service: AppService, session_id: str, *, timeout: float = 15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            turns = service.repo.turns.list_by_session(session_id)
+            if turns and turns[-1].status in TERMINAL_STATUSES:
+                return turns[-1]
+            await asyncio.sleep(0.05)
+>       raise TimeoutError(f"turn for {session_id} did not reach a terminal status")
+E       TimeoutError: turn for sess_94131e54e0b9ce90 did not reach a terminal status
+
+tests\_harness_e2e.py:268: TimeoutError
+________________________ test_chunked_half_interrupted ________________________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_chunked_half_interrupted0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BF90DBA480>
+
+    @pytest.mark.asyncio
+    async def test_chunked_half_interrupted(tmp_path, monkeypatch):
+        server, service, session, events = _open(
+            tmp_path, monkeypatch, scenario="chunked_half", params=FAST_RETRY,
+        )
+        try:
+            service.send_message(session.id, "hello")
+>           turn = await wait_terminal(service, session.id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_harness_interrupt.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+service = <agent_workbench.application.service.AppService object at 0x000001BF90DB9EE0>
+session_id = 'sess_7608f937cd1dec6d', timeout = 15.0
+
+    async def wait_terminal(service: AppService, session_id: str, *, timeout: float = 15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            turns = service.repo.turns.list_by_session(session_id)
+            if turns and turns[-1].status in TERMINAL_STATUSES:
+                return turns[-1]
+            await asyncio.sleep(0.05)
+>       raise TimeoutError(f"turn for {session_id} did not reach a terminal status")
+E       TimeoutError: turn for sess_7608f937cd1dec6d did not reach a terminal status
+
+tests\_harness_e2e.py:268: TimeoutError
+____________________ test_tool_then_close_does_not_replay _____________________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_tool_then_close_does_not_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BF90E9D5E0>
+
+    @pytest.mark.asyncio
+    async def test_tool_then_close_does_not_replay(tmp_path, monkeypatch):
+        server, service, session, events = _open(
+            tmp_path, monkeypatch, scenario="tool_then_close",
+            params=FAST_RETRY, workspace=True,
+        )
+        try:
+            service.send_message(session.id, "hello")
+>           turn = await wait_terminal(service, session.id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_harness_interrupt.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+service = <agent_workbench.application.service.AppService object at 0x000001BF90E86C00>
+session_id = 'sess_50991acf15df4269', timeout = 15.0
+
+    async def wait_terminal(service: AppService, session_id: str, *, timeout: float = 15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            turns = service.repo.turns.list_by_session(session_id)
+            if turns and turns[-1].status in TERMINAL_STATUSES:
+                return turns[-1]
+            await asyncio.sleep(0.05)
+>       raise TimeoutError(f"turn for {session_id} did not reach a terminal status")
+E       TimeoutError: turn for sess_50991acf15df4269 did not reach a terminal status
+
+tests\_harness_e2e.py:268: TimeoutError
+_______________ test_guard_repeat_blocked_records_denied_result _______________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_guard_repeat_blocked_reco0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BF9063B320>
+
+    @pytest.mark.asyncio
+    async def test_guard_repeat_blocked_records_denied_result(tmp_path, monkeypatch):
+        guard = {"repeat_tool_threshold": 2}
+        server, service, session, events = _open(
+            tmp_path, monkeypatch, scenario="repeat_tool",
+            params=FAST_RETRY, workspace=True, guard=guard,
+        )
+        try:
+            service.send_message(session.id, "hello")
+>           turn = await wait_terminal(service, session.id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_harness_interrupt.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+service = <agent_workbench.application.service.AppService object at 0x000001BF90B33E30>
+session_id = 'sess_949811bb9fbe624e', timeout = 15.0
+
+    async def wait_terminal(service: AppService, session_id: str, *, timeout: float = 15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            turns = service.repo.turns.list_by_session(session_id)
+            if turns and turns[-1].status in TERMINAL_STATUSES:
+                return turns[-1]
+            await asyncio.sleep(0.05)
+>       raise TimeoutError(f"turn for {session_id} did not reach a terminal status")
+E       TimeoutError: turn for sess_949811bb9fbe624e did not reach a terminal status
+
+tests\_harness_e2e.py:268: TimeoutError
+_____________________ test_guard_disabled_passes_through ______________________
+
+tmp_path = WindowsPath('G:/AgentWorkbench/.tmp-basetemp3/test_guard_disabled_passes_thr0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001BF9063A0C0>
+
+    @pytest.mark.asyncio
+    async def test_guard_disabled_passes_through(tmp_path, monkeypatch):
+        guard = {"enabled": False}
+        server, service, session, events = _open(
+            tmp_path, monkeypatch, scenario="repeat_tool",
+            params=FAST_RETRY, workspace=True, guard=guard,
+        )
+        try:
+            service.send_message(session.id, "hello")
+>           turn = await wait_terminal(service, session.id)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_harness_interrupt.py:181: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+service = <agent_workbench.application.service.AppService object at 0x000001BF9061CD10>
+session_id = 'sess_cf307868bf635bf9', timeout = 15.0
+
+    async def wait_terminal(service: AppService, session_id: str, *, timeout: float = 15.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            turns = service.repo.turns.list_by_session(session_id)
+            if turns and turns[-1].status in TERMINAL_STATUSES:
+                return turns[-1]
+            await asyncio.sleep(0.05)
+>       raise TimeoutError(f"turn for {session_id} did not reach a terminal status")
+E       TimeoutError: turn for sess_cf307868bf635bf9 did not reach a terminal status
+
+tests\_harness_e2e.py:268: TimeoutError
+=========================== short test summary info ===========================
+FAILED tests/test_h2_hardening.py::test_cancel_build_marks_state_and_releases_the_lock
+FAILED tests/test_harness_interrupt.py::test_partial_stream_interrupted_persists_partial
+FAILED tests/test_harness_interrupt.py::test_chunked_half_interrupted - Timeo...
+FAILED tests/test_harness_interrupt.py::test_tool_then_close_does_not_replay
+FAILED tests/test_harness_interrupt.py::test_guard_repeat_blocked_records_denied_result
+FAILED tests/test_harness_interrupt.py::test_guard_disabled_passes_through - ...
+6 failed, 402 passed, 1 skipped in 6652.48s (1:50:52)

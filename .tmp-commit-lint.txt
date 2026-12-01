@@ -1,0 +1,23 @@
+Flutter lint 技术债清理: material_ui 迁移与 analyzer 归零
+
+`flutter analyze` 从 **72 issues** 降到 **0 issues**。本提交不含功能变更。
+
+主体是 Flutter 3.50 起的弃用：`package:flutter/material.dart` 已被
+`package:material_ui/material_ui.dart` 取代（pubspec 里 `material_ui: ^1.1.0` 早已声明，
+只是代码还在用旧入口）。48 个文件的 import 统一替换，逐个文件验证无符号缺失。
+
+其余逐条修掉的实际问题：
+
+- `radio`：`RadioListTile.groupValue` / `onChanged` 弃用 → 删除会话对话框改用
+  `RadioGroup` + `RadioListTile`（只有 value），仍是三选一 + 二次确认。
+- `backend_supervisor.dart`：`AttachedBackendSupervisor` 另立了 `_port` / `_token`
+  同名字段，遮蔽基类状态（`overridden_fields` + `annotate_overrides` ×2，
+  加上 `prefer_initializing_formals` ×2）。改为直接写父类字段——
+  这是一处真隐患：基类 `baseUrl` 与子类字段可能读到两份不同的值。
+- `shell.dart`：`WidgetsBinding.renderViewElement` 弃用 → `rootElement`。
+- `topology_canvas.dart`：`Matrix4.scale(double)` 弃用 → `scaleByDouble(x, y, z, w)`。
+- null-aware 集合元素：`if (x != null) key: x!` → `key: ?x`（`app_store`、`event_socket`、
+  `widgets.dart`、`main.dart`）。
+- 细节：未用的 import、未用的可选参数、`(_, __)` → `(_, _)`、多余的字符串插值花括号。
+
+验证：`flutter analyze` → No issues found；`flutter test` → 80 passed。

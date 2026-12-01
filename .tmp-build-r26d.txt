@@ -1,0 +1,2 @@
+Building Windows application...                                    32.6s
+√ Built build\windows\x64\runner\Release\agent_workbench_ui.exe

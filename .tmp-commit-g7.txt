@@ -1,0 +1,24 @@
+R2-G7: 补齐会话生命周期动作（详情 / 重命名 / 权限明细 / 恢复归档）
+
+新增 session_info_dialog.dart，从会话头部 Icons.info_outline 进入，覆盖四个
+此前无入口的接口：
+
+- GET /sessions/{id}：打开即拉，显示路由 / 模型 / Agent / 工作区 / 状态 / 最近更新。
+- PATCH /sessions/{id}：保存名称、切换记忆注入；只传变化字段，名称未变不发请求，
+  空名称直接拒绝，避免无意义的审计记录。
+- GET /sessions/{id}/permissions：权限布尔项 + 每条授权记录（凭据人 / 时间 /
+  是否撤销 / 原因），不再只从 /context 里顺带读一个布尔值。
+- POST /sessions/{id}/unarchive：仅归档会话显示；可选「同时恢复订阅」，
+  按勾选传 restore_subscriptions=true。
+
+ApiClient 新增 updateSession / sessionPermissions / unarchiveSession，路径写死，
+不用字符串拼接，门禁能静态看见。
+
+测试 frontend/test/session_info_test.dart 8 例：打开即两次 GET；改名发出 PATCH name
+并回调外部刷新；名称未变不发请求；空名称被拒绝；记忆开关发出 memory_enabled；
+归档会话按勾选带 restore_subscriptions=true；未归档不显示恢复按钮；
+读取 500 时显示错误并可从头部重试。
+
+门禁基线 16 -> 12（detected 12 / registered 12），RESULT: PASS；
+负例复核 12 例全 PASS；pytest test_feature_parity_gate.py 25 passed；
+flutter test 全量 47 passed。

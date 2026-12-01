@@ -1,0 +1,86 @@
+00:00 +0: loading G:/AgentWorkbench/frontend/test/agent_accounts_test.dart
+00:00 +0: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 选中 Agent 时真实读取详情并显示创建/更新时间
+00:01 +1: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +2: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +3: G:/AgentWorkbench/frontend/test/font_scale_test.dart: 拖动全局字号滑块，真的 PUT /settings/font_scale 并改 store
+00:02 +4: G:/AgentWorkbench/frontend/test/font_scale_test.dart: 拖动全局字号滑块，真的 PUT /settings/font_scale 并改 store
+00:02 +5: G:/AgentWorkbench/frontend/test/font_scale_test.dart: 拖动全局字号滑块，真的 PUT /settings/font_scale 并改 store
+00:02 +6: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 完结协作需要确认，确认后真的发出 finish 请求
+00:02 +7: G:/AgentWorkbench/frontend/test/group_chat_test.dart: @ 指定成员后发送，POST 真的带上 text 与 mention_session_ids
+00:02 +8: G:/AgentWorkbench/frontend/test/group_chat_test.dart: @ 指定成员后发送，POST 真的带上 text 与 mention_session_ids
+00:03 +9: G:/AgentWorkbench/frontend/test/group_chat_test.dart: @ 指定成员后发送，POST 真的带上 text 与 mention_session_ids
+00:03 +10: G:/AgentWorkbench/frontend/test/font_scale_test.dart: 点「特大」预设改变 store.fontScale 并持久化 1.50
+00:03 +11: G:/AgentWorkbench/frontend/test/markdown_text_test.dart: renders paragraph, heading, list, quote and code blocks
+00:03 +12: G:/AgentWorkbench/frontend/test/markdown_text_test.dart: renders paragraph, heading, list, quote and code blocks
+00:03 +13: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:03 +14: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +15: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +16: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +17: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +18: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +19: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +20: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 诊断面板会按会话作用域拉预算与用量
+00:04 +21: G:/AgentWorkbench/frontend/test/group_chat_test.dart: 新建群组走真实 POST /groups 并带上成员与会话角色
+00:05 +22: G:/AgentWorkbench/frontend/test/group_chat_test.dart: 新建群组走真实 POST /groups 并带上成员与会话角色
+00:05 +23: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 进入记忆页会拉取选中空间的详情并显示归属与状态
+00:05 +24: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 进入记忆页会拉取选中空间的详情并显示归属与状态
+00:06 +25: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 进入记忆页会拉取选中空间的详情并显示归属与状态
+00:06 +26: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:06 +27: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:06 +28: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:06 +29: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +30: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +31: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +32: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +33: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +34: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:07 +35: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:07 +36: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:07 +37: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:07 +38: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 非法 JSON 不发 PUT，并说明是哪一步失败
+00:07 +39: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 非法 JSON 不发 PUT，并说明是哪一步失败
+00:08 +40: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 非法 JSON 不发 PUT，并说明是哪一步失败
+00:08 +41: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 非法 JSON 不发 PUT，并说明是哪一步失败
+00:08 +42: G:/AgentWorkbench/frontend/test/harness_console_test.dart: 非法 JSON 不发 PUT，并说明是哪一步失败
+00:08 +43: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 工具调用页签显示工具名、状态与失败原因
+00:08 +44: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 工具调用页签显示工具名、状态与失败原因
+00:08 +45: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:08 +46: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:08 +47: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:08 +48: G:/AgentWorkbench/frontend/test/session_info_test.dart: 空名称被拒绝且不发请求
+00:08 +49: G:/AgentWorkbench/frontend/test/session_info_test.dart: 空名称被拒绝且不发请求
+00:08 +50: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 没有记忆文件时给出空态而不是空白列表
+00:09 +51: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 没有协作信号时说明单独会话永远是空的
+00:09 +52: G:/AgentWorkbench/frontend/test/status_bar_test.dart: building index shows scanned/total
+00:09 +53: G:/AgentWorkbench/frontend/test/status_bar_test.dart: building index shows scanned/total
+00:09 +54: G:/AgentWorkbench/frontend/test/status_bar_test.dart: building index shows scanned/total
+00:09 +55: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +56: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +57: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +58: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +59: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +60: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +61: G:/AgentWorkbench/frontend/test/session_info_test.dart: 归档会话可恢复，并按勾选带上 restore_subscriptions
+00:10 +62: G:/AgentWorkbench/frontend/test/supervision_alerts_test.dart: 选中监督器会拉取它自己的告警，而不是只依赖全局告警流
+00:10 +63: G:/AgentWorkbench/frontend/test/supervision_alerts_test.dart: 选中监督器会拉取它自己的告警，而不是只依赖全局告警流
+00:10 +64: G:/AgentWorkbench/frontend/test/supervision_alerts_test.dart: 选中监督器会拉取它自己的告警，而不是只依赖全局告警流
+00:11 +65: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 打开诊断即真实请求 info/stats/crash 三个接口
+00:11 +66: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 打开诊断即真实请求 info/stats/crash 三个接口
+00:11 +67: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +68: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +69: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +70: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +71: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +72: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:11 +73: G:/AgentWorkbench/frontend/test/widget_test.dart: shell building blocks render with the dark palette
+00:11 +74: G:/AgentWorkbench/frontend/test/widget_test.dart: shell building blocks render with the dark palette
+00:11 +75: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: WebSocket 有丢弃事件时给出警示而不是静默显示 0
+00:11 +76: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: WebSocket 有丢弃事件时给出警示而不是静默显示 0
+00:12 +77: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: WebSocket 有丢弃事件时给出警示而不是静默显示 0
+00:12 +78: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 用量来自后端聚合，不在前端估算
+00:12 +79: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 崩溃日志逐条显示事件名与错误内容
+00:12 +80: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 崩溃日志逐条显示事件名与错误内容
+00:12 +81: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 没有崩溃记录时明确说没有，不伪造条目
+00:12 +82: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 接口失败时显示错误并可重试，不渲染成空统计
+00:12 +83: G:/AgentWorkbench/frontend/test/system_diagnostics_test.dart: 设置页后端进程卡片可打开系统诊断
+00:13 +84: All tests passed!

@@ -1,0 +1,10 @@
+[PASS] baseline passes                        exit=0 (want 0) marker=- found=True
+[PASS] unclassified route                     exit=1 (want 1) marker=unclassified route found=True
+[PASS] user action without Flutter entry      exit=1 (want 1) marker=no Flutter entry found=True
+[PASS] wrong http method                      exit=1 (want 1) marker=manifest entry has no backend route found=True
+[PASS] exemption without reason               exit=1 (want 1) marker=exemption without reason found=True
+[PASS] user route disguised as internal       exit=1 (want 1) marker=does not fit path found=True
+[PASS] known gap growth                       exit=1 (want 1) marker=known gaps grew found=True
+[PASS] ui file without call                   exit=1 (want 1) marker=has no call found=True
+[PASS] critical event without consumer        exit=1 (want 1) marker=critical ws event has no consumer found=True
+RESULT: PASS

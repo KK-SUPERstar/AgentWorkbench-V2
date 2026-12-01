@@ -1,0 +1,130 @@
+G:\AgentWorkbench\.venv\Lib\site-packages\pytest_asyncio\plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+......................................................................FF [ 16%]
+....F................................................................... [ 33%]
+........................................................................ [ 49%]
+........................................................................ [ 66%]
+........................................................................ [ 82%]
+.......................................................................s [ 99%]
+...                                                                      [100%]
+================================== FAILURES ===================================
+______________________ test_equal_size_replacement_fails ______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-153/test_equal_size_replacement_fa0')
+
+    def test_equal_size_replacement_fails(tmp_path: Path):
+        """等量替换：删一条白名单、加一条新缺口，总数不变也必须失败。"""
+        root = _copy_tree(tmp_path)
+        path = _install_probe_route(root)
+    
+        def register(payload: dict) -> None:
+            payload["routes"].append(
+                {
+                    "method": "GET",
+                    "path": path,
+                    "kind": "status",
+                    "gap": "R2-G94",
+                    "stage": "H3",
+                    "gap_reason": "负例专用：作为被顶替掉的那条缺口",
+                }
+            )
+            payload["known_gaps"].append(
+                {
+                    "method": "GET",
+                    "path": path,
+                    "gap": "R2-G94",
+                    "stage": "H3",
+                    "reason": "负例专用：作为被顶替掉的那条缺口",
+                }
+            )
+    
+        _patch_manifest(root, register)
+>       assert _evaluate(root).passed, "登记齐全时应该通过，否则等量替换没有起点"
+E       AssertionError: 登记齐全时应该通过，否则等量替换没有起点
+E       assert False
+E        +  where False = Report(routes=[Route(method='GET', path='/', file='src/agent_workbench/api/app.py', line=111), Route(method='GET', pat...                       H3    负例专用：作为被顶替掉的那条缺口'], new_gaps=[], stale_gaps=[], known_gap_count=1, registered_gap_count=1).passed
+E        +    where Report(routes=[Route(method='GET', path='/', file='src/agent_workbench/api/app.py', line=111), Route(method='GET', pat...                       H3    负例专用：作为被顶替掉的那条缺口'], new_gaps=[], stale_gaps=[], known_gap_count=1, registered_gap_count=1) = _evaluate(WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-153/test_equal_size_replacement_fa0'))
+
+tests\test_feature_parity_gate.py:301: AssertionError
+______________________ test_fixed_gap_reappearing_fails _______________________
+
+tmp_path = WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-153/test_fixed_gap_reappearing_fai0')
+
+    def test_fixed_gap_reappearing_fails(tmp_path: Path):
+        """「修好了」不能靠删白名单实现：路由还是缺口时删掉登记，就等于让回归隐形。"""
+        root = _copy_tree(tmp_path)
+        path = _install_probe_route(root)
+    
+        def register_then_drop(payload: dict) -> None:
+            payload["routes"].append(
+                {
+                    "method": "GET",
+                    "path": path,
+                    "kind": "status",
+                    "gap": "R2-G96",
+                    "stage": "H3",
+                    "gap_reason": "负例专用：登记为缺口后立刻删掉白名单",
+                }
+            )
+            payload["known_gaps"].append(
+                {
+                    "method": "GET",
+                    "path": path,
+                    "gap": "R2-G96",
+                    "stage": "H3",
+                    "reason": "负例专用：登记为缺口后立刻删掉白名单",
+                }
+            )
+    
+        _patch_manifest(root, register_then_drop)
+>       assert _evaluate(root).passed, "登记齐全时应该通过，否则负例没有起点"
+E       AssertionError: 登记齐全时应该通过，否则负例没有起点
+E       assert False
+E        +  where False = Report(routes=[Route(method='GET', path='/', file='src/agent_workbench/api/app.py', line=111), Route(method='GET', pat...                     H3    负例专用：登记为缺口后立刻删掉白名单'], new_gaps=[], stale_gaps=[], known_gap_count=1, registered_gap_count=1).passed
+E        +    where Report(routes=[Route(method='GET', path='/', file='src/agent_workbench/api/app.py', line=111), Route(method='GET', pat...                     H3    负例专用：登记为缺口后立刻删掉白名单'], new_gaps=[], stale_gaps=[], known_gap_count=1, registered_gap_count=1) = _evaluate(WindowsPath('C:/Users/admin/AppData/Local/Temp/pytest-of-admin/pytest-153/test_fixed_gap_reappearing_fai0'))
+
+tests\test_feature_parity_gate.py:362: AssertionError
+___________________ test_report_lists_exemptions_for_audit ____________________
+
+    def test_report_lists_exemptions_for_audit():
+        result = _run()
+>       assert result.returncode == 0, result.stdout
+E       AssertionError: routes: 156  flutter calls: 157  known gaps: 0 detected / 0 registered
+E         missing routes: 0  missing pages: 0  missing event consumers: 0  exemptions: 5
+E           -- EXEMPTION
+E             internal  GET /                                                backend          根路由只返回服务自描述（name/version/docs），前端不消费
+E             health    GET /system/health                                   shell            健康检查由 ApiClient.health 轮询，没有独立页面
+E             internal  POST /system/heartbeat                               backend          后端 supervisor 心跳写入，前端不参与
+E             internal  POST /system/shutdown                                shell            应用退出时由 shell 触发后端关闭，不属于用户可见能力
+E             internal  POST /tasks                                          runtime          任务只由 Agent 协作链创建，用户不直接建任务
+E           -- VIOLATION
+E             unclassified route: GET /groups (src/agent_workbench/api/routers/groups.py:27)
+E             unclassified route: POST /groups (src/agent_workbench/api/routers/groups.py:38)
+E             unclassified route: DELETE /groups/{} (src/agent_workbench/api/routers/groups.py:82)
+E             unclassified route: GET /groups/{} (src/agent_workbench/api/routers/groups.py:53)
+E             unclassified route: PATCH /groups/{} (src/agent_workbench/api/routers/groups.py:61)
+E             unclassified route: POST /groups/{}/archive (src/agent_workbench/api/routers/groups.py:75)
+E             unclassified route: POST /groups/{}/members (src/agent_workbench/api/routers/groups.py:89)
+E             unclassified route: DELETE /groups/{}/members/{} (src/agent_workbench/api/routers/groups.py:96)
+E             unclassified route: GET /groups/{}/messages (src/agent_workbench/api/routers/groups.py:117)
+E             unclassified route: POST /groups/{}/messages (src/agent_workbench/api/routers/groups.py:127)
+E             unclassified route: POST /groups/{}/pause (src/agent_workbench/api/routers/groups.py:149)
+E             unclassified route: GET /groups/{}/progress (src/agent_workbench/api/routers/groups.py:170)
+E             unclassified route: POST /groups/{}/resume (src/agent_workbench/api/routers/groups.py:156)
+E             unclassified route: POST /groups/{}/speak-order (src/agent_workbench/api/routers/groups.py:103)
+E             unclassified route: POST /groups/{}/start (src/agent_workbench/api/routers/groups.py:142)
+E             unclassified route: POST /groups/{}/stop (src/agent_workbench/api/routers/groups.py:163)
+E             unclassified route: POST /groups/{}/workspace (src/agent_workbench/api/routers/groups.py:110)
+E         RESULT: FAIL (17 violations)
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['G:\\AgentWorkbench\\.venv\\Scripts\\python.exe', 'G:\\AgentWorkbench\\scripts\\check_feature_p... POST /groups/{}/workspace (src/agent_workbench/api/routers/groups.py:110)\nRESULT: FAIL (17 violations)\n', stderr='').returncode
+
+tests\test_feature_parity_gate.py:448: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_feature_parity_gate.py::test_equal_size_replacement_fails
+FAILED tests/test_feature_parity_gate.py::test_fixed_gap_reappearing_fails - ...
+FAILED tests/test_feature_parity_gate.py::test_report_lists_exemptions_for_audit
+3 failed, 431 passed, 1 skipped in 192.88s (0:03:12)

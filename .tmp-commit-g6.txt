@@ -1,0 +1,26 @@
+R2-G6: 补齐记忆运维入口（空间详情 / 跨空间检索 / 记忆文件总览）
+
+三个真实缺口，全部绑定到现有页面，不新建空页面：
+
+- GET /memory/spaces/{id}：选中空间时拉详情，pills 下补「状态 / 归属 / 创建」；
+  切换空间先清空再取，不残留上一空间的值。
+- GET /memory/search?q=：条目搜索框提交时同时打全库检索，命中块显示
+  「跨空间命中 N 条」，点击跳到所属空间。行内过滤（按 space_id）与全库检索
+  分开显示，不合并成一个列表冒充结果。
+- GET /memory/files：新增第 6 个页签「文件」，列出 scope · 字数 · 首行摘要，
+  点「打开」复用 MemoryFileDialog。
+
+同时纠正一处误登记：POST /memory/archives/{id}/import 被写成缺口，但
+session_dialogs.dart 一直在调用（body {'target_scope': ...}）。门禁看不见是因为
+manifest 写了 gap 字段就无条件计入。改为 ui 绑定后门禁报 baseline gap no longer
+detected，确认有调用证据，已从白名单删除。
+
+测试 frontend/test/memory_ops_test.dart 7 例，MockClient 顶在传输层（URL、query、
+JSON 解码走生产代码），证明用户操作真的发出对应请求：
+进入页面请求默认空间详情 / 切空间换详情且不残留 / 搜索发出带 q 的 GET 并渲染命中 /
+点命中跳空间并清空命中块 / 文件页签列文件与字数 / 打开 scope 进入对话框读回内容 /
+无文件给空态。
+
+门禁基线 20 -> 16（detected 16 / registered 16），RESULT: PASS；
+负例复核 12 例全 PASS；pytest test_feature_parity_gate.py 25 passed；
+flutter test 全量 39 passed。

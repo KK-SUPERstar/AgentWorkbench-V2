@@ -1,0 +1,276 @@
+"""Request bodies for the REST surface.
+
+Kept intentionally close to ``AppService`` signatures: the transport layer must
+not invent business rules. Validation here is shape-only; semantic checks stay
+in the service so both Qt UI and REST clients get identical errors.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class ModelPayload(BaseModel):
+    id: str | None = None
+    display_name: str = ""
+    provider: str = "openai-compatible"
+    base_url: str = ""
+    model_id: str = ""
+    context_limit: int = 128_000
+    max_output: int = 8_192
+    timeout_s: float = 180.0
+    params: dict[str, Any] = Field(default_factory=dict)
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+    enabled: bool = True
+    api_key: str | None = None
+
+
+class ProbePayload(BaseModel):
+    model: ModelPayload
+    api_key: str | None = None
+
+
+class AgentPayload(BaseModel):
+    name: str
+    model_config_id: str = ""
+    role: str = "worker"
+    description: str = ""
+    system_prompt: str = ""
+    tool_policy: dict[str, Any] | None = None
+    permissions: dict[str, bool] | None = None
+    default_workspace: str | None = None
+    adapter_type: str = "pydantic_ai"
+    memory_scope: str = "session"
+
+
+class AgentPatch(BaseModel):
+    name: str | None = None
+    model_config_id: str | None = None
+    role: str | None = None
+    description: str | None = None
+    system_prompt: str | None = None
+    tool_policy: dict[str, Any] | None = None
+    permissions: dict[str, bool] | None = None
+    default_workspace: str | None = None
+    adapter_type: str | None = None
+    memory_scope: str | None = None
+    enabled: bool | None = None
+
+
+class SessionPayload(BaseModel):
+    name: str = ""
+    model_config_id: str | None = None
+    workspace_path: str | None = None
+    system_prompt: str = ""
+    permissions: dict[str, bool] | None = None
+    memory_enabled: bool = False
+    adapter_type: str | None = None
+    web_account_id: str | None = None
+    agent_id: str | None = None
+    session_overrides: dict[str, Any] | None = None
+    tool_policy: dict[str, Any] | None = None
+    memory_scope: str | None = None
+    allow_permission_elevation: bool = False
+
+
+class SessionPatch(BaseModel):
+    name: str | None = None
+    model_config_id: str | None = None
+    workspace_path: str | None = None
+    system_prompt: str | None = None
+    permissions: dict[str, bool] | None = None
+    memory_enabled: bool | None = None
+    adapter_type: str | None = None
+    agent_id: str | None = None
+    session_overrides: dict[str, Any] | None = None
+    tool_policy: dict[str, Any] | None = None
+    memory_scope: str | None = None
+
+
+class MessagePayload(BaseModel):
+    text: str
+
+
+class WorkspacePayload(BaseModel):
+    workspace_path: str | None = None
+    reason: str | None = None
+
+
+class PermissionPayload(BaseModel):
+    permission: str
+
+
+class SubscriptionPayload(BaseModel):
+    collaboration_id: str
+    source_session_ids: list[str] | None = None
+    event_kinds: list[str] | None = None
+    filters: dict[str, Any] | None = None
+    trigger_mode: str = "observe"
+    wake_authorized: bool = False
+    batch_window_ms: int = 1000
+    max_events_per_wake: int = 20
+    max_wakes_per_minute: int = 6
+    cooldown_s: int = 10
+    max_chain_depth: int = 8
+    max_inbox_pending: int = 500
+    priority: int = 0
+    expires_at: str | None = None
+
+
+class SubscriptionPatch(BaseModel):
+    enabled: bool
+
+
+class CollaborationPayload(BaseModel):
+    member_session_ids: list[str]
+    mode: str = "relay"
+    direction: str = "one_way"
+    edges: list[dict[str, Any]] | None = None
+    initiator_session_id: str | None = None
+    partner_session_id: str | None = None
+    task_id: str | None = None
+    objective: str = ""
+    max_deliveries: int = 20
+    stop_condition: str | None = None
+    budget: dict[str, Any] | None = None
+
+
+class GroupCreatePayload(BaseModel):
+    name: str
+    objective: str = ""
+    member_session_ids: list[str]
+    roles: dict[str, str] = Field(default_factory=dict)
+    workspace_path: str | None = None
+    max_rounds: int = 0
+    budget: dict[str, Any] | None = None
+
+
+class GroupUpdatePayload(BaseModel):
+    name: str | None = None
+    objective: str | None = None
+    speak_policy: str | None = None
+    max_rounds: int | None = None
+    auto_relay: bool | None = None
+
+
+class GroupMemberPayload(BaseModel):
+    session_id: str
+    role: str = "speaker"
+
+
+class GroupReorderPayload(BaseModel):
+    ordered_session_ids: list[str]
+
+
+class GroupWorkspacePayload(BaseModel):
+    workspace_path: str | None = None
+
+
+class GroupMessagePayload(BaseModel):
+    sender_session_id: str
+    text: str
+    mention_session_ids: list[str] = Field(default_factory=list)
+
+
+class TaskPayload(BaseModel):
+    title: str
+    goal: str = ""
+    owner_session_id: str | None = None
+    session_ids: list[str] | None = None
+    constraints: dict[str, Any] | None = None
+    budget: dict[str, Any] | None = None
+    acceptance: dict[str, Any] | None = None
+    status: str = "draft"
+
+
+class TaskResumePayload(BaseModel):
+    budget_action: str | None = None
+    budget_percent: int = 50
+
+
+class ResolveDeliveryPayload(BaseModel):
+    action: str
+    note: str | None = None
+    force: bool = False
+
+
+class ResolveVerificationPayload(BaseModel):
+    status: str
+    note: str | None = None
+
+
+class SupervisorPayload(BaseModel):
+    model: dict[str, Any] | None = None
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class SupervisorQuestionPayload(BaseModel):
+    question: str
+    target_session_id: str | None = None
+
+
+class MemorySpacePayload(BaseModel):
+    kind: str
+    owner_id: str | None = None
+    name: str | None = None
+    workgroup_id: str | None = None
+
+
+class MemoryEntryPayload(BaseModel):
+    space_id: str
+    title: str = ""
+    content: str
+    kind: str = "note"
+    source: str = "auto"
+    contributed_session_id: str | None = None
+    entry_id: str | None = None
+    actor_session_id: str | None = None
+
+
+class MemoryGrantPayload(BaseModel):
+    session_id: str
+    space_id: str
+    permission: str
+    mode: str
+    ttl_seconds: int | None = None
+    reason: str | None = None
+
+
+class MemoryInheritPayload(BaseModel):
+    from_space: str
+    to_space: str
+    entry_ids: list[str] | None = None
+    mode: str = "inherit"
+
+
+class MemoryMemberPayload(BaseModel):
+    session_id: str
+    role: str = "member"
+
+
+class MemoryFilePayload(BaseModel):
+    content: str
+    name: str = "MEMORY.md"
+
+
+class SettingPayload(BaseModel):
+    value: str
+
+
+class WebAccountPayload(BaseModel):
+    label: str
+    url: str
+    platform: str = "open-webui"
+    user_data_dir: str | None = None
+
+
+class HarnessSettingPayload(BaseModel):
+    key: str
+    value: Any
+
+
+class ConnectPayload(BaseModel):
+    url: str
+    token: str | None = None

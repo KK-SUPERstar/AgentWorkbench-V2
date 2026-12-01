@@ -1,0 +1,17 @@
+R2.6 联合验收: 冻结 R2 并补字号真实交互探针
+
+- 新增 --probe=font 探针: 启动后走生产路径 setFontScale(1.25) 触发
+  PUT /settings/font_scale，再用 ApiClient.setting('font_scale') 回读后端，
+  内存值与后端值同时写入 ui_probe.json（实测 1.25 / "1.25" 一致），
+  配 page5.png 证明界面文字真实放大。
+- ui_ready.json 的 tree_* 字段补注释: Element.toStringDeep() 在 Release
+  下被裁剪必为空，该组字段仅 debug/profile 有意义，Release 的已渲染证据
+  是 render_size + pageN.json(width/height/bytes) + 截图。
+- 新增 docs/audit/R2.6-ACCEPTANCE.md: 门禁 0/0、pytest 434+1skip、
+  flutter 80 passed / analyze 0、Release 构建与真实运行参数、CI 未远端
+  触发的如实说明、tree_* 局限、未提交的 R3 群组改动边界。
+- PROGRESS.md 更正"当前状态"（分支、运行方式已迁 Flutter），并补
+  Flutter 迁移 R2 章节。
+
+门禁: feature parity routes 139 / missing 0 / gaps 0 / exemptions 5,
+RESULT: PASS; size service 201 / worker 473 / manager 465 全部 within baseline.

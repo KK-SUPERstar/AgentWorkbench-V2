@@ -1,0 +1,58 @@
+00:00 +0: loading G:/AgentWorkbench/frontend/test/agent_accounts_test.dart
+00:00 +0: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 选中 Agent 时真实读取详情并显示创建/更新时间
+00:01 +1: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +2: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +3: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +3: G:/AgentWorkbench/frontend/test/probe_scaling_test.dart: probe: explicit fontSize vs MediaQuery textScaler
+height@1.0=16.0 height@1.5=24.0 ratio=1.500
+00:01 +4: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +5: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:02 +6: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 进入记忆页会拉取选中空间的详情并显示归属与状态
+00:02 +7: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 进入记忆页会拉取选中空间的详情并显示归属与状态
+00:02 +8: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:02 +9: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:02 +10: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:02 +11: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:02 +12: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +13: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +14: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +15: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +16: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +17: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +18: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +19: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:03 +20: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:04 +21: G:/AgentWorkbench/frontend/test/session_info_test.dart: 打开面板即请求会话详情与权限明细
+00:04 +22: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:04 +23: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:05 +24: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +25: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +26: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +27: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +28: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +29: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +30: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +31: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +32: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +33: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +34: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +35: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +36: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 打开诊断面板会同时拉取工具调用与协作信号
+00:05 +37: G:/AgentWorkbench/frontend/test/session_info_test.dart: 空名称被拒绝且不发请求
+00:05 +38: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:05 +39: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +40: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +41: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +42: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +43: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +44: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +45: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +46: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +47: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +48: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:06 +49: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 从失败轮次点 trace 日志会按 trace id 反查并显示全部分类
+00:07 +50: G:/AgentWorkbench/frontend/test/session_replay_test.dart: 从失败轮次点 trace 日志会按 trace id 反查并显示全部分类
+00:07 +51: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 用量来自后端聚合，不在前端估算
+00:07 +52: G:/AgentWorkbench/frontend/test/session_replay_test.dart: trace 没有记录时给出空态而不是空白
+00:07 +53: G:/AgentWorkbench/frontend/test/session_replay_test.dart: trace 没有记录时给出空态而不是空白
+00:07 +54: All tests passed!

@@ -1,0 +1,46 @@
+{
+  "ref": "028e2682c890b98e0de2d67c7a0d602689acdda9",
+  "mode": "full",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "name": "hygiene",
+      "status": "PASS",
+      "detail": "3 files",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "name": "gate",
+      "status": "PASS",
+      "detail": "feature parity: routes 157  missing entries 0  known gaps 0 detected / 0 registered  exemptions 5",
+      "cmd": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe scripts/check_boundaries.py --strict-size",
+      "returncode": 0,
+      "seconds": 3.0
+    },
+    {
+      "name": "pytest",
+      "status": "PASS",
+      "detail": "451 passed, 1 skipped in 298.50s (0:04:58)",
+      "cmd": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe -m pytest -q",
+      "returncode": 0,
+      "seconds": 302.5
+    },
+    {
+      "name": "flutter-analyze",
+      "status": "PASS",
+      "detail": "[临时树 aw-fe-028e2682] No issues found! (ran in 4.2s)",
+      "cmd": "G:\\AgentWorkbench\\.tools\\flutter\\bin\\flutter.bat analyze",
+      "returncode": 0,
+      "seconds": 9.8
+    },
+    {
+      "name": "flutter-test",
+      "status": "PASS",
+      "detail": "[临时树 aw-fe-028e2682] 00:15 +96: All tests passed!",
+      "cmd": "G:\\AgentWorkbench\\.tools\\flutter\\bin\\flutter.bat test",
+      "returncode": 0,
+      "seconds": 35.5
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+feat(frontend): Agent 归档走确定路由，账号占用提前提示（R2-G5）
+
+Agent 归档原本「有按钮但门禁看不见」：agent_dialog 用三元拼
+'/agents/${id}/${restore ? unarchive : archive}'，静态解析不出唯一路由，
+只能在 dynamic_calls 里登记成例外。
+
+- 拆成 ApiClient.archiveAgent / unarchiveAgent 两个写死路径的方法，
+  dynamic_calls 里的 agents 例外随之删除，门禁重新能看见这两条
+- GET /agents/{id}：详情面板补「创建 / 更新」，不再只信列表字段
+- GET /web-accounts/{id}/busy：账号列表逐条标「占用中」；删除占用中的
+  账号先弹确认，说明删掉后该会话的 Web 能力会失效
+
+测试 agent_accounts_test.dart（5 例）：选中即请求详情；归档与取消归档各自
+命中对应路由；占用状态来自后端逐条查询；删除占用账号在确认前不发 DELETE，
+确认后才发。
+
+顺带把两条依赖「/web-accounts/{id}/busy 仍是缺口」的负例改成注入探针路由，
+补缺口不再需要改测试。
+
+门禁：四条缺口从 known_gaps 删除并绑定对话框，20 detected / 20 registered，
+独立负例复核 12 例仍全绿。

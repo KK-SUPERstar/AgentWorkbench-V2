@@ -1,0 +1,30 @@
+{
+  "ref": "c270158c578fe414dd4337e33265481700d388bf",
+  "mode": "fast",
+  "verdict": "PASS",
+  "checks": [
+    {
+      "name": "hygiene",
+      "status": "PASS",
+      "detail": "3 files",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "name": "gate",
+      "status": "PASS",
+      "detail": "feature parity: routes 156  missing entries 0  known gaps 0 detected / 0 registered  exemptions 5",
+      "cmd": "G:\\AgentWorkbench\\.venv\\Scripts\\python.exe scripts/check_boundaries.py --strict-size",
+      "returncode": 0,
+      "seconds": 2.0
+    },
+    {
+      "name": "flutter-analyze",
+      "status": "PASS",
+      "detail": "No issues found! (ran in 3.2s)",
+      "cmd": "G:\\AgentWorkbench\\.tools\\flutter\\bin\\flutter.bat analyze",
+      "returncode": 0,
+      "seconds": 7.6
+    }
+  ]
+}

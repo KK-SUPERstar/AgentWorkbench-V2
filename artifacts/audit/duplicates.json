@@ -1,0 +1,482 @@
+{
+  "func:read_file": [
+    "mcp_server.py:read_file@102",
+    "api\\routers\\memory.py:read_file@259"
+  ],
+  "func:write_file": [
+    "mcp_server.py:write_file@118",
+    "tools\\workspace_tools.py:write_file@162",
+    "api\\routers\\memory.py:write_file@266"
+  ],
+  "func:run_command": [
+    "mcp_server.py:run_command@148",
+    "tools\\workspace_tools.py:run_command@216"
+  ],
+  "func:main": [
+    "mcp_server.py:main@179",
+    "web_profile_cli.py:main@106",
+    "api\\server.py:main@246"
+  ],
+  "method:set_event_handler": [
+    "adapters\\base.py:AgentAdapter.set_event_handler@30",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.set_event_handler@68"
+  ],
+  "method:connection_state": [
+    "adapters\\base.py:AgentAdapter.connection_state@34",
+    "adapters\\codex_native.py:CodexNativeAdapter.connection_state@242",
+    "adapters\\web_agent.py:WebAgentAdapter.connection_state@81"
+  ],
+  "method:send_message": [
+    "adapters\\base.py:AgentAdapter.send_message@47",
+    "adapters\\codex_native.py:CodexNativeAdapter.send_message@219",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.send_message@101",
+    "adapters\\web_agent.py:WebAgentAdapter.send_message@61",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.send_message@229",
+    "application\\service.py:AppService.send_message@685"
+  ],
+  "method:wait_for_completion": [
+    "adapters\\base.py:AgentAdapter.wait_for_completion@51",
+    "adapters\\codex_native.py:CodexNativeAdapter.wait_for_completion@228",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.wait_for_completion@254",
+    "adapters\\web_agent.py:WebAgentAdapter.wait_for_completion@69",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.wait_for_completion@262"
+  ],
+  "method:get_output": [
+    "adapters\\base.py:AgentAdapter.get_output@55",
+    "adapters\\codex_native.py:CodexNativeAdapter.get_output@233",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.get_output@259",
+    "adapters\\web_agent.py:WebAgentAdapter.get_output@74",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.get_output@302"
+  ],
+  "method:get_status": [
+    "adapters\\base.py:AgentAdapter.get_status@59",
+    "adapters\\codex_native.py:CodexNativeAdapter.get_status@238",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.get_status@262",
+    "adapters\\web_agent.py:WebAgentAdapter.get_status@77",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.get_status@323"
+  ],
+  "method:cancel": [
+    "adapters\\base.py:AgentAdapter.cancel@63",
+    "adapters\\codex_native.py:CodexNativeAdapter.cancel@254",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.cancel@265",
+    "adapters\\web_agent.py:WebAgentAdapter.cancel@98",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.cancel@326"
+  ],
+  "method:start": [
+    "adapters\\codex_app_server.py:CodexAppServerProcess.start@191",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.start@74",
+    "application\\service.py:AppService.start@120",
+    "runtime\\manager.py:RuntimeManager.start@81",
+    "runtime\\session_worker.py:SessionWorker.start@143",
+    "runtime\\signal_hub.py:CollaborationSignalHub.start@125",
+    "runtime\\subscriptions.py:SubscriptionRuntime.start@71",
+    "runtime\\supervisor.py:SupervisorService.start@313",
+    "storage\\repositories.py:ToolCallRepository.start@815",
+    "storage\\repositories.py:ExternalEffectRepository.start@1532"
+  ],
+  "method:close": [
+    "adapters\\codex_app_server.py:CodexAppServerProcess.close@214",
+    "adapters\\codex_native.py:CodexNativeAdapter.close@286",
+    "adapters\\web_agent.py:WebAgentAdapter.close@120",
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.close@337",
+    "api\\logging_setup.py:LogHub.close@73",
+    "application\\codex_accounts.py:CodexAccountController.close@54",
+    "runtime\\execution_recorder.py:ExecutionEventRecorder.close@45",
+    "runtime\\signal_hub.py:CollaborationSignalHub.close@192"
+  ],
+  "method:_write": [
+    "adapters\\codex_app_server.py:CodexAppServerProcess._write@307",
+    "runtime\\execution_recorder.py:ExecutionEventRecorder._write@162"
+  ],
+  "method:get": [
+    "adapters\\codex_app_server.py:CodexProcessPool.get@387",
+    "adapters\\codex_native.py:CodexThreadStore.get@135",
+    "adapters\\web_profiles.py:WebAccountStore.get@153",
+    "adapters\\web_profiles.py:WebSessionStore.get@253",
+    "storage\\event_log.py:SessionEventRepository.get@158",
+    "storage\\repositories.py:ModelConfigRepository.get@262",
+    "storage\\repositories.py:SecretRepository.get@336",
+    "storage\\repositories.py:AgentRepository.get@363",
+    "storage\\repositories.py:SessionRepository.get@453",
+    "storage\\repositories.py:TurnRepository.get@678",
+    "storage\\repositories.py:CollaborationRepository.get@912",
+    "storage\\repositories.py:DeliveryRepository.get@1231",
+    "storage\\repositories.py:TaskRepository.get@1279",
+    "storage\\repositories.py:SettingsRepository.get@1716",
+    "storage\\repositories.py:MemorySpaceRepository.get@1828",
+    "storage\\repositories.py:MemoryEntryRepository.get@1901",
+    "storage\\repositories.py:MemoryGrantRepository.get@2002",
+    "storage\\subscriptions.py:SubscriptionRepository.get@101",
+    "storage\\subscriptions.py:InboxRepository.get@438"
+  ],
+  "method:close_all": [
+    "adapters\\codex_app_server.py:CodexProcessPool.close_all@403",
+    "adapters\\web_browser.py:WebBrowserPool.close_all@110"
+  ],
+  "method:status": [
+    "adapters\\codex_app_server.py:CodexProcessPool.status@412",
+    "application\\codex_accounts.py:CodexAccountController.status@101"
+  ],
+  "method:_load": [
+    "adapters\\codex_native.py:CodexThreadStore._load@114",
+    "adapters\\web_profiles.py:WebAccountStore._load@106",
+    "adapters\\web_profiles.py:WebSessionStore._load@227",
+    "runtime\\supervisor.py:SupervisorService._load@47"
+  ],
+  "method:_save": [
+    "adapters\\codex_native.py:CodexThreadStore._save@129",
+    "adapters\\web_profiles.py:WebAccountStore._save@137",
+    "adapters\\web_profiles.py:WebSessionStore._save@242",
+    "runtime\\supervisor.py:SupervisorService._save@57"
+  ],
+  "method:set": [
+    "adapters\\codex_native.py:CodexThreadStore.set@142",
+    "storage\\repositories.py:SettingsRepository.set@1720",
+    "storage\\repositories.py:MemorySettingRepository.set@2236"
+  ],
+  "method:clear": [
+    "adapters\\codex_native.py:CodexThreadStore.clear@147",
+    "adapters\\web_profiles.py:WebSessionStore.clear@263",
+    "runtime\\side_effects.py:SideEffectManager.clear@320",
+    "storage\\repositories.py:MessageRepository.clear@807",
+    "storage\\repositories.py:CollaborationEdgeRepository.clear@1029"
+  ],
+  "method:usage_dict": [
+    "adapters\\codex_native.py:CodexNativeAdapter.usage_dict@283",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter.usage_dict@274",
+    "adapters\\web_agent.py:WebAgentAdapter.usage_dict@117"
+  ],
+  "method:_run": [
+    "adapters\\codex_native.py:CodexNativeAdapter._run@298",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter._run@143",
+    "adapters\\web_agent.py:WebAgentAdapter._run@135"
+  ],
+  "method:_run_inner": [
+    "adapters\\codex_native.py:CodexNativeAdapter._run_inner@316",
+    "adapters\\pydantic_ai.py:PydanticAIAdapter._run_inner@200"
+  ],
+  "method:_on_notification": [
+    "adapters\\codex_native.py:CodexNativeAdapter._on_notification@438",
+    "application\\codex_accounts.py:CodexAccountController._on_notification@72"
+  ],
+  "method:_audit": [
+    "adapters\\codex_native.py:CodexNativeAdapter._audit@623",
+    "application\\memory_policy.py:MemoryAccessPolicy._audit@174"
+  ],
+  "method:attach": [
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.attach@98",
+    "api\\events.py:EventHub.attach@63"
+  ],
+  "method:detach": [
+    "adapters\\web_playwright.py:WebPlaywrightAdapter.detach@113",
+    "api\\events.py:EventHub.detach@68"
+  ],
+  "method:list": [
+    "adapters\\web_profiles.py:WebAccountStore.list@150",
+    "storage\\repositories.py:ModelConfigRepository.list@255",
+    "storage\\repositories.py:AgentRepository.list@348",
+    "storage\\repositories.py:SessionRepository.list@435",
+    "storage\\repositories.py:MessageRepository.list@797",
+    "storage\\repositories.py:CollaborationRepository.list@916",
+    "storage\\repositories.py:CollaborationEdgeRepository.list@1007",
+    "storage\\repositories.py:TaskRepository.list@1295",
+    "storage\\repositories.py:BudgetRepository.list@1421",
+    "storage\\repositories.py:ExecutionEventRepository.list@1759",
+    "storage\\repositories.py:MemorySpaceRepository.list@1872",
+    "storage\\repositories.py:MemoryEntryRepository.list@1905",
+    "storage\\repositories.py:MemoryGrantRepository.list@2026",
+    "storage\\repositories.py:MemoryAccessLogRepository.list@2165",
+    "storage\\subscriptions.py:SubscriptionRepository.list@87"
+  ],
+  "method:create": [
+    "adapters\\web_profiles.py:WebAccountStore.create@159",
+    "application\\service.py:AppService.create@77",
+    "storage\\repositories.py:ModelConfigRepository.create@269",
+    "storage\\repositories.py:AgentRepository.create@367",
+    "storage\\repositories.py:SessionRepository.create@457",
+    "storage\\repositories.py:TurnRepository.create@573",
+    "storage\\repositories.py:CollaborationRepository.create@890",
+    "storage\\repositories.py:TaskRepository.create@1252",
+    "storage\\repositories.py:MemoryEntryRepository.create@1952",
+    "storage\\subscriptions.py:SubscriptionRepository.create@105"
+  ],
+  "method:delete": [
+    "adapters\\web_profiles.py:WebAccountStore.delete@195",
+    "application\\session_deletion.py:SessionDeletionService.delete@31",
+    "runtime\\memory.py:MemoryService.delete@124",
+    "security\\credentials.py:CredentialStore.delete@46",
+    "storage\\repositories.py:ModelConfigRepository.delete@314",
+    "storage\\repositories.py:SecretRepository.delete@340",
+    "storage\\repositories.py:AgentRepository.delete@425",
+    "storage\\repositories.py:SessionRepository.delete@565",
+    "storage\\repositories.py:MemorySpaceRepository.delete@1893",
+    "storage\\subscriptions.py:SubscriptionRepository.delete@281"
+  ],
+  "method:accepts": [
+    "api\\events.py:_Client.accepts@34",
+    "runtime\\events.py:EventJournal.accepts@13",
+    "storage\\event_log.py:SessionEventRepository.accepts@113"
+  ],
+  "method:_on_event": [
+    "api\\events.py:EventHub._on_event@73",
+    "runtime\\execution_recorder.py:ExecutionEventRecorder._on_event@48",
+    "runtime\\signal_hub.py:CollaborationSignalHub._on_event@296",
+    "runtime\\subscriptions.py:SubscriptionRuntime._on_event@175",
+    "runtime\\supervisor.py:SupervisorService._on_event@148"
+  ],
+  "method:write": [
+    "api\\logging_setup.py:LogHub.write@50",
+    "runtime\\memory.py:MemoryService.write@111"
+  ],
+  "method:_process": [
+    "application\\codex_accounts.py:CodexAccountController._process@63",
+    "runtime\\session_worker.py:SessionWorker._process@310"
+  ],
+  "method:shutdown": [
+    "application\\service.py:AppService.shutdown@125",
+    "runtime\\manager.py:RuntimeManager.shutdown@632",
+    "runtime\\session_worker.py:SessionWorker.shutdown@182"
+  ],
+  "method:stop_session": [
+    "application\\service.py:AppService.stop_session@688",
+    "runtime\\manager.py:RuntimeManager.stop_session@222"
+  ],
+  "method:pending_count": [
+    "application\\service.py:AppService.pending_count@700",
+    "messaging\\bus.py:DurableMessageBus.pending_count@109",
+    "runtime\\manager.py:RuntimeManager.pending_count@226",
+    "runtime\\session_worker.py:SessionWorker.pending_count@136",
+    "runtime\\side_effects.py:SideEffectManager.pending_count@316",
+    "storage\\repositories.py:DeliveryRepository.pending_count@1202",
+    "storage\\subscriptions.py:SubscriptionRepository.pending_count@414",
+    "storage\\subscriptions.py:InboxRepository.pending_count@554"
+  ],
+  "method:active_collaborations": [
+    "application\\service.py:AppService.active_collaborations@829",
+    "runtime\\manager.py:RuntimeManager.active_collaborations@611"
+  ],
+  "method:peer_signals": [
+    "application\\service.py:AppService.peer_signals@832",
+    "runtime\\manager.py:RuntimeManager.peer_signals@614"
+  ],
+  "method:signals_for_session": [
+    "application\\service.py:AppService.signals_for_session@843",
+    "runtime\\manager.py:RuntimeManager.signals_for_session@627",
+    "runtime\\signal_hub.py:CollaborationSignalHub.signals_for_session@249"
+  ],
+  "method:start_collaboration": [
+    "application\\service.py:AppService.start_collaboration@851",
+    "runtime\\manager.py:RuntimeManager.start_collaboration@412"
+  ],
+  "method:pause_collaboration": [
+    "application\\service.py:AppService.pause_collaboration@878",
+    "runtime\\manager.py:RuntimeManager.pause_collaboration@506"
+  ],
+  "method:resume_collaboration": [
+    "application\\service.py:AppService.resume_collaboration@881",
+    "runtime\\manager.py:RuntimeManager.resume_collaboration@517"
+  ],
+  "method:stop_collaboration": [
+    "application\\service.py:AppService.stop_collaboration@884",
+    "runtime\\manager.py:RuntimeManager.stop_collaboration@532"
+  ],
+  "method:finish_collaboration": [
+    "application\\service.py:AppService.finish_collaboration@887",
+    "runtime\\manager.py:RuntimeManager.finish_collaboration@549"
+  ],
+  "method:resolve_turn_verification": [
+    "application\\service.py:AppService.resolve_turn_verification@1041",
+    "storage\\repositories.py:TurnRepository.resolve_turn_verification@730"
+  ],
+  "method:list_supervisors": [
+    "application\\service.py:AppService.list_supervisors@1052",
+    "runtime\\supervisor.py:SupervisorService.list_supervisors@60"
+  ],
+  "method:create_supervisor": [
+    "application\\service.py:AppService.create_supervisor@1055",
+    "runtime\\supervisor.py:SupervisorService.create_supervisor@66"
+  ],
+  "method:update_supervisor": [
+    "application\\service.py:AppService.update_supervisor@1058",
+    "runtime\\supervisor.py:SupervisorService.update_supervisor@104"
+  ],
+  "method:delete_supervisor": [
+    "application\\service.py:AppService.delete_supervisor@1061",
+    "runtime\\supervisor.py:SupervisorService.delete_supervisor@125"
+  ],
+  "method:is_supervisor_session": [
+    "application\\service.py:AppService.is_supervisor_session@1070",
+    "runtime\\supervisor.py:SupervisorService.is_supervisor_session@129"
+  ],
+  "method:supervisor_for_session": [
+    "application\\service.py:AppService.supervisor_for_session@1073",
+    "runtime\\supervisor.py:SupervisorService.supervisor_for_session@132"
+  ],
+  "method:record_usage": [
+    "application\\service.py:AppService.record_usage@1734",
+    "runtime\\budget.py:UsageAggregationService.record_usage@280"
+  ],
+  "method:snapshot": [
+    "domain\\entities.py:ModelConfig.snapshot@30",
+    "domain\\entities.py:AgentProfile.snapshot@67",
+    "runtime\\signal_hub.py:CollaborationSignalHub.snapshot@215"
+  ],
+  "method:to_dict": [
+    "domain\\entities.py:Usage.to_dict@394",
+    "providers\\errors.py:AgentError.to_dict@514",
+    "runtime\\budget.py:BudgetExceeded.to_dict@28",
+    "runtime\\budget.py:BudgetReport.to_dict@46",
+    "runtime\\signal_hub.py:PeerSignal.to_dict@76"
+  ],
+  "method:enqueue": [
+    "messaging\\bus.py:DurableMessageBus.enqueue@29",
+    "storage\\repositories.py:DeliveryRepository.enqueue@1037"
+  ],
+  "method:claim_next": [
+    "messaging\\bus.py:DurableMessageBus.claim_next@85",
+    "storage\\repositories.py:DeliveryRepository.claim_next@1138"
+  ],
+  "method:mark_running": [
+    "messaging\\bus.py:DurableMessageBus.mark_running@88",
+    "storage\\repositories.py:DeliveryRepository.mark_running@1155"
+  ],
+  "method:mark_completed": [
+    "messaging\\bus.py:DurableMessageBus.mark_completed@91",
+    "storage\\repositories.py:DeliveryRepository.mark_completed@1161"
+  ],
+  "method:mark_failed": [
+    "messaging\\bus.py:DurableMessageBus.mark_failed@95",
+    "storage\\repositories.py:DeliveryRepository.mark_failed@1167"
+  ],
+  "method:mark_uncertain": [
+    "messaging\\bus.py:DurableMessageBus.mark_uncertain@99",
+    "storage\\repositories.py:DeliveryRepository.mark_uncertain@1173"
+  ],
+  "method:requeue": [
+    "messaging\\bus.py:DurableMessageBus.requeue@103",
+    "storage\\repositories.py:DeliveryRepository.requeue@1179"
+  ],
+  "method:recover_startup": [
+    "messaging\\bus.py:DurableMessageBus.recover_startup@112",
+    "storage\\repositories.py:DeliveryRepository.recover_startup@1221",
+    "storage\\subscriptions.py:InboxRepository.recover_startup@540"
+  ],
+  "func:_exception_chain": [
+    "providers\\errors.py:_exception_chain@612",
+    "runtime\\session_worker.py:_exception_chain@1131"
+  ],
+  "func:probe_model": [
+    "providers\\probe.py:probe_model@113",
+    "api\\routers\\models.py:probe_model@73"
+  ],
+  "method:from_params": [
+    "providers\\retry.py:RetryPolicy.from_params@69",
+    "runtime\\guard.py:GuardConfig.from_params@68"
+  ],
+  "method:store": [
+    "runtime\\conversation.py:ConversationManager.store@23",
+    "runtime\\memory.py:MemoryService.store@53"
+  ],
+  "method:load": [
+    "runtime\\conversation.py:ConversationManager.load@30",
+    "security\\credentials.py:CredentialStore.load@35"
+  ],
+  "method:save": [
+    "runtime\\conversation.py:ConversationManager.save@38",
+    "security\\credentials.py:CredentialStore.save@25"
+  ],
+  "method:append": [
+    "runtime\\events.py:EventJournal.append@15",
+    "storage\\event_log.py:SessionEventRepository.append@116"
+  ],
+  "method:scan_pending": [
+    "runtime\\manager.py:RuntimeManager.scan_pending@113",
+    "runtime\\subscriptions.py:SubscriptionRuntime.scan_pending@107"
+  ],
+  "method:finish": [
+    "runtime\\side_effects.py:SideEffectManager.finish@311",
+    "storage\\repositories.py:TurnRepository.finish@695",
+    "storage\\repositories.py:ToolCallRepository.finish@844",
+    "storage\\repositories.py:ExternalEffectRepository.finish@1589"
+  ],
+  "method:stop": [
+    "runtime\\signal_hub.py:CollaborationSignalHub.stop@133",
+    "runtime\\subscriptions.py:SubscriptionRuntime.stop@87",
+    "runtime\\supervisor.py:SupervisorService.stop@318"
+  ],
+  "method:set_status": [
+    "runtime\\signal_hub.py:CollaborationSignalHub.set_status@206",
+    "storage\\repositories.py:SessionRepository.set_status@514",
+    "storage\\repositories.py:TaskRepository.set_status@1311",
+    "storage\\subscriptions.py:SubscriptionRepository.set_status@180"
+  ],
+  "func:_dumps": [
+    "storage\\event_log.py:_dumps@37",
+    "storage\\repositories.py:_dumps@40",
+    "storage\\subscriptions.py:_dumps@18"
+  ],
+  "func:_loads": [
+    "storage\\event_log.py:_loads@41",
+    "storage\\repositories.py:_loads@31",
+    "storage\\subscriptions.py:_loads@22"
+  ],
+  "method:update": [
+    "storage\\repositories.py:ModelConfigRepository.update@291",
+    "storage\\repositories.py:AgentRepository.update@390",
+    "storage\\repositories.py:SessionRepository.update@485",
+    "storage\\repositories.py:MemoryEntryRepository.update@1969",
+    "storage\\subscriptions.py:SubscriptionRepository.update@139"
+  ],
+  "method:set_archived": [
+    "storage\\repositories.py:AgentRepository.set_archived@413",
+    "storage\\repositories.py:SessionRepository.set_archived@559"
+  ],
+  "method:list_by_session": [
+    "storage\\repositories.py:TurnRepository.list_by_session@682",
+    "storage\\repositories.py:ToolCallRepository.list_by_session@872"
+  ],
+  "method:add": [
+    "storage\\repositories.py:MessageRepository.add@767",
+    "storage\\repositories.py:CollaborationEdgeRepository.add@995",
+    "storage\\repositories.py:BudgetRepository.add@1406",
+    "storage\\repositories.py:TurnErrorRepository.add@1646",
+    "storage\\repositories.py:ExecutionEventRepository.add@1740",
+    "storage\\repositories.py:MemoryAccessLogRepository.add@2133"
+  ],
+  "method:list_by_turn": [
+    "storage\\repositories.py:ToolCallRepository.list_by_turn@868",
+    "storage\\repositories.py:TurnErrorRepository.list_by_turn@1690"
+  ],
+  "method:add_member": [
+    "storage\\repositories.py:CollaborationRepository.add_member@958",
+    "storage\\repositories.py:MemoryWorkgroupRepository.add_member@2194"
+  ],
+  "method:_row": [
+    "storage\\repositories.py:TurnErrorRepository._row@1676",
+    "storage\\repositories.py:MemoryGrantRepository._row@1999"
+  ],
+  "method:upsert": [
+    "storage\\repositories.py:MemorySpaceRepository.upsert@1850",
+    "storage\\repositories.py:MemoryGrantRepository.upsert@2050"
+  ],
+  "method:delete_for_space": [
+    "storage\\repositories.py:MemoryEntryRepository.delete_for_space@1990",
+    "storage\\repositories.py:MemoryGrantRepository.delete_for_space@2125"
+  ],
+  "method:delete_for_session": [
+    "storage\\repositories.py:MemoryGrantRepository.delete_for_session@2122",
+    "storage\\subscriptions.py:SubscriptionRepository.delete_for_session@316"
+  ],
+  "func:_json": [
+    "tools\\collaboration_tools.py:_json@11",
+    "tools\\workspace_tools.py:_json@41"
+  ],
+  "func:send_message": [
+    "tools\\collaboration_tools.py:send_message@49",
+    "api\\routers\\sessions.py:send_message@142"
+  ],
+  "func:finish_collaboration": [
+    "tools\\collaboration_tools.py:finish_collaboration@66",
+    "api\\routers\\collab.py:finish_collaboration@168"
+  ]
+}

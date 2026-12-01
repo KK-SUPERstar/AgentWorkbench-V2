@@ -1,0 +1,5413 @@
+{
+  "module_count": 94,
+  "total_lines": 22122,
+  "modules": {
+    "agent_workbench": {
+      "path": "src\\agent_workbench\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "root"
+    },
+    "agent_workbench.__main__": {
+      "path": "src\\agent_workbench\\__main__.py",
+      "lines": 15,
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "agent_workbench.api.server"
+      ],
+      "layer": "__main__"
+    },
+    "agent_workbench.adapters": {
+      "path": "src\\agent_workbench\\adapters\\__init__.py",
+      "lines": 4,
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.base"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.base": {
+      "path": "src\\agent_workbench\\adapters\\base.py",
+      "lines": 69,
+      "classes": [
+        {
+          "name": "AdapterEvent",
+          "line": 9,
+          "methods": []
+        },
+        {
+          "name": "AgentAdapter",
+          "line": 17,
+          "methods": [
+            "__init__",
+            "set_event_handler",
+            "connection_state",
+            "_emit",
+            "send_message",
+            "wait_for_completion",
+            "get_output",
+            "get_status",
+            "cancel"
+          ]
+        },
+        {
+          "name": "AdapterNotAvailable",
+          "line": 67,
+          "methods": []
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.codex_app_server": {
+      "path": "src\\agent_workbench\\adapters\\codex_app_server.py",
+      "lines": 430,
+      "classes": [
+        {
+          "name": "CodexAppServerError",
+          "line": 35,
+          "methods": [
+            "__init__"
+          ]
+        },
+        {
+          "name": "CodexLaunchConfig",
+          "line": 123,
+          "methods": [
+            "build",
+            "key"
+          ]
+        },
+        {
+          "name": "CodexThreadRef",
+          "line": 163,
+          "methods": []
+        },
+        {
+          "name": "CodexAppServerProcess",
+          "line": 169,
+          "methods": [
+            "__init__",
+            "alive",
+            "start",
+            "close",
+            "_read_loop",
+            "_serve_request",
+            "_write",
+            "add_listener",
+            "remove_listener",
+            "set_request_handler",
+            "notify",
+            "request",
+            "initialize"
+          ]
+        },
+        {
+          "name": "CodexProcessPool",
+          "line": 371,
+          "methods": [
+            "__init__",
+            "invalidate",
+            "get",
+            "close_all",
+            "status"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "codex_settings_path",
+          "line": 42,
+          "async": false
+        },
+        {
+          "name": "load_codex_settings",
+          "line": 46,
+          "async": false
+        },
+        {
+          "name": "save_codex_settings",
+          "line": 57,
+          "async": false
+        },
+        {
+          "name": "shared_codex_home",
+          "line": 65,
+          "async": false
+        },
+        {
+          "name": "isolated_codex_home",
+          "line": 72,
+          "async": false
+        },
+        {
+          "name": "codex_home_for",
+          "line": 76,
+          "async": false
+        },
+        {
+          "name": "_candidate_commands",
+          "line": 80,
+          "async": false
+        },
+        {
+          "name": "resolve_codex_command",
+          "line": 105,
+          "async": false
+        },
+        {
+          "name": "_reset_pool_for_tests",
+          "line": 426,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.config"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.codex_native": {
+      "path": "src\\agent_workbench\\adapters\\codex_native.py",
+      "lines": 627,
+      "classes": [
+        {
+          "name": "CodexPolicy",
+          "line": 42,
+          "methods": [
+            "from_permissions",
+            "command_decision",
+            "file_change_decision",
+            "permissions_response"
+          ]
+        },
+        {
+          "name": "CodexThreadStore",
+          "line": 106,
+          "methods": [
+            "__init__",
+            "_load",
+            "_save",
+            "get",
+            "set",
+            "clear"
+          ]
+        },
+        {
+          "name": "_TurnState",
+          "line": 175,
+          "methods": []
+        },
+        {
+          "name": "CodexNativeAdapter",
+          "line": 186,
+          "methods": [
+            "__init__",
+            "send_message",
+            "wait_for_completion",
+            "get_output",
+            "get_status",
+            "connection_state",
+            "cancel",
+            "usage_dict",
+            "close",
+            "_workspace",
+            "_run",
+            "_run_inner",
+            "_interrupt",
+            "_ensure_thread",
+            "_make_listener",
+            "_on_notification",
+            "_on_item_started",
+            "_on_item_completed",
+            "handle_server_request",
+            "_audit"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_summarize_command",
+          "line": 91,
+          "async": false
+        },
+        {
+          "name": "_summarize_file_change",
+          "line": 98,
+          "async": false
+        },
+        {
+          "name": "dispatch_server_request",
+          "line": 159,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.base",
+        "agent_workbench.adapters.codex_app_server",
+        "agent_workbench.config",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.pydantic_ai": {
+      "path": "src\\agent_workbench\\adapters\\pydantic_ai.py",
+      "lines": 286,
+      "classes": [
+        {
+          "name": "_LiveSideEffects",
+          "line": 30,
+          "methods": [
+            "__init__",
+            "has_uncertain",
+            "has_non_idempotent_write"
+          ]
+        },
+        {
+          "name": "PydanticAIAdapter",
+          "line": 53,
+          "methods": [
+            "__init__",
+            "partial_text",
+            "emitted_output",
+            "last_error",
+            "send_message",
+            "_classify",
+            "_read_side_effects",
+            "_human_message",
+            "_run",
+            "_run_with_retry",
+            "_run_inner",
+            "wait_for_completion",
+            "get_output",
+            "get_status",
+            "cancel",
+            "usage_dict"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.base",
+        "agent_workbench.domain.entities",
+        "agent_workbench.providers.errors",
+        "agent_workbench.providers.retry",
+        "agent_workbench.runtime.agent_builder",
+        "agent_workbench.tools.context"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.registry": {
+      "path": "src\\agent_workbench\\adapters\\registry.py",
+      "lines": 61,
+      "classes": [],
+      "functions": [
+        {
+          "name": "route_info",
+          "line": 41,
+          "async": false
+        },
+        {
+          "name": "create_adapter",
+          "line": 48,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.base",
+        "agent_workbench.adapters.codex_native",
+        "agent_workbench.adapters.pydantic_ai",
+        "agent_workbench.adapters.web_agent"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.web_agent": {
+      "path": "src\\agent_workbench\\adapters\\web_agent.py",
+      "lines": 262,
+      "classes": [
+        {
+          "name": "WebAgentAdapter",
+          "line": 35,
+          "methods": [
+            "__init__",
+            "send_message",
+            "wait_for_completion",
+            "get_output",
+            "get_status",
+            "connection_state",
+            "cancel",
+            "usage_dict",
+            "close",
+            "_account",
+            "_run",
+            "_start_new_chat",
+            "_on_tool_record"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.base",
+        "agent_workbench.adapters.web_browser",
+        "agent_workbench.adapters.web_playwright",
+        "agent_workbench.adapters.web_profiles",
+        "agent_workbench.mcp_client",
+        "agent_workbench.runtime.web_tool_loop",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.web_browser": {
+      "path": "src\\agent_workbench\\adapters\\web_browser.py",
+      "lines": 116,
+      "classes": [
+        {
+          "name": "WebBrowserError",
+          "line": 19,
+          "methods": []
+        },
+        {
+          "name": "_Entry",
+          "line": 24,
+          "methods": []
+        },
+        {
+          "name": "WebBrowserPool",
+          "line": 30,
+          "methods": [
+            "__init__",
+            "busy",
+            "active_accounts",
+            "_entry",
+            "new_page",
+            "close_page",
+            "close_account",
+            "close_all"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.web_profiles"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.web_playwright": {
+      "path": "src\\agent_workbench\\adapters\\web_playwright.py",
+      "lines": 351,
+      "classes": [
+        {
+          "name": "WebChatProfile",
+          "line": 13,
+          "methods": []
+        },
+        {
+          "name": "WebPlaywrightAdapter",
+          "line": 44,
+          "methods": [
+            "__init__",
+            "set_event_handler",
+            "start",
+            "attach",
+            "detach",
+            "_wait_ready",
+            "_dismiss_overlays",
+            "_install_observer",
+            "rebind",
+            "_on_dom_event",
+            "send_message",
+            "wait_for_completion",
+            "get_output",
+            "get_status",
+            "cancel",
+            "close"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.base"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.adapters.web_profiles": {
+      "path": "src\\agent_workbench\\adapters\\web_profiles.py",
+      "lines": 280,
+      "classes": [
+        {
+          "name": "WebAccount",
+          "line": 74,
+          "methods": [
+            "to_web_profile",
+            "public"
+          ]
+        },
+        {
+          "name": "WebAccountStore",
+          "line": 99,
+          "methods": [
+            "__init__",
+            "_load",
+            "_save",
+            "existing_profile_dirs",
+            "list",
+            "get",
+            "create",
+            "delete",
+            "touch"
+          ]
+        },
+        {
+          "name": "WebSessionStore",
+          "line": 217,
+          "methods": [
+            "__init__",
+            "_load",
+            "_save",
+            "bind",
+            "get",
+            "set_conversation_url",
+            "clear"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "web_profiles_root",
+          "line": 51,
+          "async": false
+        },
+        {
+          "name": "_slug",
+          "line": 55,
+          "async": false
+        },
+        {
+          "name": "_now",
+          "line": 66,
+          "async": false
+        },
+        {
+          "name": "open_webui_profile",
+          "line": 269,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.web_playwright",
+        "agent_workbench.config"
+      ],
+      "layer": "adapters"
+    },
+    "agent_workbench.api": {
+      "path": "src\\agent_workbench\\api\\__init__.py",
+      "lines": 17,
+      "classes": [],
+      "functions": [
+        {
+          "name": "__getattr__",
+          "line": 8,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.app",
+        "agent_workbench.api.server"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.app": {
+      "path": "src\\agent_workbench\\api\\app.py",
+      "lines": 114,
+      "classes": [],
+      "functions": [
+        {
+          "name": "create_app",
+          "line": 20,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.logging_setup",
+        "agent_workbench.api.routers",
+        "agent_workbench.api.security",
+        "agent_workbench.api.state"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.deps": {
+      "path": "src\\agent_workbench\\api\\deps.py",
+      "lines": 19,
+      "classes": [],
+      "functions": [
+        {
+          "name": "get_state",
+          "line": 10,
+          "async": false
+        },
+        {
+          "name": "get_service",
+          "line": 14,
+          "async": false
+        },
+        {
+          "name": "get_log",
+          "line": 18,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.state"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.events": {
+      "path": "src\\agent_workbench\\api\\events.py",
+      "lines": 240,
+      "classes": [
+        {
+          "name": "_Client",
+          "line": 26,
+          "methods": [
+            "__init__",
+            "accepts"
+          ]
+        },
+        {
+          "name": "EventHub",
+          "line": 42,
+          "methods": [
+            "__init__",
+            "set_trace_resolver",
+            "attach",
+            "detach",
+            "_on_event",
+            "_log_runtime_event",
+            "_log_agent_event",
+            "_log_tool_event",
+            "_fanout",
+            "client_count",
+            "backlog",
+            "dropped",
+            "serve",
+            "_pid"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.api.logging_setup",
+        "agent_workbench.runtime.events"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.logging_setup": {
+      "path": "src\\agent_workbench\\api\\logging_setup.py",
+      "lines": 139,
+      "classes": [
+        {
+          "name": "LogHub",
+          "line": 37,
+          "methods": [
+            "__init__",
+            "write",
+            "close",
+            "tail",
+            "by_trace"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "trace_scope",
+          "line": 115,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "api"
+    },
+    "agent_workbench.api.perf": {
+      "path": "src\\agent_workbench\\api\\perf.py",
+      "lines": 96,
+      "classes": [
+        {
+          "name": "_ProcessMemoryCounters",
+          "line": 17,
+          "methods": []
+        },
+        {
+          "name": "_FileTime",
+          "line": 32,
+          "methods": [
+            "value"
+          ]
+        },
+        {
+          "name": "PerfSampler",
+          "line": 39,
+          "methods": [
+            "__init__",
+            "_cpu_seconds",
+            "_memory_mb",
+            "_handles",
+            "sample"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers": {
+      "path": "src\\agent_workbench\\api\\routers\\__init__.py",
+      "lines": 29,
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "agent_workbench.api.routers"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.accounts": {
+      "path": "src\\agent_workbench\\api\\routers\\accounts.py",
+      "lines": 114,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_codex_controller",
+          "line": 20,
+          "async": false
+        },
+        {
+          "name": "close_codex_controller",
+          "line": 30,
+          "async": false
+        },
+        {
+          "name": "list_web_accounts",
+          "line": 41,
+          "async": true
+        },
+        {
+          "name": "create_web_account",
+          "line": 46,
+          "async": true
+        },
+        {
+          "name": "delete_web_account",
+          "line": 55,
+          "async": true
+        },
+        {
+          "name": "web_account_busy",
+          "line": 62,
+          "async": true
+        },
+        {
+          "name": "codex_accounts",
+          "line": 67,
+          "async": true
+        },
+        {
+          "name": "codex_login",
+          "line": 89,
+          "async": true
+        },
+        {
+          "name": "codex_login_wait",
+          "line": 102,
+          "async": true
+        },
+        {
+          "name": "codex_logout",
+          "line": 110,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.codex_accounts",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.agents": {
+      "path": "src\\agent_workbench\\api\\routers\\agents.py",
+      "lines": 84,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_agents",
+          "line": 16,
+          "async": true
+        },
+        {
+          "name": "get_agent",
+          "line": 25,
+          "async": true
+        },
+        {
+          "name": "create_agent",
+          "line": 33,
+          "async": true
+        },
+        {
+          "name": "update_agent",
+          "line": 51,
+          "async": true
+        },
+        {
+          "name": "archive_agent",
+          "line": 67,
+          "async": true
+        },
+        {
+          "name": "unarchive_agent",
+          "line": 74,
+          "async": true
+        },
+        {
+          "name": "delete_agent",
+          "line": 81,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.collab": {
+      "path": "src\\agent_workbench\\api\\routers\\collab.py",
+      "lines": 176,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_subscriptions",
+          "line": 21,
+          "async": true
+        },
+        {
+          "name": "create_subscription",
+          "line": 26,
+          "async": true
+        },
+        {
+          "name": "set_subscription_enabled",
+          "line": 49,
+          "async": true
+        },
+        {
+          "name": "delete_subscription",
+          "line": 56,
+          "async": true
+        },
+        {
+          "name": "subscription_status",
+          "line": 63,
+          "async": true
+        },
+        {
+          "name": "subscription_inbox",
+          "line": 68,
+          "async": true
+        },
+        {
+          "name": "list_collaborations",
+          "line": 78,
+          "async": true
+        },
+        {
+          "name": "active_collaborations",
+          "line": 86,
+          "async": true
+        },
+        {
+          "name": "signals",
+          "line": 91,
+          "async": true
+        },
+        {
+          "name": "collaboration_edges",
+          "line": 101,
+          "async": true
+        },
+        {
+          "name": "start_collaboration",
+          "line": 113,
+          "async": true
+        },
+        {
+          "name": "pause_collaboration",
+          "line": 142,
+          "async": true
+        },
+        {
+          "name": "resume_collaboration",
+          "line": 149,
+          "async": true
+        },
+        {
+          "name": "stop_collaboration",
+          "line": 156,
+          "async": true
+        },
+        {
+          "name": "finish_collaboration",
+          "line": 168,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.memory": {
+      "path": "src\\agent_workbench\\api\\routers\\memory.py",
+      "lines": 281,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_spaces",
+          "line": 24,
+          "async": true
+        },
+        {
+          "name": "ensure_space",
+          "line": 29,
+          "async": true
+        },
+        {
+          "name": "get_space",
+          "line": 38,
+          "async": true
+        },
+        {
+          "name": "archive_space",
+          "line": 46,
+          "async": true
+        },
+        {
+          "name": "list_entries",
+          "line": 54,
+          "async": true
+        },
+        {
+          "name": "read_entry",
+          "line": 70,
+          "async": true
+        },
+        {
+          "name": "upsert_entry",
+          "line": 78,
+          "async": true
+        },
+        {
+          "name": "delete_entry",
+          "line": 94,
+          "async": true
+        },
+        {
+          "name": "restore_entry",
+          "line": 106,
+          "async": true
+        },
+        {
+          "name": "search",
+          "line": 113,
+          "async": true
+        },
+        {
+          "name": "list_grants",
+          "line": 119,
+          "async": true
+        },
+        {
+          "name": "grant",
+          "line": 129,
+          "async": true
+        },
+        {
+          "name": "revoke_grant",
+          "line": 146,
+          "async": true
+        },
+        {
+          "name": "prune_grants",
+          "line": 153,
+          "async": true
+        },
+        {
+          "name": "audit_log",
+          "line": 161,
+          "async": true
+        },
+        {
+          "name": "inherit",
+          "line": 177,
+          "async": true
+        },
+        {
+          "name": "list_members",
+          "line": 189,
+          "async": true
+        },
+        {
+          "name": "add_member",
+          "line": 194,
+          "async": true
+        },
+        {
+          "name": "remove_member",
+          "line": 201,
+          "async": true
+        },
+        {
+          "name": "memory_settings",
+          "line": 209,
+          "async": true
+        },
+        {
+          "name": "update_memory_settings",
+          "line": 214,
+          "async": true
+        },
+        {
+          "name": "list_archives",
+          "line": 222,
+          "async": true
+        },
+        {
+          "name": "import_archive",
+          "line": 227,
+          "async": true
+        },
+        {
+          "name": "purge_archive",
+          "line": 242,
+          "async": true
+        },
+        {
+          "name": "list_files",
+          "line": 254,
+          "async": true
+        },
+        {
+          "name": "read_file",
+          "line": 259,
+          "async": true
+        },
+        {
+          "name": "write_file",
+          "line": 266,
+          "async": true
+        },
+        {
+          "name": "delete_file",
+          "line": 273,
+          "async": true
+        },
+        {
+          "name": "memory_scopes",
+          "line": 280,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.models": {
+      "path": "src\\agent_workbench\\api\\routers\\models.py",
+      "lines": 90,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_to_config",
+          "line": 16,
+          "async": false
+        },
+        {
+          "name": "list_models",
+          "line": 33,
+          "async": true
+        },
+        {
+          "name": "list_api_models",
+          "line": 38,
+          "async": true
+        },
+        {
+          "name": "get_model",
+          "line": 43,
+          "async": true
+        },
+        {
+          "name": "save_model",
+          "line": 51,
+          "async": true
+        },
+        {
+          "name": "update_model",
+          "line": 58,
+          "async": true
+        },
+        {
+          "name": "delete_model",
+          "line": 66,
+          "async": true
+        },
+        {
+          "name": "probe_model",
+          "line": 73,
+          "async": true
+        },
+        {
+          "name": "ensure_codex",
+          "line": 84,
+          "async": true
+        },
+        {
+          "name": "ensure_web",
+          "line": 89,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service",
+        "agent_workbench.domain.entities"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.sessions": {
+      "path": "src\\agent_workbench\\api\\routers\\sessions.py",
+      "lines": 270,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_sessions",
+          "line": 27,
+          "async": true
+        },
+        {
+          "name": "get_session",
+          "line": 36,
+          "async": true
+        },
+        {
+          "name": "create_session",
+          "line": 44,
+          "async": true
+        },
+        {
+          "name": "update_session",
+          "line": 57,
+          "async": true
+        },
+        {
+          "name": "set_workspace",
+          "line": 79,
+          "async": true
+        },
+        {
+          "name": "session_permissions",
+          "line": 86,
+          "async": true
+        },
+        {
+          "name": "authorize_permission",
+          "line": 97,
+          "async": true
+        },
+        {
+          "name": "revoke_permission",
+          "line": 104,
+          "async": true
+        },
+        {
+          "name": "archive_session",
+          "line": 111,
+          "async": true
+        },
+        {
+          "name": "unarchive_session",
+          "line": 118,
+          "async": true
+        },
+        {
+          "name": "delete_session",
+          "line": 130,
+          "async": true
+        },
+        {
+          "name": "send_message",
+          "line": 142,
+          "async": true
+        },
+        {
+          "name": "stop_session",
+          "line": 154,
+          "async": true
+        },
+        {
+          "name": "retry_turn",
+          "line": 161,
+          "async": true
+        },
+        {
+          "name": "continue_turn",
+          "line": 188,
+          "async": true
+        },
+        {
+          "name": "messages",
+          "line": 195,
+          "async": true
+        },
+        {
+          "name": "tool_calls",
+          "line": 208,
+          "async": true
+        },
+        {
+          "name": "execution_events",
+          "line": 213,
+          "async": true
+        },
+        {
+          "name": "pending",
+          "line": 223,
+          "async": true
+        },
+        {
+          "name": "turn_errors",
+          "line": 228,
+          "async": true
+        },
+        {
+          "name": "session_context",
+          "line": 240,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.settings": {
+      "path": "src\\agent_workbench\\api\\routers\\settings.py",
+      "lines": 100,
+      "classes": [],
+      "functions": [
+        {
+          "name": "get_settings",
+          "line": 26,
+          "async": true
+        },
+        {
+          "name": "get_setting",
+          "line": 34,
+          "async": true
+        },
+        {
+          "name": "set_setting",
+          "line": 39,
+          "async": true
+        },
+        {
+          "name": "harness_budget",
+          "line": 47,
+          "async": true
+        },
+        {
+          "name": "harness_usage",
+          "line": 52,
+          "async": true
+        },
+        {
+          "name": "guard_events",
+          "line": 57,
+          "async": true
+        },
+        {
+          "name": "guard_settings",
+          "line": 68,
+          "async": true
+        },
+        {
+          "name": "update_guard_settings",
+          "line": 73,
+          "async": true
+        },
+        {
+          "name": "harness_settings_get",
+          "line": 80,
+          "async": true
+        },
+        {
+          "name": "harness_settings_set",
+          "line": 85,
+          "async": true
+        },
+        {
+          "name": "harness_tools",
+          "line": 92,
+          "async": true
+        },
+        {
+          "name": "harness_index",
+          "line": 98,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.supervisors": {
+      "path": "src\\agent_workbench\\api\\routers\\supervisors.py",
+      "lines": 76,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_supervisors",
+          "line": 16,
+          "async": true
+        },
+        {
+          "name": "create_supervisor",
+          "line": 21,
+          "async": true
+        },
+        {
+          "name": "update_supervisor",
+          "line": 31,
+          "async": true
+        },
+        {
+          "name": "delete_supervisor",
+          "line": 38,
+          "async": true
+        },
+        {
+          "name": "supervisor_alerts",
+          "line": 45,
+          "async": true
+        },
+        {
+          "name": "supervisor_digest",
+          "line": 54,
+          "async": true
+        },
+        {
+          "name": "all_alerts",
+          "line": 63,
+          "async": true
+        },
+        {
+          "name": "supervisor_for_session",
+          "line": 68,
+          "async": true
+        },
+        {
+          "name": "supervisor_question",
+          "line": 73,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.system": {
+      "path": "src\\agent_workbench\\api\\routers\\system.py",
+      "lines": 77,
+      "classes": [],
+      "functions": [
+        {
+          "name": "health",
+          "line": 17,
+          "async": true
+        },
+        {
+          "name": "info",
+          "line": 23,
+          "async": true
+        },
+        {
+          "name": "heartbeat",
+          "line": 28,
+          "async": true
+        },
+        {
+          "name": "shutdown",
+          "line": 34,
+          "async": true
+        },
+        {
+          "name": "tail_logs",
+          "line": 45,
+          "async": true
+        },
+        {
+          "name": "trace_logs",
+          "line": 55,
+          "async": true
+        },
+        {
+          "name": "crash_summary",
+          "line": 63,
+          "async": true
+        },
+        {
+          "name": "stats",
+          "line": 69,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.serializers",
+        "agent_workbench.api.state"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.tasks": {
+      "path": "src\\agent_workbench\\api\\routers\\tasks.py",
+      "lines": 162,
+      "classes": [],
+      "functions": [
+        {
+          "name": "list_tasks",
+          "line": 21,
+          "async": true
+        },
+        {
+          "name": "get_task",
+          "line": 30,
+          "async": true
+        },
+        {
+          "name": "create_task",
+          "line": 38,
+          "async": true
+        },
+        {
+          "name": "task_sessions",
+          "line": 54,
+          "async": true
+        },
+        {
+          "name": "task_usage",
+          "line": 59,
+          "async": true
+        },
+        {
+          "name": "task_turns",
+          "line": 64,
+          "async": true
+        },
+        {
+          "name": "task_deliveries",
+          "line": 69,
+          "async": true
+        },
+        {
+          "name": "task_budget",
+          "line": 74,
+          "async": true
+        },
+        {
+          "name": "task_budget_events",
+          "line": 79,
+          "async": true
+        },
+        {
+          "name": "pause_task",
+          "line": 84,
+          "async": true
+        },
+        {
+          "name": "resume_task",
+          "line": 96,
+          "async": true
+        },
+        {
+          "name": "cancel_task",
+          "line": 108,
+          "async": true
+        },
+        {
+          "name": "tasks_needing_recovery",
+          "line": 120,
+          "async": true
+        },
+        {
+          "name": "uncertain_deliveries",
+          "line": 126,
+          "async": true
+        },
+        {
+          "name": "recovery_actions",
+          "line": 131,
+          "async": true
+        },
+        {
+          "name": "external_effects",
+          "line": 136,
+          "async": true
+        },
+        {
+          "name": "resolve_delivery",
+          "line": 141,
+          "async": true
+        },
+        {
+          "name": "pending_verifications",
+          "line": 154,
+          "async": true
+        },
+        {
+          "name": "resolve_verification",
+          "line": 159,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.deps",
+        "agent_workbench.api.schemas",
+        "agent_workbench.api.serializers",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.routers.ws": {
+      "path": "src\\agent_workbench\\api\\routers\\ws.py",
+      "lines": 28,
+      "classes": [],
+      "functions": [
+        {
+          "name": "events",
+          "line": 14,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.api.logging_setup",
+        "agent_workbench.api.security"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.schemas": {
+      "path": "src\\agent_workbench\\api\\schemas.py",
+      "lines": 239,
+      "classes": [
+        {
+          "name": "ModelPayload",
+          "line": 15,
+          "methods": []
+        },
+        {
+          "name": "ProbePayload",
+          "line": 30,
+          "methods": []
+        },
+        {
+          "name": "AgentPayload",
+          "line": 35,
+          "methods": []
+        },
+        {
+          "name": "AgentPatch",
+          "line": 48,
+          "methods": []
+        },
+        {
+          "name": "SessionPayload",
+          "line": 62,
+          "methods": []
+        },
+        {
+          "name": "SessionPatch",
+          "line": 78,
+          "methods": []
+        },
+        {
+          "name": "MessagePayload",
+          "line": 92,
+          "methods": []
+        },
+        {
+          "name": "WorkspacePayload",
+          "line": 96,
+          "methods": []
+        },
+        {
+          "name": "PermissionPayload",
+          "line": 101,
+          "methods": []
+        },
+        {
+          "name": "SubscriptionPayload",
+          "line": 105,
+          "methods": []
+        },
+        {
+          "name": "SubscriptionPatch",
+          "line": 122,
+          "methods": []
+        },
+        {
+          "name": "CollaborationPayload",
+          "line": 126,
+          "methods": []
+        },
+        {
+          "name": "TaskPayload",
+          "line": 140,
+          "methods": []
+        },
+        {
+          "name": "TaskResumePayload",
+          "line": 151,
+          "methods": []
+        },
+        {
+          "name": "ResolveDeliveryPayload",
+          "line": 156,
+          "methods": []
+        },
+        {
+          "name": "ResolveVerificationPayload",
+          "line": 162,
+          "methods": []
+        },
+        {
+          "name": "SupervisorPayload",
+          "line": 167,
+          "methods": []
+        },
+        {
+          "name": "SupervisorQuestionPayload",
+          "line": 172,
+          "methods": []
+        },
+        {
+          "name": "MemorySpacePayload",
+          "line": 177,
+          "methods": []
+        },
+        {
+          "name": "MemoryEntryPayload",
+          "line": 184,
+          "methods": []
+        },
+        {
+          "name": "MemoryGrantPayload",
+          "line": 195,
+          "methods": []
+        },
+        {
+          "name": "MemoryInheritPayload",
+          "line": 204,
+          "methods": []
+        },
+        {
+          "name": "MemoryMemberPayload",
+          "line": 211,
+          "methods": []
+        },
+        {
+          "name": "MemoryFilePayload",
+          "line": 216,
+          "methods": []
+        },
+        {
+          "name": "SettingPayload",
+          "line": 221,
+          "methods": []
+        },
+        {
+          "name": "WebAccountPayload",
+          "line": 225,
+          "methods": []
+        },
+        {
+          "name": "HarnessSettingPayload",
+          "line": 232,
+          "methods": []
+        },
+        {
+          "name": "ConnectPayload",
+          "line": 237,
+          "methods": []
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "api"
+    },
+    "agent_workbench.api.security": {
+      "path": "src\\agent_workbench\\api\\security.py",
+      "lines": 45,
+      "classes": [],
+      "functions": [
+        {
+          "name": "new_token",
+          "line": 16,
+          "async": false
+        },
+        {
+          "name": "check_bearer",
+          "line": 20,
+          "async": false
+        },
+        {
+          "name": "make_http_dependency",
+          "line": 27,
+          "async": false
+        },
+        {
+          "name": "check_ws_token",
+          "line": 35,
+          "async": false
+        },
+        {
+          "name": "token_query",
+          "line": 44,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "api"
+    },
+    "agent_workbench.api.serializers": {
+      "path": "src\\agent_workbench\\api\\serializers.py",
+      "lines": 42,
+      "classes": [],
+      "functions": [
+        {
+          "name": "to_jsonable",
+          "line": 16,
+          "async": false
+        },
+        {
+          "name": "items",
+          "line": 37,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "api"
+    },
+    "agent_workbench.api.server": {
+      "path": "src\\agent_workbench\\api\\server.py",
+      "lines": 269,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_parse_args",
+          "line": 39,
+          "async": false
+        },
+        {
+          "name": "_pid_alive",
+          "line": 53,
+          "async": false
+        },
+        {
+          "name": "_write_handshake",
+          "line": 72,
+          "async": false
+        },
+        {
+          "name": "_run",
+          "line": 79,
+          "async": true
+        },
+        {
+          "name": "main",
+          "line": 246,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench",
+        "agent_workbench.api.app",
+        "agent_workbench.api.events",
+        "agent_workbench.api.logging_setup",
+        "agent_workbench.api.perf",
+        "agent_workbench.api.routers.accounts",
+        "agent_workbench.api.security",
+        "agent_workbench.api.state",
+        "agent_workbench.application.service"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.api.state": {
+      "path": "src\\agent_workbench\\api\\state.py",
+      "lines": 76,
+      "classes": [
+        {
+          "name": "RuntimeState",
+          "line": 18,
+          "methods": [
+            "remember_trace",
+            "trace_for",
+            "uptime_ms",
+            "info",
+            "_db_version"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.api.events",
+        "agent_workbench.api.logging_setup",
+        "agent_workbench.application.service",
+        "agent_workbench.storage.migrations"
+      ],
+      "layer": "api"
+    },
+    "agent_workbench.application": {
+      "path": "src\\agent_workbench\\application\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "application"
+    },
+    "agent_workbench.application.codex_accounts": {
+      "path": "src\\agent_workbench\\application\\codex_accounts.py",
+      "lines": 148,
+      "classes": [
+        {
+          "name": "CodexAccountController",
+          "line": 39,
+          "methods": [
+            "__init__",
+            "submit",
+            "close",
+            "_process",
+            "_on_notification",
+            "describe",
+            "status",
+            "start_login",
+            "wait_login",
+            "cancel_login",
+            "logout"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "normalize_account",
+          "line": 27,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.codex_app_server"
+      ],
+      "layer": "application"
+    },
+    "agent_workbench.application.memory_policy": {
+      "path": "src\\agent_workbench\\application\\memory_policy.py",
+      "lines": 194,
+      "classes": [
+        {
+          "name": "Decision",
+          "line": 46,
+          "methods": []
+        },
+        {
+          "name": "MemoryAccessPolicy",
+          "line": 61,
+          "methods": [
+            "__init__",
+            "_now",
+            "effective_grant",
+            "decide",
+            "_is_own_session_space",
+            "_deny",
+            "_audit",
+            "any_read_grant"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_utc_now",
+          "line": 41,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "application"
+    },
+    "agent_workbench.application.service": {
+      "path": "src\\agent_workbench\\application\\service.py",
+      "lines": 1838,
+      "classes": [
+        {
+          "name": "AppService",
+          "line": 50,
+          "methods": [
+            "__init__",
+            "create",
+            "start",
+            "shutdown",
+            "list_models",
+            "is_route_placeholder",
+            "list_api_models",
+            "get_model",
+            "save_model",
+            "delete_model",
+            "probe_model",
+            "list_agents",
+            "get_agent",
+            "create_agent",
+            "update_agent",
+            "archive_agent",
+            "unarchive_agent",
+            "delete_agent",
+            "_resolve_workspace",
+            "ensure_codex_model",
+            "ensure_web_model",
+            "list_web_accounts",
+            "create_web_account",
+            "delete_web_account",
+            "web_account_busy",
+            "list_sessions",
+            "get_session",
+            "create_session",
+            "update_session",
+            "_revoke_workspace_scoped_permissions",
+            "set_session_workspace",
+            "session_permission_grants",
+            "authorize_session_permission",
+            "revoke_session_permission",
+            "archive_session",
+            "unarchive_session",
+            "delete_session",
+            "send_message",
+            "stop_session",
+            "messages",
+            "tool_calls",
+            "execution_events",
+            "pending_count",
+            "create_subscription",
+            "list_subscriptions",
+            "set_subscription_enabled",
+            "delete_subscription",
+            "subscription_status",
+            "subscription_inbox",
+            "active_collaborations",
+            "peer_signals",
+            "signals_for_session",
+            "start_collaboration",
+            "pause_collaboration",
+            "resume_collaboration",
+            "stop_collaboration",
+            "finish_collaboration",
+            "list_collaborations",
+            "create_task",
+            "get_task",
+            "list_tasks",
+            "task_sessions",
+            "task_usage",
+            "task_turns",
+            "task_deliveries",
+            "task_budget",
+            "task_budget_events",
+            "tasks_needing_recovery",
+            "pause_task",
+            "resume_task",
+            "cancel_task",
+            "uncertain_deliveries",
+            "recovery_actions",
+            "external_effects",
+            "resolve_uncertain_delivery",
+            "pending_turn_verifications",
+            "resolve_turn_verification",
+            "list_supervisors",
+            "create_supervisor",
+            "update_supervisor",
+            "delete_supervisor",
+            "supervisor_alerts",
+            "supervisor_digest",
+            "is_supervisor_session",
+            "supervisor_for_session",
+            "send_supervisor_question",
+            "list_memory_records",
+            "read_memory",
+            "_check_memory_editable",
+            "write_memory",
+            "delete_memory",
+            "memory_context",
+            "memory_authorized",
+            "memory_scope_choices",
+            "memory_space_scope",
+            "_content_hash",
+            "_render_memory_entries",
+            "_candidate_memory_spaces",
+            "ensure_memory_space",
+            "list_memory_spaces",
+            "get_memory_space",
+            "archive_memory_space",
+            "list_memory_entries",
+            "read_memory_entry",
+            "upsert_memory_entry",
+            "delete_memory_entry",
+            "restore_memory_entry",
+            "search_memory",
+            "grant_memory_access",
+            "revoke_memory_access",
+            "list_memory_grants",
+            "_effective_grant",
+            "prune_expired_memory_grants",
+            "list_memory_access_log",
+            "inherit_memory_entries",
+            "add_workgroup_member",
+            "remove_workgroup_member",
+            "list_workgroup_members",
+            "memory_settings",
+            "update_memory_settings",
+            "record_turn_memory",
+            "_rebuild_projection",
+            "get_setting",
+            "set_setting",
+            "harness_budget_summary",
+            "harness_usage_by",
+            "harness_guard_events",
+            "harness_guard_settings",
+            "update_harness_guard_settings",
+            "harness_settings_get",
+            "harness_settings_set",
+            "harness_tool_capabilities",
+            "harness_index_status",
+            "record_usage",
+            "list_turn_errors",
+            "latest_turn_error"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.web_agent",
+        "agent_workbench.adapters.web_profiles",
+        "agent_workbench.application.memory_policy",
+        "agent_workbench.application.session_deletion",
+        "agent_workbench.config",
+        "agent_workbench.domain.entities",
+        "agent_workbench.domain.enums",
+        "agent_workbench.providers.probe",
+        "agent_workbench.runtime.budget",
+        "agent_workbench.runtime.conversation",
+        "agent_workbench.runtime.events",
+        "agent_workbench.runtime.execution_recorder",
+        "agent_workbench.runtime.manager",
+        "agent_workbench.runtime.memory",
+        "agent_workbench.runtime.supervisor",
+        "agent_workbench.security.credentials",
+        "agent_workbench.storage.database",
+        "agent_workbench.storage.migrations",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.tools.file_index",
+        "agent_workbench.tools.registry",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "application"
+    },
+    "agent_workbench.application.session_deletion": {
+      "path": "src\\agent_workbench\\application\\session_deletion.py",
+      "lines": 196,
+      "classes": [
+        {
+          "name": "SessionDeletionService",
+          "line": 9,
+          "methods": [
+            "__init__",
+            "_mode_from_flag",
+            "recover",
+            "delete",
+            "_purge_memory_m0",
+            "_finish",
+            "archives",
+            "purge_archive",
+            "import_archive"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.codex_native",
+        "agent_workbench.adapters.web_profiles"
+      ],
+      "layer": "application"
+    },
+    "agent_workbench.config": {
+      "path": "src\\agent_workbench\\config.py",
+      "lines": 86,
+      "classes": [],
+      "functions": [
+        {
+          "name": "app_data_dir",
+          "line": 15,
+          "async": false
+        },
+        {
+          "name": "data_dir",
+          "line": 24,
+          "async": false
+        },
+        {
+          "name": "attachments_dir",
+          "line": 28,
+          "async": false
+        },
+        {
+          "name": "logs_dir",
+          "line": 32,
+          "async": false
+        },
+        {
+          "name": "memory_dir",
+          "line": 36,
+          "async": false
+        },
+        {
+          "name": "index_dir",
+          "line": 40,
+          "async": false
+        },
+        {
+          "name": "db_path",
+          "line": 49,
+          "async": false
+        },
+        {
+          "name": "conversations_db_path",
+          "line": 53,
+          "async": false
+        },
+        {
+          "name": "ensure_dirs",
+          "line": 57,
+          "async": false
+        },
+        {
+          "name": "resource_path",
+          "line": 81,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "config"
+    },
+    "agent_workbench.domain": {
+      "path": "src\\agent_workbench\\domain\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "domain"
+    },
+    "agent_workbench.domain.entities": {
+      "path": "src\\agent_workbench\\domain\\entities.py",
+      "lines": 403,
+      "classes": [
+        {
+          "name": "ModelConfig",
+          "line": 14,
+          "methods": [
+            "snapshot"
+          ]
+        },
+        {
+          "name": "AgentProfile",
+          "line": 46,
+          "methods": [
+            "snapshot",
+            "from_snapshot"
+          ]
+        },
+        {
+          "name": "Session",
+          "line": 101,
+          "methods": [
+            "model_id",
+            "model_display_name"
+          ]
+        },
+        {
+          "name": "SessionEvent",
+          "line": 136,
+          "methods": []
+        },
+        {
+          "name": "SessionSubscription",
+          "line": 156,
+          "methods": []
+        },
+        {
+          "name": "SessionInboxItem",
+          "line": 186,
+          "methods": []
+        },
+        {
+          "name": "Turn",
+          "line": 203,
+          "methods": []
+        },
+        {
+          "name": "Message",
+          "line": 227,
+          "methods": []
+        },
+        {
+          "name": "ToolCall",
+          "line": 240,
+          "methods": []
+        },
+        {
+          "name": "Collaboration",
+          "line": 261,
+          "methods": []
+        },
+        {
+          "name": "Delivery",
+          "line": 279,
+          "methods": []
+        },
+        {
+          "name": "Task",
+          "line": 300,
+          "methods": []
+        },
+        {
+          "name": "RecoveryAction",
+          "line": 317,
+          "methods": []
+        },
+        {
+          "name": "ExternalEffect",
+          "line": 329,
+          "methods": []
+        },
+        {
+          "name": "BudgetEvent",
+          "line": 350,
+          "methods": []
+        },
+        {
+          "name": "CollaborationEdge",
+          "line": 362,
+          "methods": []
+        },
+        {
+          "name": "ExecutionEvent",
+          "line": 372,
+          "methods": []
+        },
+        {
+          "name": "Usage",
+          "line": 386,
+          "methods": [
+            "to_dict"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "utc_now",
+          "line": 9,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "domain"
+    },
+    "agent_workbench.domain.enums": {
+      "path": "src\\agent_workbench\\domain\\enums.py",
+      "lines": 88,
+      "classes": [
+        {
+          "name": "SessionStatus",
+          "line": 6,
+          "methods": []
+        },
+        {
+          "name": "TurnStatus",
+          "line": 16,
+          "methods": []
+        },
+        {
+          "name": "MessageRole",
+          "line": 25,
+          "methods": []
+        },
+        {
+          "name": "MessageKind",
+          "line": 32,
+          "methods": []
+        },
+        {
+          "name": "ToolCallStatus",
+          "line": 40,
+          "methods": []
+        },
+        {
+          "name": "CollaborationMode",
+          "line": 49,
+          "methods": []
+        },
+        {
+          "name": "CollaborationDirection",
+          "line": 54,
+          "methods": []
+        },
+        {
+          "name": "CollaborationStatus",
+          "line": 59,
+          "methods": []
+        },
+        {
+          "name": "DeliveryStatus",
+          "line": 66,
+          "methods": []
+        },
+        {
+          "name": "PermissionLevel",
+          "line": 75,
+          "methods": []
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "domain"
+    },
+    "agent_workbench.mcp_client": {
+      "path": "src\\agent_workbench\\mcp_client.py",
+      "lines": 114,
+      "classes": [
+        {
+          "name": "LocalMCPClient",
+          "line": 20,
+          "methods": [
+            "__init__",
+            "_allowed_tools",
+            "__aenter__",
+            "__aexit__",
+            "call",
+            "describe_tools"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "mcp_client"
+    },
+    "agent_workbench.mcp_server": {
+      "path": "src\\agent_workbench\\mcp_server.py",
+      "lines": 185,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_root",
+          "line": 40,
+          "async": false
+        },
+        {
+          "name": "_permissions",
+          "line": 53,
+          "async": false
+        },
+        {
+          "name": "_allowed",
+          "line": 61,
+          "async": false
+        },
+        {
+          "name": "_ok",
+          "line": 69,
+          "async": false
+        },
+        {
+          "name": "_fail",
+          "line": 73,
+          "async": false
+        },
+        {
+          "name": "_decode",
+          "line": 77,
+          "async": false
+        },
+        {
+          "name": "_guard",
+          "line": 87,
+          "async": false
+        },
+        {
+          "name": "read_file",
+          "line": 102,
+          "async": false
+        },
+        {
+          "name": "write_file",
+          "line": 118,
+          "async": false
+        },
+        {
+          "name": "list_dir",
+          "line": 131,
+          "async": false
+        },
+        {
+          "name": "run_command",
+          "line": 148,
+          "async": false
+        },
+        {
+          "name": "main",
+          "line": 179,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.workspace_tools"
+      ],
+      "layer": "mcp_server"
+    },
+    "agent_workbench.messaging": {
+      "path": "src\\agent_workbench\\messaging\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "messaging"
+    },
+    "agent_workbench.messaging.bus": {
+      "path": "src\\agent_workbench\\messaging\\bus.py",
+      "lines": 117,
+      "classes": [
+        {
+          "name": "DurableMessageBus",
+          "line": 14,
+          "methods": [
+            "__init__",
+            "set_wake",
+            "enqueue",
+            "_notify",
+            "notify_pending",
+            "claim_next",
+            "mark_running",
+            "mark_completed",
+            "mark_failed",
+            "mark_uncertain",
+            "requeue",
+            "pending_count",
+            "recover_startup"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.runtime.events",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "messaging"
+    },
+    "agent_workbench.providers": {
+      "path": "src\\agent_workbench\\providers\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "providers"
+    },
+    "agent_workbench.providers.errors": {
+      "path": "src\\agent_workbench\\providers\\errors.py",
+      "lines": 962,
+      "classes": [
+        {
+          "name": "CatalogEntry",
+          "line": 116,
+          "methods": []
+        },
+        {
+          "name": "AgentError",
+          "line": 493,
+          "methods": [
+            "to_dict",
+            "from_dict"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_is_http_exc",
+          "line": 36,
+          "async": false
+        },
+        {
+          "name": "_action",
+          "line": 103,
+          "async": false
+        },
+        {
+          "name": "_actions",
+          "line": 126,
+          "async": false
+        },
+        {
+          "name": "build_catalog_error",
+          "line": 568,
+          "async": false
+        },
+        {
+          "name": "_exception_chain",
+          "line": 612,
+          "async": false
+        },
+        {
+          "name": "_headers_of",
+          "line": 624,
+          "async": false
+        },
+        {
+          "name": "extract_request_id",
+          "line": 646,
+          "async": false
+        },
+        {
+          "name": "extract_provider_code",
+          "line": 668,
+          "async": false
+        },
+        {
+          "name": "_read_body",
+          "line": 683,
+          "async": false
+        },
+        {
+          "name": "_status_of",
+          "line": 700,
+          "async": false
+        },
+        {
+          "name": "_body_text",
+          "line": 709,
+          "async": false
+        },
+        {
+          "name": "is_cancellation",
+          "line": 728,
+          "async": false
+        },
+        {
+          "name": "asyncio_cancelled_error",
+          "line": 733,
+          "async": false
+        },
+        {
+          "name": "_is_adapter_internal",
+          "line": 739,
+          "async": false
+        },
+        {
+          "name": "_looks_quota",
+          "line": 749,
+          "async": false
+        },
+        {
+          "name": "_looks_burst",
+          "line": 753,
+          "async": false
+        },
+        {
+          "name": "_looks_context",
+          "line": 757,
+          "async": false
+        },
+        {
+          "name": "_looks_content_filter",
+          "line": 761,
+          "async": false
+        },
+        {
+          "name": "_sdk_classname",
+          "line": 765,
+          "async": false
+        },
+        {
+          "name": "_find_response",
+          "line": 781,
+          "async": false
+        },
+        {
+          "name": "classify",
+          "line": 799,
+          "async": false
+        },
+        {
+          "name": "_classify_http",
+          "line": 898,
+          "async": false
+        },
+        {
+          "name": "_classify_sdk",
+          "line": 930,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "providers"
+    },
+    "agent_workbench.providers.factory": {
+      "path": "src\\agent_workbench\\providers\\factory.py",
+      "lines": 106,
+      "classes": [
+        {
+          "name": "ProviderConfigError",
+          "line": 14,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "_timeout_param",
+          "line": 18,
+          "async": false
+        },
+        {
+          "name": "build_http_client",
+          "line": 27,
+          "async": false
+        },
+        {
+          "name": "build_model",
+          "line": 51,
+          "async": false
+        },
+        {
+          "name": "model_settings",
+          "line": 89,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.providers.specs"
+      ],
+      "layer": "providers"
+    },
+    "agent_workbench.providers.probe": {
+      "path": "src\\agent_workbench\\providers\\probe.py",
+      "lines": 144,
+      "classes": [
+        {
+          "name": "ProbeCheck",
+          "line": 20,
+          "methods": []
+        },
+        {
+          "name": "ProbeResult",
+          "line": 28,
+          "methods": [
+            "as_dict"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_probe_text_stream",
+          "line": 43,
+          "async": true
+        },
+        {
+          "name": "_probe_tool_call",
+          "line": 67,
+          "async": true
+        },
+        {
+          "name": "_probe_error",
+          "line": 99,
+          "async": true
+        },
+        {
+          "name": "probe_model",
+          "line": 113,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.providers.factory",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "providers"
+    },
+    "agent_workbench.providers.retry": {
+      "path": "src\\agent_workbench\\providers\\retry.py",
+      "lines": 304,
+      "classes": [
+        {
+          "name": "SideEffectState",
+          "line": 39,
+          "methods": []
+        },
+        {
+          "name": "RetryPolicy",
+          "line": 60,
+          "methods": [
+            "from_params"
+          ]
+        },
+        {
+          "name": "TokenBucket",
+          "line": 135,
+          "methods": [
+            "__init__",
+            "_refill",
+            "acquire",
+            "try_acquire",
+            "available"
+          ]
+        },
+        {
+          "name": "ProviderLimiters",
+          "line": 187,
+          "methods": [
+            "__init__",
+            "instance",
+            "for_key",
+            "reset_for_tests"
+          ]
+        },
+        {
+          "name": "RetryExhausted",
+          "line": 235,
+          "methods": [
+            "__init__"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_side_effects_blocked",
+          "line": 46,
+          "async": false
+        },
+        {
+          "name": "backoff_delay",
+          "line": 101,
+          "async": false
+        },
+        {
+          "name": "should_retry",
+          "line": 243,
+          "async": false
+        },
+        {
+          "name": "_default_classifier",
+          "line": 261,
+          "async": false
+        },
+        {
+          "name": "run_with_retry",
+          "line": 265,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.providers.errors"
+      ],
+      "layer": "providers"
+    },
+    "agent_workbench.providers.specs": {
+      "path": "src\\agent_workbench\\providers\\specs.py",
+      "lines": 77,
+      "classes": [
+        {
+          "name": "ProviderSpec",
+          "line": 7,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "spec_for",
+          "line": 75,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "providers"
+    },
+    "agent_workbench.runtime": {
+      "path": "src\\agent_workbench\\runtime\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.agent_builder": {
+      "path": "src\\agent_workbench\\runtime\\agent_builder.py",
+      "lines": 128,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_read_tools",
+          "line": 17,
+          "async": false
+        },
+        {
+          "name": "build_agent",
+          "line": 21,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.config",
+        "agent_workbench.domain.entities",
+        "agent_workbench.providers.factory",
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.middleware",
+        "agent_workbench.tools.registry"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.budget": {
+      "path": "src\\agent_workbench\\runtime\\budget.py",
+      "lines": 450,
+      "classes": [
+        {
+          "name": "BudgetExceeded",
+          "line": 22,
+          "methods": [
+            "to_dict"
+          ]
+        },
+        {
+          "name": "BudgetReport",
+          "line": 36,
+          "methods": [
+            "blocked",
+            "to_dict",
+            "reason"
+          ]
+        },
+        {
+          "name": "TaskBudgetService",
+          "line": 110,
+          "methods": [
+            "__init__",
+            "evaluate",
+            "record",
+            "pause"
+          ]
+        },
+        {
+          "name": "UsageAggregationService",
+          "line": 269,
+          "methods": [
+            "__init__",
+            "record_usage",
+            "usage_summary",
+            "usage_by",
+            "aggregate_scopes"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_as_non_negative",
+          "line": 65,
+          "async": false
+        },
+        {
+          "name": "_wall_seconds",
+          "line": 75,
+          "async": false
+        },
+        {
+          "name": "raise_budget_limits",
+          "line": 86,
+          "async": false
+        },
+        {
+          "name": "clear_budget_limits",
+          "line": 102,
+          "async": false
+        },
+        {
+          "name": "_usage_get",
+          "line": 197,
+          "async": false
+        },
+        {
+          "name": "_usage_cost",
+          "line": 230,
+          "async": false
+        },
+        {
+          "name": "_scope_where",
+          "line": 260,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.conversation": {
+      "path": "src\\agent_workbench\\runtime\\conversation.py",
+      "lines": 43,
+      "classes": [
+        {
+          "name": "ConversationManager",
+          "line": 7,
+          "methods": [
+            "__init__",
+            "store",
+            "load",
+            "save",
+            "reset"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.events": {
+      "path": "src\\agent_workbench\\runtime\\events.py",
+      "lines": 145,
+      "classes": [
+        {
+          "name": "EventJournal",
+          "line": 12,
+          "methods": [
+            "accepts",
+            "append"
+          ]
+        },
+        {
+          "name": "RuntimeEvent",
+          "line": 30,
+          "methods": []
+        },
+        {
+          "name": "EventBus",
+          "line": 42,
+          "methods": [
+            "__init__",
+            "set_journal",
+            "set_trace_provider",
+            "bind_loop",
+            "subscribe",
+            "unsubscribe",
+            "emit",
+            "_dispatch"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.execution_recorder": {
+      "path": "src\\agent_workbench\\runtime\\execution_recorder.py",
+      "lines": 192,
+      "classes": [
+        {
+          "name": "ExecutionEventRecorder",
+          "line": 31,
+          "methods": [
+            "__init__",
+            "close",
+            "_on_event",
+            "_record",
+            "_record_derived",
+            "_write"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_sanitize",
+          "line": 17,
+          "async": false
+        },
+        {
+          "name": "_result_field",
+          "line": 181,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.runtime.events",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.guard": {
+      "path": "src\\agent_workbench\\runtime\\guard.py",
+      "lines": 358,
+      "classes": [
+        {
+          "name": "GuardConfig",
+          "line": 59,
+          "methods": [
+            "from_params",
+            "from_settings"
+          ]
+        },
+        {
+          "name": "GuardDecision",
+          "line": 96,
+          "methods": []
+        },
+        {
+          "name": "_FingerprintState",
+          "line": 115,
+          "methods": []
+        },
+        {
+          "name": "ExecutionGuard",
+          "line": 123,
+          "methods": [
+            "__init__",
+            "tool_fingerprint",
+            "before_tool",
+            "note_tool_result",
+            "note_turn_progress",
+            "write_checkpoint",
+            "latest_checkpoint",
+            "clear_checkpoints",
+            "_repeat_message",
+            "_record_event"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_coerce_int",
+          "line": 50,
+          "async": false
+        },
+        {
+          "name": "_canonical_args",
+          "line": 104,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.storage.database",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.index_builder": {
+      "path": "src\\agent_workbench\\runtime\\index_builder.py",
+      "lines": 160,
+      "classes": [
+        {
+          "name": "IndexBuildCoordinator",
+          "line": 27,
+          "methods": [
+            "__init__",
+            "_key",
+            "_set_state",
+            "state_for",
+            "schedule",
+            "_build",
+            "_on_progress",
+            "_emit",
+            "close"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.runtime.events",
+        "agent_workbench.tools.file_index"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.manager": {
+      "path": "src\\agent_workbench\\runtime\\manager.py",
+      "lines": 699,
+      "classes": [
+        {
+          "name": "RuntimeManager",
+          "line": 38,
+          "methods": [
+            "__init__",
+            "start",
+            "scan_pending",
+            "_watchdog_loop",
+            "ensure_worker",
+            "_wake",
+            "_wake_subscription",
+            "subscriptions_for_session",
+            "submit_user_message",
+            "stop_session",
+            "pending_count",
+            "on_turn_completed",
+            "mark_tasks_recovery_required",
+            "check_task_budget",
+            "resume_task_with_budget",
+            "resume_task_without_budget",
+            "_resume_after_budget_action",
+            "start_collaboration",
+            "pause_collaboration",
+            "resume_collaboration",
+            "stop_collaboration",
+            "finish_collaboration",
+            "send_from_collaboration",
+            "active_collaborations",
+            "peer_signals",
+            "signals_for_session",
+            "shutdown",
+            "_collab_dict"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.adapters.codex_app_server",
+        "agent_workbench.adapters.web_agent",
+        "agent_workbench.config",
+        "agent_workbench.domain.entities",
+        "agent_workbench.domain.enums",
+        "agent_workbench.messaging.bus",
+        "agent_workbench.runtime.budget",
+        "agent_workbench.runtime.conversation",
+        "agent_workbench.runtime.events",
+        "agent_workbench.runtime.index_builder",
+        "agent_workbench.runtime.memory",
+        "agent_workbench.runtime.session_worker",
+        "agent_workbench.runtime.signal_hub",
+        "agent_workbench.runtime.subscriptions",
+        "agent_workbench.security.credentials",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.tools.file_index",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.memory": {
+      "path": "src\\agent_workbench\\runtime\\memory.py",
+      "lines": 171,
+      "classes": [
+        {
+          "name": "MemoryRecord",
+          "line": 15,
+          "methods": []
+        },
+        {
+          "name": "MemoryService",
+          "line": 36,
+          "methods": [
+            "__init__",
+            "store",
+            "_ensure",
+            "project_scope",
+            "task_scope",
+            "session_scope",
+            "list_records",
+            "read",
+            "write",
+            "delete",
+            "context",
+            "append_task_handoff"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_scope_path",
+          "line": 23,
+          "async": false
+        },
+        {
+          "name": "_record",
+          "line": 27,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.session_worker": {
+      "path": "src\\agent_workbench\\runtime\\session_worker.py",
+      "lines": 1195,
+      "classes": [
+        {
+          "name": "TurnRequest",
+          "line": 48,
+          "methods": []
+        },
+        {
+          "name": "GuardBlockedError",
+          "line": 63,
+          "methods": [
+            "__init__"
+          ]
+        },
+        {
+          "name": "SessionWorker",
+          "line": 71,
+          "methods": [
+            "__init__",
+            "pending_count",
+            "current_turn_id",
+            "start",
+            "enqueue_user",
+            "wake_delivery",
+            "enqueue_subscription",
+            "_refresh_queued_status",
+            "stop_current",
+            "shutdown",
+            "_run_loop",
+            "_format_subscription_events",
+            "_process",
+            "_run_agent",
+            "_build_collaboration",
+            "_notify_manager_completed",
+            "_guard_side_effect",
+            "_on_tool_call",
+            "_handle_guard_denied",
+            "_on_tool_result",
+            "_on_codex_approval",
+            "_check_mid_turn_budget",
+            "_finalize_cancelled",
+            "_build_guard",
+            "_read_side_effect_state",
+            "_finalize_error",
+            "_finalize_failed",
+            "_clear_effects",
+            "_on_read_advice",
+            "_append_note",
+            "_set_connection",
+            "_set_status",
+            "_usage_dict"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_exception_chain",
+          "line": 1169,
+          "async": false
+        },
+        {
+          "name": "_parse_payload",
+          "line": 1185,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.base",
+        "agent_workbench.adapters.registry",
+        "agent_workbench.config",
+        "agent_workbench.domain.entities",
+        "agent_workbench.domain.enums",
+        "agent_workbench.messaging.bus",
+        "agent_workbench.providers.errors",
+        "agent_workbench.providers.retry",
+        "agent_workbench.runtime.conversation",
+        "agent_workbench.runtime.events",
+        "agent_workbench.runtime.guard",
+        "agent_workbench.runtime.side_effects",
+        "agent_workbench.security.credentials",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.workspace_tools",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.side_effects": {
+      "path": "src\\agent_workbench\\runtime\\side_effects.py",
+      "lines": 322,
+      "classes": [
+        {
+          "name": "PendingEffect",
+          "line": 99,
+          "methods": []
+        },
+        {
+          "name": "EffectDecision",
+          "line": 109,
+          "methods": []
+        },
+        {
+          "name": "SideEffectManager",
+          "line": 117,
+          "methods": [
+            "__init__",
+            "_scope",
+            "reserve",
+            "_take_pending",
+            "begin",
+            "prepare_retry",
+            "finish",
+            "pending_count",
+            "clear"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "is_read_only_command",
+          "line": 36,
+          "async": false
+        },
+        {
+          "name": "args_hash",
+          "line": 46,
+          "async": false
+        },
+        {
+          "name": "canonical_args",
+          "line": 51,
+          "async": false
+        },
+        {
+          "name": "policy_for",
+          "line": 64,
+          "async": false
+        },
+        {
+          "name": "scope_for",
+          "line": 76,
+          "async": false
+        },
+        {
+          "name": "make_key",
+          "line": 94,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.runtime.events",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.signal_hub": {
+      "path": "src\\agent_workbench\\runtime\\signal_hub.py",
+      "lines": 378,
+      "classes": [
+        {
+          "name": "PeerSignal",
+          "line": 49,
+          "methods": [
+            "age_seconds",
+            "is_stale",
+            "to_dict"
+          ]
+        },
+        {
+          "name": "_CollabState",
+          "line": 96,
+          "methods": []
+        },
+        {
+          "name": "CollaborationSignalHub",
+          "line": 104,
+          "methods": [
+            "__init__",
+            "start",
+            "stop",
+            "open",
+            "close",
+            "set_status",
+            "snapshot",
+            "signals_for_session",
+            "_states_for_session",
+            "_peers_for",
+            "_on_event",
+            "_states_for_session_locked",
+            "_on_collaboration_event"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_parse_timestamp",
+          "line": 29,
+          "async": false
+        },
+        {
+          "name": "_age_seconds",
+          "line": 41,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.runtime.events",
+        "agent_workbench.storage.repositories"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.subscriptions": {
+      "path": "src\\agent_workbench\\runtime\\subscriptions.py",
+      "lines": 446,
+      "classes": [
+        {
+          "name": "SubscriptionRuntime",
+          "line": 48,
+          "methods": [
+            "__init__",
+            "start",
+            "stop",
+            "_cleanup_loop",
+            "scan_pending",
+            "_wake_authorized",
+            "backfill",
+            "_on_event",
+            "_matches",
+            "_can_wake",
+            "_queue_wake",
+            "_schedule_pending",
+            "_flush_after",
+            "_wake_retry_delay",
+            "_schedule_pending_by_id",
+            "_release_ledgers",
+            "_block",
+            "_mark_blocked",
+            "_emit_blocked",
+            "status_for_session"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_event_source",
+          "line": 18,
+          "async": false
+        },
+        {
+          "name": "_as_session_event",
+          "line": 26,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.runtime.events",
+        "agent_workbench.storage.repositories",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.supervisor": {
+      "path": "src\\agent_workbench\\runtime\\supervisor.py",
+      "lines": 407,
+      "classes": [
+        {
+          "name": "SupervisorService",
+          "line": 26,
+          "methods": [
+            "__init__",
+            "_load",
+            "_save",
+            "list_supervisors",
+            "get_supervisor",
+            "create_supervisor",
+            "update_supervisor",
+            "delete_supervisor",
+            "is_supervisor_session",
+            "supervisor_for_session",
+            "_targets",
+            "_on_event",
+            "_evaluate_rules",
+            "_alert",
+            "alerts",
+            "events",
+            "digest",
+            "ask",
+            "start",
+            "stop",
+            "_watch",
+            "_check_stalls"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_safe_data",
+          "line": 372,
+          "async": false
+        },
+        {
+          "name": "_event_summary",
+          "line": 386,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.runtime.events",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.runtime.web_tool_loop": {
+      "path": "src\\agent_workbench\\runtime\\web_tool_loop.py",
+      "lines": 190,
+      "classes": [
+        {
+          "name": "ToolCall",
+          "line": 46,
+          "methods": []
+        },
+        {
+          "name": "ToolLoopResult",
+          "line": 105,
+          "methods": []
+        },
+        {
+          "name": "WebToolLoop",
+          "line": 112,
+          "methods": [
+            "__init__",
+            "_log",
+            "run"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "build_protocol",
+          "line": 27,
+          "async": false
+        },
+        {
+          "name": "_iter_json_objects",
+          "line": 52,
+          "async": false
+        },
+        {
+          "name": "parse_tool_call",
+          "line": 81,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.mcp_client"
+      ],
+      "layer": "runtime"
+    },
+    "agent_workbench.security": {
+      "path": "src\\agent_workbench\\security\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "security"
+    },
+    "agent_workbench.security.credentials": {
+      "path": "src\\agent_workbench\\security\\credentials.py",
+      "lines": 49,
+      "classes": [
+        {
+          "name": "CredentialError",
+          "line": 7,
+          "methods": []
+        },
+        {
+          "name": "CredentialStore",
+          "line": 19,
+          "methods": [
+            "__init__",
+            "save",
+            "load",
+            "delete"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "mask_secret",
+          "line": 11,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.security",
+        "agent_workbench.storage.repositories"
+      ],
+      "layer": "security"
+    },
+    "agent_workbench.security.dpapi": {
+      "path": "src\\agent_workbench\\security\\dpapi.py",
+      "lines": 84,
+      "classes": [
+        {
+          "name": "DATA_BLOB",
+          "line": 11,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "_to_blob",
+          "line": 18,
+          "async": false
+        },
+        {
+          "name": "is_available",
+          "line": 24,
+          "async": false
+        },
+        {
+          "name": "protect",
+          "line": 28,
+          "async": false
+        },
+        {
+          "name": "unprotect",
+          "line": 57,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "security"
+    },
+    "agent_workbench.server": {
+      "path": "src\\agent_workbench\\server.py",
+      "lines": 10,
+      "classes": [],
+      "functions": [],
+      "imports": [
+        "agent_workbench.api.server"
+      ],
+      "layer": "server"
+    },
+    "agent_workbench.storage": {
+      "path": "src\\agent_workbench\\storage\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "storage"
+    },
+    "agent_workbench.storage.database": {
+      "path": "src\\agent_workbench\\storage\\database.py",
+      "lines": 105,
+      "classes": [
+        {
+          "name": "Database",
+          "line": 12,
+          "methods": [
+            "__init__",
+            "_initialize",
+            "connect",
+            "transaction",
+            "execute",
+            "execute_count",
+            "executemany",
+            "query",
+            "query_one",
+            "scalar",
+            "safe_error"
+          ]
+        }
+      ],
+      "functions": [],
+      "imports": [
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "storage"
+    },
+    "agent_workbench.storage.event_log": {
+      "path": "src\\agent_workbench\\storage\\event_log.py",
+      "lines": 202,
+      "classes": [
+        {
+          "name": "SessionEventRepository",
+          "line": 108,
+          "methods": [
+            "__init__",
+            "accepts",
+            "append",
+            "get",
+            "latest_seq",
+            "list_after",
+            "seq_for_time"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_dumps",
+          "line": 37,
+          "async": false
+        },
+        {
+          "name": "_loads",
+          "line": 41,
+          "async": false
+        },
+        {
+          "name": "_safe_payload",
+          "line": 50,
+          "async": false
+        },
+        {
+          "name": "_event",
+          "line": 70,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.storage.database"
+      ],
+      "layer": "storage"
+    },
+    "agent_workbench.storage.migrations": {
+      "path": "src\\agent_workbench\\storage\\migrations.py",
+      "lines": 803,
+      "classes": [
+        {
+          "name": "MigrationResult",
+          "line": 775,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "current_version",
+          "line": 781,
+          "async": false
+        },
+        {
+          "name": "apply_migrations",
+          "line": 789,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.storage.database"
+      ],
+      "layer": "storage"
+    },
+    "agent_workbench.storage.repositories": {
+      "path": "src\\agent_workbench\\storage\\repositories.py",
+      "lines": 2285,
+      "classes": [
+        {
+          "name": "ModelConfigRepository",
+          "line": 251,
+          "methods": [
+            "__init__",
+            "list",
+            "get",
+            "count",
+            "create",
+            "update",
+            "delete",
+            "references"
+          ]
+        },
+        {
+          "name": "SecretRepository",
+          "line": 324,
+          "methods": [
+            "__init__",
+            "put",
+            "get",
+            "delete"
+          ]
+        },
+        {
+          "name": "AgentRepository",
+          "line": 344,
+          "methods": [
+            "__init__",
+            "list",
+            "get",
+            "create",
+            "update",
+            "set_archived",
+            "session_count",
+            "delete"
+          ]
+        },
+        {
+          "name": "SessionRepository",
+          "line": 431,
+          "methods": [
+            "__init__",
+            "list",
+            "get",
+            "create",
+            "update",
+            "set_status",
+            "set_connection_state",
+            "grant_permission",
+            "revoke_permission",
+            "list_permissions",
+            "set_archived",
+            "delete"
+          ]
+        },
+        {
+          "name": "TurnRepository",
+          "line": 569,
+          "methods": [
+            "__init__",
+            "create",
+            "_insert",
+            "get",
+            "list_by_session",
+            "set_running",
+            "finish",
+            "mark_interrupted",
+            "list_turn_verifications",
+            "resolve_turn_verification",
+            "mark_running_tools_uncertain"
+          ]
+        },
+        {
+          "name": "MessageRepository",
+          "line": 763,
+          "methods": [
+            "__init__",
+            "add",
+            "list",
+            "last_seq",
+            "clear"
+          ]
+        },
+        {
+          "name": "ToolCallRepository",
+          "line": 811,
+          "methods": [
+            "__init__",
+            "start",
+            "finish",
+            "list_by_turn",
+            "list_by_session",
+            "mark_running_as_cancelled"
+          ]
+        },
+        {
+          "name": "CollaborationRepository",
+          "line": 886,
+          "methods": [
+            "__init__",
+            "create",
+            "get",
+            "list",
+            "active_for_session",
+            "active_for_session_all",
+            "by_task",
+            "add_member",
+            "members",
+            "update_status",
+            "increment_delivery"
+          ]
+        },
+        {
+          "name": "CollaborationEdgeRepository",
+          "line": 991,
+          "methods": [
+            "__init__",
+            "add",
+            "list",
+            "targets",
+            "clear"
+          ]
+        },
+        {
+          "name": "DeliveryRepository",
+          "line": 1033,
+          "methods": [
+            "__init__",
+            "enqueue",
+            "enqueue_checked",
+            "claim_next",
+            "mark_running",
+            "mark_completed",
+            "mark_failed",
+            "mark_uncertain",
+            "requeue",
+            "list_by_task",
+            "pending_count",
+            "list_pending",
+            "recover_startup",
+            "get",
+            "cancel_for_collaboration"
+          ]
+        },
+        {
+          "name": "TaskRepository",
+          "line": 1248,
+          "methods": [
+            "__init__",
+            "create",
+            "get",
+            "add_session",
+            "sessions",
+            "list",
+            "set_status",
+            "update_progress",
+            "update_budget",
+            "usage",
+            "turns"
+          ]
+        },
+        {
+          "name": "BudgetRepository",
+          "line": 1402,
+          "methods": [
+            "__init__",
+            "add",
+            "list"
+          ]
+        },
+        {
+          "name": "RecoveryRepository",
+          "line": 1436,
+          "methods": [
+            "__init__",
+            "list_uncertain",
+            "actions",
+            "resolve"
+          ]
+        },
+        {
+          "name": "ExternalEffectRepository",
+          "line": 1528,
+          "methods": [
+            "__init__",
+            "start",
+            "get_by_key",
+            "reopen",
+            "finish",
+            "mark_running_uncertain",
+            "mark_turn_uncertain",
+            "list_by_delivery"
+          ]
+        },
+        {
+          "name": "TurnErrorRepository",
+          "line": 1633,
+          "methods": [
+            "__init__",
+            "add",
+            "_row",
+            "list_by_turn",
+            "latest_for_session",
+            "list_recent"
+          ]
+        },
+        {
+          "name": "SettingsRepository",
+          "line": 1712,
+          "methods": [
+            "__init__",
+            "get",
+            "set",
+            "get_json",
+            "set_json"
+          ]
+        },
+        {
+          "name": "ExecutionEventRepository",
+          "line": 1736,
+          "methods": [
+            "__init__",
+            "add",
+            "list"
+          ]
+        },
+        {
+          "name": "MemorySpaceRepository",
+          "line": 1824,
+          "methods": [
+            "__init__",
+            "get",
+            "find",
+            "upsert",
+            "list",
+            "archive",
+            "delete"
+          ]
+        },
+        {
+          "name": "MemoryEntryRepository",
+          "line": 1897,
+          "methods": [
+            "__init__",
+            "get",
+            "list",
+            "list_active",
+            "search",
+            "content_hash_exists",
+            "create",
+            "update",
+            "soft_delete",
+            "restore",
+            "hard_delete",
+            "delete_for_space"
+          ]
+        },
+        {
+          "name": "MemoryGrantRepository",
+          "line": 1994,
+          "methods": [
+            "__init__",
+            "_row",
+            "get",
+            "effective",
+            "list",
+            "upsert",
+            "revoke",
+            "consume",
+            "prune_expired",
+            "delete_for_session",
+            "delete_for_space"
+          ]
+        },
+        {
+          "name": "MemoryAccessLogRepository",
+          "line": 2129,
+          "methods": [
+            "__init__",
+            "add",
+            "list"
+          ]
+        },
+        {
+          "name": "MemoryWorkgroupRepository",
+          "line": 2190,
+          "methods": [
+            "__init__",
+            "add_member",
+            "remove_member",
+            "list_members",
+            "active_workgroups_for_session"
+          ]
+        },
+        {
+          "name": "MemorySettingRepository",
+          "line": 2226,
+          "methods": [
+            "__init__",
+            "all",
+            "set"
+          ]
+        },
+        {
+          "name": "MemoryRepository",
+          "line": 2246,
+          "methods": [
+            "__init__"
+          ]
+        },
+        {
+          "name": "Repository",
+          "line": 2259,
+          "methods": [
+            "__init__"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_loads",
+          "line": 31,
+          "async": false
+        },
+        {
+          "name": "_dumps",
+          "line": 40,
+          "async": false
+        },
+        {
+          "name": "_model",
+          "line": 44,
+          "async": false
+        },
+        {
+          "name": "_agent",
+          "line": 63,
+          "async": false
+        },
+        {
+          "name": "_session",
+          "line": 83,
+          "async": false
+        },
+        {
+          "name": "_turn",
+          "line": 113,
+          "async": false
+        },
+        {
+          "name": "_message",
+          "line": 138,
+          "async": false
+        },
+        {
+          "name": "_tool_call",
+          "line": 152,
+          "async": false
+        },
+        {
+          "name": "_collaboration",
+          "line": 174,
+          "async": false
+        },
+        {
+          "name": "_delivery",
+          "line": 193,
+          "async": false
+        },
+        {
+          "name": "_task",
+          "line": 215,
+          "async": false
+        },
+        {
+          "name": "_recovery_action",
+          "line": 228,
+          "async": false
+        },
+        {
+          "name": "_external_effect",
+          "line": 236,
+          "async": false
+        },
+        {
+          "name": "_memory_space",
+          "line": 1794,
+          "async": false
+        },
+        {
+          "name": "_memory_entry",
+          "line": 1807,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.storage.database",
+        "agent_workbench.storage.event_log",
+        "agent_workbench.storage.subscriptions",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "storage"
+    },
+    "agent_workbench.storage.subscriptions": {
+      "path": "src\\agent_workbench\\storage\\subscriptions.py",
+      "lines": 559,
+      "classes": [
+        {
+          "name": "SubscriptionRepository",
+          "line": 83,
+          "methods": [
+            "__init__",
+            "list",
+            "get",
+            "create",
+            "update",
+            "set_enabled",
+            "set_status",
+            "grant_wake",
+            "has_wake_grant",
+            "revoke_wake",
+            "claim_wake_ledger",
+            "release_wake_ledger",
+            "record_wake",
+            "count_recent_wake_batches",
+            "cleanup_wake_ledger",
+            "delete",
+            "disable_for_session",
+            "restore_for_session",
+            "delete_for_session",
+            "advance_cursor",
+            "edge_allows",
+            "record_event",
+            "pending_wake",
+            "pending_count"
+          ]
+        },
+        {
+          "name": "InboxRepository",
+          "line": 421,
+          "methods": [
+            "__init__",
+            "get",
+            "list_for_session",
+            "claim_pending",
+            "claim",
+            "mark_consumed",
+            "mark_status",
+            "recover_startup",
+            "pending_count"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_dumps",
+          "line": 18,
+          "async": false
+        },
+        {
+          "name": "_loads",
+          "line": 22,
+          "async": false
+        },
+        {
+          "name": "_subscription",
+          "line": 31,
+          "async": false
+        },
+        {
+          "name": "_inbox",
+          "line": 65,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.domain.entities",
+        "agent_workbench.storage.database",
+        "agent_workbench.utils.ids"
+      ],
+      "layer": "storage"
+    },
+    "agent_workbench.tools": {
+      "path": "src\\agent_workbench\\tools\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.collaboration_tools": {
+      "path": "src\\agent_workbench\\tools\\collaboration_tools.py",
+      "lines": 75,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_json",
+          "line": 11,
+          "async": false
+        },
+        {
+          "name": "list_peers",
+          "line": 15,
+          "async": true
+        },
+        {
+          "name": "get_peer_status",
+          "line": 28,
+          "async": true
+        },
+        {
+          "name": "send_message",
+          "line": 49,
+          "async": true
+        },
+        {
+          "name": "finish_collaboration",
+          "line": 66,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.context"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.context": {
+      "path": "src\\agent_workbench\\tools\\context.py",
+      "lines": 37,
+      "classes": [
+        {
+          "name": "ActiveCollaboration",
+          "line": 9,
+          "methods": []
+        },
+        {
+          "name": "SessionDeps",
+          "line": 21,
+          "methods": []
+        }
+      ],
+      "functions": [],
+      "imports": [],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.file_index": {
+      "path": "src\\agent_workbench\\tools\\file_index.py",
+      "lines": 813,
+      "classes": [
+        {
+          "name": "IndexUpdate",
+          "line": 80,
+          "methods": [
+            "to_dict"
+          ]
+        },
+        {
+          "name": "FileIndex",
+          "line": 212,
+          "methods": [
+            "__init__",
+            "_create_schema",
+            "_ensure_read_columns",
+            "update",
+            "_update_locked",
+            "_walk",
+            "_write_fts",
+            "_delete_path",
+            "search",
+            "symbols",
+            "read_symbol",
+            "record_read",
+            "_prune_reads_locked",
+            "count_reads",
+            "note_read",
+            "file_sha256",
+            "file_mtime_ns",
+            "status",
+            "reset",
+            "close",
+            "_count",
+            "_meta_get",
+            "_set_meta",
+            "_stats_meta"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "_now",
+          "line": 99,
+          "async": false
+        },
+        {
+          "name": "_lang_for",
+          "line": 103,
+          "async": false
+        },
+        {
+          "name": "_sha256",
+          "line": 110,
+          "async": false
+        },
+        {
+          "name": "_is_probably_text",
+          "line": 114,
+          "async": false
+        },
+        {
+          "name": "_indent_width",
+          "line": 127,
+          "async": false
+        },
+        {
+          "name": "_python_end",
+          "line": 132,
+          "async": false
+        },
+        {
+          "name": "_brace_end",
+          "line": 145,
+          "async": false
+        },
+        {
+          "name": "extract_symbols",
+          "line": 158,
+          "async": false
+        },
+        {
+          "name": "index_path_for",
+          "line": 788,
+          "async": false
+        },
+        {
+          "name": "index_for",
+          "line": 793,
+          "async": false
+        },
+        {
+          "name": "close_all",
+          "line": 805,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.config"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.file_tools": {
+      "path": "src\\agent_workbench\\tools\\file_tools.py",
+      "lines": 207,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_read_guard",
+          "line": 34,
+          "async": false
+        },
+        {
+          "name": "_relative",
+          "line": 43,
+          "async": false
+        },
+        {
+          "name": "_index_brief",
+          "line": 50,
+          "async": false
+        },
+        {
+          "name": "search_code",
+          "line": 60,
+          "async": true
+        },
+        {
+          "name": "read_symbol",
+          "line": 100,
+          "async": true
+        },
+        {
+          "name": "index_status",
+          "line": 182,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.file_index",
+        "agent_workbench.tools.workspace_tools"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.git_tools": {
+      "path": "src\\agent_workbench\\tools\\git_tools.py",
+      "lines": 88,
+      "classes": [],
+      "functions": [
+        {
+          "name": "git_diff",
+          "line": 26,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.workspace_tools"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.middleware": {
+      "path": "src\\agent_workbench\\tools\\middleware.py",
+      "lines": 140,
+      "classes": [
+        {
+          "name": "ToolMiddleware",
+          "line": 61,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "parse_read_result",
+          "line": 37,
+          "async": false
+        },
+        {
+          "name": "_as_async",
+          "line": 75,
+          "async": false
+        },
+        {
+          "name": "install",
+          "line": 85,
+          "async": false
+        },
+        {
+          "name": "_read_ledger_middleware",
+          "line": 100,
+          "async": false
+        },
+        {
+          "name": "build_tool_hooks",
+          "line": 131,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.file_index"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.patch": {
+      "path": "src\\agent_workbench\\tools\\patch.py",
+      "lines": 127,
+      "classes": [
+        {
+          "name": "PatchError",
+          "line": 7,
+          "methods": []
+        },
+        {
+          "name": "PatchResult",
+          "line": 12,
+          "methods": []
+        }
+      ],
+      "functions": [
+        {
+          "name": "_split_original",
+          "line": 22,
+          "async": false
+        },
+        {
+          "name": "_newline_for",
+          "line": 26,
+          "async": false
+        },
+        {
+          "name": "apply_unified_diff",
+          "line": 35,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.registry": {
+      "path": "src\\agent_workbench\\tools\\registry.py",
+      "lines": 309,
+      "classes": [
+        {
+          "name": "ToolSpec",
+          "line": 32,
+          "methods": [
+            "description",
+            "build_callable"
+          ]
+        },
+        {
+          "name": "ToolSource",
+          "line": 80,
+          "methods": []
+        },
+        {
+          "name": "ToolRegistry",
+          "line": 98,
+          "methods": [
+            "__init__",
+            "register",
+            "register_source",
+            "sources",
+            "get",
+            "all",
+            "names",
+            "callable_for",
+            "for_session",
+            "describe"
+          ]
+        }
+      ],
+      "functions": [
+        {
+          "name": "tool_allowed",
+          "line": 175,
+          "async": false
+        },
+        {
+          "name": "register_all",
+          "line": 189,
+          "async": false
+        },
+        {
+          "name": "build_default_registry",
+          "line": 195,
+          "async": false
+        },
+        {
+          "name": "default_registry",
+          "line": 304,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.config",
+        "agent_workbench.tools",
+        "agent_workbench.tools.collaboration_tools",
+        "agent_workbench.tools.git_tools",
+        "agent_workbench.tools.workspace_tools"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.tools.workspace_tools": {
+      "path": "src\\agent_workbench\\tools\\workspace_tools.py",
+      "lines": 435,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_strip_ansi",
+          "line": 37,
+          "async": false
+        },
+        {
+          "name": "_json",
+          "line": 41,
+          "async": false
+        },
+        {
+          "name": "_denied",
+          "line": 45,
+          "async": false
+        },
+        {
+          "name": "_error",
+          "line": 57,
+          "async": false
+        },
+        {
+          "name": "_no_workspace",
+          "line": 72,
+          "async": false
+        },
+        {
+          "name": "is_no_workspace_reason",
+          "line": 76,
+          "async": false
+        },
+        {
+          "name": "_resolve_inside",
+          "line": 80,
+          "async": false
+        },
+        {
+          "name": "_truncate",
+          "line": 95,
+          "async": false
+        },
+        {
+          "name": "_save_attachment",
+          "line": 104,
+          "async": false
+        },
+        {
+          "name": "_prune_attachments",
+          "line": 115,
+          "async": false
+        },
+        {
+          "name": "_check_dangerous",
+          "line": 140,
+          "async": false
+        },
+        {
+          "name": "_reused_result",
+          "line": 149,
+          "async": false
+        },
+        {
+          "name": "_file_sha256",
+          "line": 167,
+          "async": false
+        },
+        {
+          "name": "_begin_effect",
+          "line": 174,
+          "async": true
+        },
+        {
+          "name": "_finish_effect",
+          "line": 180,
+          "async": false
+        },
+        {
+          "name": "write_file",
+          "line": 188,
+          "async": true
+        },
+        {
+          "name": "run_command",
+          "line": 242,
+          "async": true
+        },
+        {
+          "name": "git_status",
+          "line": 332,
+          "async": true
+        },
+        {
+          "name": "apply_patch",
+          "line": 361,
+          "async": true
+        }
+      ],
+      "imports": [
+        "agent_workbench.tools.context",
+        "agent_workbench.tools.patch",
+        "agent_workbench.utils.ids",
+        "agent_workbench.utils.redact"
+      ],
+      "layer": "tools"
+    },
+    "agent_workbench.utils": {
+      "path": "src\\agent_workbench\\utils\\__init__.py",
+      "lines": 1,
+      "classes": [],
+      "functions": [],
+      "imports": [],
+      "layer": "utils"
+    },
+    "agent_workbench.utils.ids": {
+      "path": "src\\agent_workbench\\utils\\ids.py",
+      "lines": 9,
+      "classes": [],
+      "functions": [
+        {
+          "name": "new_id",
+          "line": 6,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "utils"
+    },
+    "agent_workbench.utils.redact": {
+      "path": "src\\agent_workbench\\utils\\redact.py",
+      "lines": 127,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_redact_cookie_value",
+          "line": 56,
+          "async": false
+        },
+        {
+          "name": "redact",
+          "line": 75,
+          "async": false
+        },
+        {
+          "name": "redact_obj",
+          "line": 102,
+          "async": false
+        },
+        {
+          "name": "redact_error_payload",
+          "line": 118,
+          "async": false
+        }
+      ],
+      "imports": [],
+      "layer": "utils"
+    },
+    "agent_workbench.web_profile_cli": {
+      "path": "src\\agent_workbench\\web_profile_cli.py",
+      "lines": 118,
+      "classes": [],
+      "functions": [
+        {
+          "name": "_account",
+          "line": 21,
+          "async": false
+        },
+        {
+          "name": "login",
+          "line": 28,
+          "async": true
+        },
+        {
+          "name": "check",
+          "line": 70,
+          "async": true
+        },
+        {
+          "name": "main",
+          "line": 106,
+          "async": false
+        }
+      ],
+      "imports": [
+        "agent_workbench.adapters.web_profiles"
+      ],
+      "layer": "web_profile_cli"
+    }
+  },
+  "edges": {
+    "agent_workbench.__main__": [
+      "agent_workbench.api.server"
+    ],
+    "agent_workbench.adapters": [
+      "agent_workbench.adapters.base"
+    ],
+    "agent_workbench.adapters.codex_app_server": [
+      "agent_workbench.config"
+    ],
+    "agent_workbench.adapters.codex_native": [
+      "agent_workbench.adapters.base",
+      "agent_workbench.adapters.codex_app_server",
+      "agent_workbench.config",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.adapters.pydantic_ai": [
+      "agent_workbench.adapters.base",
+      "agent_workbench.domain.entities",
+      "agent_workbench.providers.errors",
+      "agent_workbench.providers.retry",
+      "agent_workbench.runtime.agent_builder",
+      "agent_workbench.tools.context"
+    ],
+    "agent_workbench.adapters.registry": [
+      "agent_workbench.adapters.base",
+      "agent_workbench.adapters.codex_native",
+      "agent_workbench.adapters.pydantic_ai",
+      "agent_workbench.adapters.web_agent"
+    ],
+    "agent_workbench.adapters.web_agent": [
+      "agent_workbench.adapters.base",
+      "agent_workbench.adapters.web_browser",
+      "agent_workbench.adapters.web_playwright",
+      "agent_workbench.adapters.web_profiles",
+      "agent_workbench.mcp_client",
+      "agent_workbench.runtime.web_tool_loop",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.adapters.web_browser": [
+      "agent_workbench.adapters.web_profiles"
+    ],
+    "agent_workbench.adapters.web_playwright": [
+      "agent_workbench.adapters.base"
+    ],
+    "agent_workbench.adapters.web_profiles": [
+      "agent_workbench.adapters.web_playwright",
+      "agent_workbench.config"
+    ],
+    "agent_workbench.api": [
+      "agent_workbench.api.app",
+      "agent_workbench.api.server"
+    ],
+    "agent_workbench.api.app": [
+      "agent_workbench.api.logging_setup",
+      "agent_workbench.api.routers",
+      "agent_workbench.api.security",
+      "agent_workbench.api.state"
+    ],
+    "agent_workbench.api.deps": [
+      "agent_workbench.api.state"
+    ],
+    "agent_workbench.api.events": [
+      "agent_workbench.api.logging_setup",
+      "agent_workbench.runtime.events"
+    ],
+    "agent_workbench.api.routers": [
+      "agent_workbench.api.routers"
+    ],
+    "agent_workbench.api.routers.accounts": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.codex_accounts",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.agents": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.collab": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.memory": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.models": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service",
+      "agent_workbench.domain.entities"
+    ],
+    "agent_workbench.api.routers.sessions": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.settings": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.supervisors": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.system": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.serializers",
+      "agent_workbench.api.state"
+    ],
+    "agent_workbench.api.routers.tasks": [
+      "agent_workbench.api.deps",
+      "agent_workbench.api.schemas",
+      "agent_workbench.api.serializers",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.routers.ws": [
+      "agent_workbench.api.logging_setup",
+      "agent_workbench.api.security"
+    ],
+    "agent_workbench.api.server": [
+      "agent_workbench",
+      "agent_workbench.api.app",
+      "agent_workbench.api.events",
+      "agent_workbench.api.logging_setup",
+      "agent_workbench.api.perf",
+      "agent_workbench.api.routers.accounts",
+      "agent_workbench.api.security",
+      "agent_workbench.api.state",
+      "agent_workbench.application.service"
+    ],
+    "agent_workbench.api.state": [
+      "agent_workbench.api.events",
+      "agent_workbench.api.logging_setup",
+      "agent_workbench.application.service",
+      "agent_workbench.storage.migrations"
+    ],
+    "agent_workbench.application.codex_accounts": [
+      "agent_workbench.adapters.codex_app_server"
+    ],
+    "agent_workbench.application.memory_policy": [
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.application.service": [
+      "agent_workbench.adapters.web_agent",
+      "agent_workbench.adapters.web_profiles",
+      "agent_workbench.application.memory_policy",
+      "agent_workbench.application.session_deletion",
+      "agent_workbench.config",
+      "agent_workbench.domain.entities",
+      "agent_workbench.domain.enums",
+      "agent_workbench.providers.probe",
+      "agent_workbench.runtime.budget",
+      "agent_workbench.runtime.conversation",
+      "agent_workbench.runtime.events",
+      "agent_workbench.runtime.execution_recorder",
+      "agent_workbench.runtime.manager",
+      "agent_workbench.runtime.memory",
+      "agent_workbench.runtime.supervisor",
+      "agent_workbench.security.credentials",
+      "agent_workbench.storage.database",
+      "agent_workbench.storage.migrations",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.tools.file_index",
+      "agent_workbench.tools.registry",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.application.session_deletion": [
+      "agent_workbench.adapters.codex_native",
+      "agent_workbench.adapters.web_profiles"
+    ],
+    "agent_workbench.mcp_server": [
+      "agent_workbench.tools.workspace_tools"
+    ],
+    "agent_workbench.messaging.bus": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.runtime.events",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.providers.errors": [
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.providers.factory": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.providers.specs"
+    ],
+    "agent_workbench.providers.probe": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.providers.factory",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.providers.retry": [
+      "agent_workbench.providers.errors"
+    ],
+    "agent_workbench.runtime.agent_builder": [
+      "agent_workbench.config",
+      "agent_workbench.domain.entities",
+      "agent_workbench.providers.factory",
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.middleware",
+      "agent_workbench.tools.registry"
+    ],
+    "agent_workbench.runtime.budget": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.runtime.events": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.runtime.execution_recorder": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.runtime.events",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.runtime.guard": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.storage.database",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.runtime.index_builder": [
+      "agent_workbench.runtime.events",
+      "agent_workbench.tools.file_index"
+    ],
+    "agent_workbench.runtime.manager": [
+      "agent_workbench.adapters.codex_app_server",
+      "agent_workbench.adapters.web_agent",
+      "agent_workbench.config",
+      "agent_workbench.domain.entities",
+      "agent_workbench.domain.enums",
+      "agent_workbench.messaging.bus",
+      "agent_workbench.runtime.budget",
+      "agent_workbench.runtime.conversation",
+      "agent_workbench.runtime.events",
+      "agent_workbench.runtime.index_builder",
+      "agent_workbench.runtime.memory",
+      "agent_workbench.runtime.session_worker",
+      "agent_workbench.runtime.signal_hub",
+      "agent_workbench.runtime.subscriptions",
+      "agent_workbench.security.credentials",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.tools.file_index",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.runtime.session_worker": [
+      "agent_workbench.adapters.base",
+      "agent_workbench.adapters.registry",
+      "agent_workbench.config",
+      "agent_workbench.domain.entities",
+      "agent_workbench.domain.enums",
+      "agent_workbench.messaging.bus",
+      "agent_workbench.providers.errors",
+      "agent_workbench.providers.retry",
+      "agent_workbench.runtime.conversation",
+      "agent_workbench.runtime.events",
+      "agent_workbench.runtime.guard",
+      "agent_workbench.runtime.side_effects",
+      "agent_workbench.security.credentials",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.workspace_tools",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.runtime.side_effects": [
+      "agent_workbench.runtime.events",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.runtime.signal_hub": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.runtime.events",
+      "agent_workbench.storage.repositories"
+    ],
+    "agent_workbench.runtime.subscriptions": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.runtime.events",
+      "agent_workbench.storage.repositories",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.runtime.supervisor": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.runtime.events",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.runtime.web_tool_loop": [
+      "agent_workbench.mcp_client"
+    ],
+    "agent_workbench.security.credentials": [
+      "agent_workbench.security",
+      "agent_workbench.storage.repositories"
+    ],
+    "agent_workbench.server": [
+      "agent_workbench.api.server"
+    ],
+    "agent_workbench.storage.database": [
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.storage.event_log": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.storage.database"
+    ],
+    "agent_workbench.storage.migrations": [
+      "agent_workbench.storage.database"
+    ],
+    "agent_workbench.storage.repositories": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.storage.database",
+      "agent_workbench.storage.event_log",
+      "agent_workbench.storage.subscriptions",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.storage.subscriptions": [
+      "agent_workbench.domain.entities",
+      "agent_workbench.storage.database",
+      "agent_workbench.utils.ids"
+    ],
+    "agent_workbench.tools.collaboration_tools": [
+      "agent_workbench.tools.context"
+    ],
+    "agent_workbench.tools.file_index": [
+      "agent_workbench.config"
+    ],
+    "agent_workbench.tools.file_tools": [
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.file_index",
+      "agent_workbench.tools.workspace_tools"
+    ],
+    "agent_workbench.tools.git_tools": [
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.workspace_tools"
+    ],
+    "agent_workbench.tools.middleware": [
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.file_index"
+    ],
+    "agent_workbench.tools.registry": [
+      "agent_workbench.config",
+      "agent_workbench.tools",
+      "agent_workbench.tools.collaboration_tools",
+      "agent_workbench.tools.git_tools",
+      "agent_workbench.tools.workspace_tools"
+    ],
+    "agent_workbench.tools.workspace_tools": [
+      "agent_workbench.tools.context",
+      "agent_workbench.tools.patch",
+      "agent_workbench.utils.ids",
+      "agent_workbench.utils.redact"
+    ],
+    "agent_workbench.web_profile_cli": [
+      "agent_workbench.adapters.web_profiles"
+    ]
+  },
+  "cycles": [],
+  "layer_edges": {
+    "__main__->api": [
+      "agent_workbench.__main__ => agent_workbench.api.server"
+    ],
+    "adapters->config": [
+      "agent_workbench.adapters.codex_app_server => agent_workbench.config",
+      "agent_workbench.adapters.codex_native => agent_workbench.config",
+      "agent_workbench.adapters.web_profiles => agent_workbench.config"
+    ],
+    "adapters->domain": [
+      "agent_workbench.adapters.pydantic_ai => agent_workbench.domain.entities"
+    ],
+    "adapters->mcp_client": [
+      "agent_workbench.adapters.web_agent => agent_workbench.mcp_client"
+    ],
+    "adapters->providers": [
+      "agent_workbench.adapters.pydantic_ai => agent_workbench.providers.errors",
+      "agent_workbench.adapters.pydantic_ai => agent_workbench.providers.retry"
+    ],
+    "adapters->runtime": [
+      "agent_workbench.adapters.pydantic_ai => agent_workbench.runtime.agent_builder",
+      "agent_workbench.adapters.web_agent => agent_workbench.runtime.web_tool_loop"
+    ],
+    "adapters->tools": [
+      "agent_workbench.adapters.pydantic_ai => agent_workbench.tools.context"
+    ],
+    "adapters->utils": [
+      "agent_workbench.adapters.codex_native => agent_workbench.utils.redact",
+      "agent_workbench.adapters.web_agent => agent_workbench.utils.redact"
+    ],
+    "api->application": [
+      "agent_workbench.api.routers.accounts => agent_workbench.application.codex_accounts",
+      "agent_workbench.api.routers.accounts => agent_workbench.application.service",
+      "agent_workbench.api.routers.agents => agent_workbench.application.service",
+      "agent_workbench.api.routers.collab => agent_workbench.application.service",
+      "agent_workbench.api.routers.memory => agent_workbench.application.service",
+      "agent_workbench.api.routers.models => agent_workbench.application.service",
+      "agent_workbench.api.routers.sessions => agent_workbench.application.service",
+      "agent_workbench.api.routers.settings => agent_workbench.application.service",
+      "agent_workbench.api.routers.supervisors => agent_workbench.application.service",
+      "agent_workbench.api.routers.tasks => agent_workbench.application.service",
+      "agent_workbench.api.server => agent_workbench.application.service",
+      "agent_workbench.api.state => agent_workbench.application.service"
+    ],
+    "api->domain": [
+      "agent_workbench.api.routers.models => agent_workbench.domain.entities"
+    ],
+    "api->root": [
+      "agent_workbench.api.server => agent_workbench"
+    ],
+    "api->runtime": [
+      "agent_workbench.api.events => agent_workbench.runtime.events"
+    ],
+    "api->storage": [
+      "agent_workbench.api.state => agent_workbench.storage.migrations"
+    ],
+    "application->adapters": [
+      "agent_workbench.application.codex_accounts => agent_workbench.adapters.codex_app_server",
+      "agent_workbench.application.service => agent_workbench.adapters.web_agent",
+      "agent_workbench.application.service => agent_workbench.adapters.web_profiles",
+      "agent_workbench.application.session_deletion => agent_workbench.adapters.codex_native",
+      "agent_workbench.application.session_deletion => agent_workbench.adapters.web_profiles"
+    ],
+    "application->config": [
+      "agent_workbench.application.service => agent_workbench.config"
+    ],
+    "application->domain": [
+      "agent_workbench.application.service => agent_workbench.domain.entities",
+      "agent_workbench.application.service => agent_workbench.domain.enums"
+    ],
+    "application->providers": [
+      "agent_workbench.application.service => agent_workbench.providers.probe"
+    ],
+    "application->runtime": [
+      "agent_workbench.application.service => agent_workbench.runtime.budget",
+      "agent_workbench.application.service => agent_workbench.runtime.conversation",
+      "agent_workbench.application.service => agent_workbench.runtime.events",
+      "agent_workbench.application.service => agent_workbench.runtime.execution_recorder",
+      "agent_workbench.application.service => agent_workbench.runtime.manager",
+      "agent_workbench.application.service => agent_workbench.runtime.memory",
+      "agent_workbench.application.service => agent_workbench.runtime.supervisor"
+    ],
+    "application->security": [
+      "agent_workbench.application.service => agent_workbench.security.credentials"
+    ],
+    "application->storage": [
+      "agent_workbench.application.memory_policy => agent_workbench.storage.repositories",
+      "agent_workbench.application.service => agent_workbench.storage.database",
+      "agent_workbench.application.service => agent_workbench.storage.migrations",
+      "agent_workbench.application.service => agent_workbench.storage.repositories"
+    ],
+    "application->tools": [
+      "agent_workbench.application.service => agent_workbench.tools.file_index",
+      "agent_workbench.application.service => agent_workbench.tools.registry"
+    ],
+    "application->utils": [
+      "agent_workbench.application.memory_policy => agent_workbench.utils.ids",
+      "agent_workbench.application.service => agent_workbench.utils.ids"
+    ],
+    "mcp_server->tools": [
+      "agent_workbench.mcp_server => agent_workbench.tools.workspace_tools"
+    ],
+    "messaging->domain": [
+      "agent_workbench.messaging.bus => agent_workbench.domain.entities"
+    ],
+    "messaging->runtime": [
+      "agent_workbench.messaging.bus => agent_workbench.runtime.events"
+    ],
+    "messaging->storage": [
+      "agent_workbench.messaging.bus => agent_workbench.storage.repositories"
+    ],
+    "messaging->utils": [
+      "agent_workbench.messaging.bus => agent_workbench.utils.ids"
+    ],
+    "providers->domain": [
+      "agent_workbench.providers.factory => agent_workbench.domain.entities",
+      "agent_workbench.providers.probe => agent_workbench.domain.entities"
+    ],
+    "providers->utils": [
+      "agent_workbench.providers.errors => agent_workbench.utils.redact",
+      "agent_workbench.providers.probe => agent_workbench.utils.redact"
+    ],
+    "runtime->adapters": [
+      "agent_workbench.runtime.manager => agent_workbench.adapters.codex_app_server",
+      "agent_workbench.runtime.manager => agent_workbench.adapters.web_agent",
+      "agent_workbench.runtime.session_worker => agent_workbench.adapters.base",
+      "agent_workbench.runtime.session_worker => agent_workbench.adapters.registry"
+    ],
+    "runtime->config": [
+      "agent_workbench.runtime.agent_builder => agent_workbench.config",
+      "agent_workbench.runtime.manager => agent_workbench.config",
+      "agent_workbench.runtime.session_worker => agent_workbench.config"
+    ],
+    "runtime->domain": [
+      "agent_workbench.runtime.agent_builder => agent_workbench.domain.entities",
+      "agent_workbench.runtime.budget => agent_workbench.domain.entities",
+      "agent_workbench.runtime.events => agent_workbench.domain.entities",
+      "agent_workbench.runtime.execution_recorder => agent_workbench.domain.entities",
+      "agent_workbench.runtime.guard => agent_workbench.domain.entities",
+      "agent_workbench.runtime.manager => agent_workbench.domain.entities",
+      "agent_workbench.runtime.manager => agent_workbench.domain.enums",
+      "agent_workbench.runtime.session_worker => agent_workbench.domain.entities",
+      "agent_workbench.runtime.session_worker => agent_workbench.domain.enums",
+      "agent_workbench.runtime.signal_hub => agent_workbench.domain.entities",
+      "agent_workbench.runtime.subscriptions => agent_workbench.domain.entities",
+      "agent_workbench.runtime.supervisor => agent_workbench.domain.entities"
+    ],
+    "runtime->mcp_client": [
+      "agent_workbench.runtime.web_tool_loop => agent_workbench.mcp_client"
+    ],
+    "runtime->messaging": [
+      "agent_workbench.runtime.manager => agent_workbench.messaging.bus",
+      "agent_workbench.runtime.session_worker => agent_workbench.messaging.bus"
+    ],
+    "runtime->providers": [
+      "agent_workbench.runtime.agent_builder => agent_workbench.providers.factory",
+      "agent_workbench.runtime.session_worker => agent_workbench.providers.errors",
+      "agent_workbench.runtime.session_worker => agent_workbench.providers.retry"
+    ],
+    "runtime->security": [
+      "agent_workbench.runtime.manager => agent_workbench.security.credentials",
+      "agent_workbench.runtime.session_worker => agent_workbench.security.credentials"
+    ],
+    "runtime->storage": [
+      "agent_workbench.runtime.budget => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.execution_recorder => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.guard => agent_workbench.storage.database",
+      "agent_workbench.runtime.manager => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.session_worker => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.side_effects => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.signal_hub => agent_workbench.storage.repositories",
+      "agent_workbench.runtime.subscriptions => agent_workbench.storage.repositories"
+    ],
+    "runtime->tools": [
+      "agent_workbench.runtime.agent_builder => agent_workbench.tools.context",
+      "agent_workbench.runtime.agent_builder => agent_workbench.tools.middleware",
+      "agent_workbench.runtime.agent_builder => agent_workbench.tools.registry",
+      "agent_workbench.runtime.index_builder => agent_workbench.tools.file_index",
+      "agent_workbench.runtime.manager => agent_workbench.tools.file_index",
+      "agent_workbench.runtime.session_worker => agent_workbench.tools.context",
+      "agent_workbench.runtime.session_worker => agent_workbench.tools.workspace_tools"
+    ],
+    "runtime->utils": [
+      "agent_workbench.runtime.budget => agent_workbench.utils.ids",
+      "agent_workbench.runtime.events => agent_workbench.utils.ids",
+      "agent_workbench.runtime.execution_recorder => agent_workbench.utils.ids",
+      "agent_workbench.runtime.execution_recorder => agent_workbench.utils.redact",
+      "agent_workbench.runtime.guard => agent_workbench.utils.ids",
+      "agent_workbench.runtime.guard => agent_workbench.utils.redact",
+      "agent_workbench.runtime.manager => agent_workbench.utils.ids",
+      "agent_workbench.runtime.manager => agent_workbench.utils.redact",
+      "agent_workbench.runtime.session_worker => agent_workbench.utils.ids",
+      "agent_workbench.runtime.session_worker => agent_workbench.utils.redact",
+      "agent_workbench.runtime.side_effects => agent_workbench.utils.ids",
+      "agent_workbench.runtime.subscriptions => agent_workbench.utils.ids",
+      "agent_workbench.runtime.supervisor => agent_workbench.utils.ids",
+      "agent_workbench.runtime.supervisor => agent_workbench.utils.redact"
+    ],
+    "security->storage": [
+      "agent_workbench.security.credentials => agent_workbench.storage.repositories"
+    ],
+    "server->api": [
+      "agent_workbench.server => agent_workbench.api.server"
+    ],
+    "storage->domain": [
+      "agent_workbench.storage.event_log => agent_workbench.domain.entities",
+      "agent_workbench.storage.repositories => agent_workbench.domain.entities",
+      "agent_workbench.storage.subscriptions => agent_workbench.domain.entities"
+    ],
+    "storage->utils": [
+      "agent_workbench.storage.database => agent_workbench.utils.redact",
+      "agent_workbench.storage.repositories => agent_workbench.utils.ids",
+      "agent_workbench.storage.repositories => agent_workbench.utils.redact",
+      "agent_workbench.storage.subscriptions => agent_workbench.utils.ids"
+    ],
+    "tools->config": [
+      "agent_workbench.tools.file_index => agent_workbench.config",
+      "agent_workbench.tools.registry => agent_workbench.config"
+    ],
+    "tools->utils": [
+      "agent_workbench.tools.workspace_tools => agent_workbench.utils.ids",
+      "agent_workbench.tools.workspace_tools => agent_workbench.utils.redact"
+    ],
+    "web_profile_cli->adapters": [
+      "agent_workbench.web_profile_cli => agent_workbench.adapters.web_profiles"
+    ]
+  }
+}

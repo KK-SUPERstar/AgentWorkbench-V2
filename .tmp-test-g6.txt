@@ -1,0 +1,42 @@
+00:00 +0: loading G:/AgentWorkbench/frontend/test/agent_accounts_test.dart
+00:00 +0: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 选中 Agent 时真实读取详情并显示创建/更新时间
+00:00 +1: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 选中 Agent 时真实读取详情并显示创建/更新时间
+00:00 +2: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 选中 Agent 时真实读取详情并显示创建/更新时间
+00:00 +3: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +4: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +5: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 选中会话时真的请求该会话参与的协作
+00:01 +6: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 点击另一个空间会把详情请求切到该空间
+00:01 +7: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 账号列表显示后端返回的占用状态
+00:01 +8: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 账号列表显示后端返回的占用状态
+00:01 +9: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 账号列表显示后端返回的占用状态
+00:01 +10: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 点命中项会跳到其所属空间并清空命中列表
+00:02 +11: G:/AgentWorkbench/frontend/test/collaboration_finish_test.dart: 取消确认不会发出 finish 请求
+00:02 +12: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 删除占用中的账号先确认，取消则不删
+00:02 +13: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 文件页签列出 MEMORY.md 并说明字数
+00:02 +14: G:/AgentWorkbench/frontend/test/agent_accounts_test.dart: 确认删除才真的发出 DELETE
+00:02 +15: G:/AgentWorkbench/frontend/test/memory_ops_test.dart: 从文件页签打开某个 scope 会进入编辑对话框并读回内容
+00:02 +16: G:/AgentWorkbench/frontend/test/probe_scaling_test.dart: probe: explicit fontSize vs MediaQuery textScaler
+00:02 +17: G:/AgentWorkbench/frontend/test/probe_scaling_test.dart: probe: explicit fontSize vs MediaQuery textScaler
+height@1.0=16.0 height@1.5=24.0 ratio=1.500
+00:03 +18: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +19: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +20: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +21: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +22: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +23: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +24: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +25: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +26: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 打开未确认投递时真的请求副作用明细并渲染出来
+00:04 +27: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 打开面板就真的拉事件、错误与待处理计数
+00:05 +28: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 选中任务即真实请求详情、用量与参与会话
+00:05 +29: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 重新排队前把副作用风险写进确认框，确认后发出 resolve 请求
+00:05 +30: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 错误页展示最近失败与分类，并标明可重试
+00:05 +31: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 错误页展示最近失败与分类，并标明可重试
+00:05 +32: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 没有副作用记录时明确说明可安全重投
+00:05 +33: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 没有副作用记录时明确说明可安全重投
+00:05 +34: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 待处理页用后端真实计数，而不是本地推断
+00:05 +35: G:/AgentWorkbench/frontend/test/task_detail_test.dart: 参与会话逐条列出，未关联时明确说明
+00:05 +36: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 取消确认框不会发出任何 resolve 请求
+00:05 +37: G:/AgentWorkbench/frontend/test/recovery_effects_test.dart: 取消确认框不会发出任何 resolve 请求
+00:05 +38: G:/AgentWorkbench/frontend/test/session_diagnostics_test.dart: 后端报错时显示错误并可重试，不静默空列表
+00:05 +39: All tests passed!

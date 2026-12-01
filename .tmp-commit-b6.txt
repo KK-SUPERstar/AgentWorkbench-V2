@@ -1,0 +1,21 @@
+R3-B: A4 契约复核（7/8 成立，终态未落库）
+
+逐条把 A 在 ARCHITECTURE-V2 §5.2.1 写的 8 条可核断言回查实现：
+
+成立 7 条 —— completed 才接力（group_ops.py:447-449）、失败/取消/中断不接力、
+(group_id, turn_id) 内存去重（:455-463）、deliveries 唯一约束
+（migrations.py:139）、relay_skipped 留痕（:493-498）、group 事件
+critical（catalog.py:126）、预算 blocked 不投递（manager.py:245-248）。
+
+不成立 1 条 —— 契约写「_next_speaker 返回 None ⇒ 群组 ended」，实现里
+三条结束路径（单发言者 :467-470、达 max_rounds :473-479、用户 stop
+:581-584）都只改 ended_reason / auto_relay，没有改 group.status，
+status 永远停在 active。
+
+影响：UI 只能拿 auto_relay 猜状态，stop 被渲染成「已暂停」；按 status
+过滤的 list_groups / 归档判断 / group_progress 都把已结束群组当活跃；
+后续接 Scheduler 时没有字段可判终态。这是 D2 的根因，也解释了
+page5.png 里「已暂停接力 · 进行中」同时出现。
+
+建议：状态机补 active/paused/stopped/ended 四态，三条结束路径统一走
+_finish_group()，UI 按 status 渲染，auto_relay 只描述是否自动推进。

@@ -1,0 +1,8 @@
+docs(governance): 记 WB-B5 CI 等价复跑，并把 A7 任务书入 docs/plan
+
+- 新增 docs/audit/R3-B5-CI-EQUIVALENT.md：在主树 HEAD cc2f7f3 上按 ci.yml
+  顺序复跑全部检查项，checks=5 failed=0；如实记录三处无法等价的部分
+  （全新 pip install / Flutter stable 浮动版本 / 干净机环境）与口径缺口
+  （CI 不带 --strict-size、不跑 Release 构建）
+- 结论明确：远端 Actions 从未触发，不得写“CI 已通过”
+- docs/plan/R3-A7-BATCH-TASK.md：发给 A 的 A7/A9/A10 任务书存档

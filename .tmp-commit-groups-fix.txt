@@ -1,0 +1,28 @@
+fix(frontend): 群组页编译与运行缺陷
+
+对方交付的 groups_page.dart 未通过编译，且有两处运行期缺陷。本提交只修缺陷，
+不改群组业务语义：
+
+1. 导入路径错误：页面在 lib/ui/pages/ 下，`../core/app_store.dart` 等指向
+   lib/ui/core（不存在），analyze 报 uri_does_not_exist 并连带 12 个
+   undefined_class。改为 `../../core/*` 与 `../workbench/markdown_text.dart`。
+2. 依赖已废弃的 package:flutter/material.dart：material_ui 已是项目统一入口，
+   改为 `package:material_ui/material_ui.dart`。
+3. `_nameController` 未定义却在 dispose 里调用（应为 `_createController`），
+   且 `_workspaceController` 从未释放。
+4. `const Icon(..., color: colors.danger)`：colors 是运行时值，不能 const，
+   两处 invalid_constant。
+5. `MarkdownText(text: ...)` 与真实签名 `MarkdownText(this.text, {fontSize})`
+   不符，改为位置参数。
+6. 新建群组对话框把 Flexible 直接放进 ListView（外层不是 Flex），打开对话框
+   就抛 ParentDataWidget 断言 —— 真实崩溃。改为 ConstrainedBox(maxHeight: 240)。
+7. 群组列表与详情都不监听 AppStore：refreshGroups / loadGroupMessages 完成
+   只发 notifyListeners，页面停在首帧，进群组页看不到任何群、选中后看不到
+   消息与轮次。两处都包 ListenableBuilder(listenable: store)。
+8. 详情页读 group.progress（来自列表 JSON，永远为空），改为
+   store.groupProgressOf(id) ?? group.progress，进度才随 /progress 更新。
+9. 顺带清掉未使用的 roleOf、prefer_is_empty、多余插值、dialog 内
+   State.mounted 误用（改 context.mounted）；app_store 的
+   `if (workspacePath != null)` 改 null-aware 元素。
+
+验证：flutter analyze 0 issues；flutter test 84 passed（含新增 group_chat_test）。

@@ -419,17 +419,15 @@ class _ShellBodyState extends State<_ShellBody> {
                         ),
                       ),
                     Expanded(
-                      child: IndexedStack(
+                      // 对照实验：IndexedStack → 惰性页面切换
+                      // IndexedStack 保持全部 7 页同时在 AXTree 中，页面切换/
+                      // 消息更新时全量重建语义节点 → flutter_windows.dll 访问冲突。
+                      // 改为只构建当前页：AXTree 只含当前页节点，消除跨页 churn。
+                      child: _LazyPage(
                         index: store.page,
-                        children: [
-                          WorkbenchPage(store: store),
-                          TopologyPage(store: store),
-                          TasksPage(store: store),
-                          SupervisionPage(store: store),
-                          MemoryPage(store: store),
-                          GroupsPage(store: store),
-                          SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
-                        ],
+                        store: store,
+                        isDark: widget.isDark,
+                        onToggleTheme: widget.onToggleTheme,
                       ),
                     ),
                   ],
@@ -1004,5 +1002,33 @@ class _TopBar extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 惰性页面切换：只构建当前页（对照实验替代 IndexedStack）。
+class _LazyPage extends StatelessWidget {
+  const _LazyPage({
+    required this.index,
+    required this.store,
+    required this.isDark,
+    required this.onToggleTheme,
+  });
+
+  final int index;
+  final AppStore store;
+  final bool isDark;
+  final VoidCallback onToggleTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (index) {
+      0 => WorkbenchPage(store: store),
+      1 => TopologyPage(store: store),
+      2 => TasksPage(store: store),
+      3 => SupervisionPage(store: store),
+      4 => MemoryPage(store: store),
+      5 => GroupsPage(store: store),
+      _ => SettingsPage(store: store, isDark: isDark, onToggleTheme: onToggleTheme),
+    };
   }
 }

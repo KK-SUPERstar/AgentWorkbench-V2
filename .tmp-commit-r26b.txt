@@ -1,0 +1,16 @@
+docs(audit): R2.6 验收补充隔离快照复核与并发写入说明
+
+冻结前在主工作树上连续三次跑全量出现 3 / 6 / 11 个不稳定的失败，
+定位为 15:48 起另一进程并发写入 R3 群组文件（groups.py / group_ops.py /
+test_group_relay.py / Migration 13 及 6 个已跟踪文件，两个被 git add）所致：
+群组路由未登记 manifest -> 17 条 unclassified route，group 实现缺失 ->
+RuntimeManager 无 create_group，Migration 13 != 12。
+
+因此冻结依据改为 git archive 导出纯净快照后在快照内验证：
+- module 路径确认为快照 src，435 项收集
+- pytest 434 passed, 1 skipped (188.61s)
+- check_boundaries --strict-size RESULT PASS
+
+报告同步写明：R3 群组 WIP 不入 R2 冻结，已备份至 .tmp-r3-wip-backup/
+与两条 git stash；R3 开工第一步须补 manifest 登记 + 前端入口 + 把测试入库。
+标签 r2-freeze-20261201 指向 920360e。
