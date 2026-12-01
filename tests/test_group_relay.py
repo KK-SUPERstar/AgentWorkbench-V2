@@ -193,13 +193,65 @@ async def test_pause_stops_relay_but_stop_cancels(tmp_path):
         group = await _make_group(repo, manager, name="控制群")
         manager.pause_group(group.id)
         assert repo.groups.get(group.id).auto_relay is False
+        assert repo.groups.get(group.id).status == "paused"
         turn_a = await _completed_turn(repo, "s_a", group.collaboration_id, group.task_id, "turn_a1")
         await manager.on_turn_completed(None, turn_a, "输出", None)
         assert _deliveries(repo, group) == []
 
         manager.stop_group(group.id)
         assert repo.groups.get(group.id).ended_reason == "用户停止群组"
+        assert repo.groups.get(group.id).status == "stopped"
         assert repo.collaborations.get(group.collaboration_id).status == "ended"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_pause_resume_stop_chain_writes_status(tmp_path):
+    """pause → resume → stop 全链路：status 每次都落库（B A7 DoD）。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager, name="链路群")
+        row = repo.groups.get(group.id)
+        assert row.status == "active"
+
+        manager.pause_group(group.id)
+        assert repo.groups.get(group.id).status == "paused"
+        assert repo.groups.get(group.id).auto_relay is False
+
+        await manager.resume_group(group.id)
+        row = repo.groups.get(group.id)
+        assert row.status == "active"
+        assert row.auto_relay is True
+
+        manager.stop_group(group.id)
+        row = repo.groups.get(group.id)
+        assert row.status == "stopped"
+        assert row.auto_relay is False
+        assert row.ended_reason == "用户停止群组"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_start_group_denied_after_finished(tmp_path):
+    """已结束（ended/stopped）的群组不能重新开始；paused 的「开始」回到 active。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager, name="终态群")
+        manager.stop_group(group.id)
+        result = await manager.start_group(group.id)
+        assert result["status"] == "denied"
+
+        group2 = await _make_group(repo, manager, name="暂停群")
+        manager.pause_group(group2.id)
+        result = await manager.start_group(group2.id)
+        assert result["status"] == "ok"
+        assert repo.groups.get(group2.id).status == "active"
     finally:
         await manager.shutdown()
 
@@ -219,6 +271,7 @@ async def test_max_rounds_and_single_speaker(tmp_path):
         # max_rounds=1：第一棒投递后已达上限，不再接力
         assert len(_deliveries(repo, group)) == 1
         assert repo.groups.get(group.id).ended_reason == "max_rounds"
+        assert repo.groups.get(group.id).status == "ended"
 
         # 单发言者群组：完成后不接力（禁止自触发）
         repo2 = _repo(tmp_path / "single")
@@ -231,6 +284,8 @@ async def test_max_rounds_and_single_speaker(tmp_path):
             turn = await _completed_turn(repo2, "s_a", single.collaboration_id, single.task_id, "t1")
             await manager2.on_turn_completed(None, turn, "输出", None)
             assert repo2.deliveries.list_by_task(single.task_id) == []
+            assert repo2.groups.get(single.id).status == "ended"
+            assert repo2.groups.get(single.id).ended_reason == "single_speaker"
         finally:
             await manager2.shutdown()
     finally:
