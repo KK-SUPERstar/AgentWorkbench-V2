@@ -194,8 +194,8 @@ def test_facade_delegates_model_writes_and_reads(repo):
     service = _facade(repo)
     calls: list[str] = []
     model = service.services.model
-    model.list_models = lambda **kw: calls.append(f"list:{kw}") or []
-    model.list_api_models = lambda **kw: calls.append(f"api:{kw}") or []
+    model.list_models = lambda **kw: calls.append("list") or []
+    model.list_api_models = lambda **kw: calls.append("api") or []
     model.get_model = lambda mid: calls.append(f"get:{mid}") or None
     model.save_model = lambda cfg, key=None: calls.append(f"save:{cfg.id}:{key}") or cfg
     model.delete_model = lambda mid: calls.append(f"delete:{mid}")
@@ -212,8 +212,8 @@ def test_facade_delegates_model_writes_and_reads(repo):
     service.ensure_web_model()
 
     assert calls == [
-        "list:{'enabled_only': False}",
-        "api:{'enabled_only': False}",
+        "list",
+        "api",
         "get:m1",
         "save:m2:sk-1",
         "delete:m2",
@@ -344,7 +344,7 @@ def test_facade_delegates_session_surface(repo):
     )
     calls: list[str] = []
     session_service = service.services.session
-    session_service.list_sessions = lambda **kw: calls.append(f"list:{kw}") or []
+    session_service.list_sessions = lambda **kw: calls.append("list") or []
     session_service.get_session = lambda sid: calls.append(f"get:{sid}") or None
     session_service.create_session = lambda **kw: calls.append(f"create:{kw['name']}") or "session"
     session_service.update_session = lambda s: calls.append(f"update:{s}") or "session"
@@ -361,7 +361,7 @@ def test_facade_delegates_session_surface(repo):
     service.unarchive_session("s1", restore_subscriptions=True)
 
     assert calls == [
-        "list:{'include_archived': False, 'search': ''}",
+        "list",
         "get:s1",
         "create:S1",
         "update:obj",
@@ -389,3 +389,55 @@ def test_facade_revoke_helper_uses_session_service(repo):
 
     assert service._revoke_workspace_scoped_permissions("sess-obj") == ["write"]
     assert calls == ["sess-obj"]
+
+
+def test_services_expose_disjoint_public_methods():
+    """``__getattr__`` picks the first service that owns a name.
+
+    A shared public name would make the facade resolve to an arbitrary domain,
+    so the split must stay free of collisions (``domain`` is the ServiceBase
+    accessor and is never called through the facade).
+    """
+    services = {
+        "model": ModelService,
+        "task": TaskService,
+        "supervision": SupervisionService,
+        "session": SessionService,
+        "memory": MemoryDomainService,
+        "collaboration": CollaborationService,
+        "harness": HarnessService,
+    }
+    owners: dict[str, list[str]] = {}
+    for name, cls in services.items():
+        for attr in vars(cls):
+            if attr.startswith("_") or attr == "domain":
+                continue
+            owners.setdefault(attr, []).append(name)
+
+    shared = {attr: where for attr, where in owners.items() if len(where) > 1}
+    assert shared == {}
+
+
+def test_facade_forwarding_is_resolved_per_call(repo):
+    """No cached bound method: swapping a service method takes effect at once."""
+    service = AppService(
+        repo=repo,
+        credentials=SimpleNamespace(),
+        conversations=SimpleNamespace(),
+        event_bus=EventBus(),
+        runtime=SimpleNamespace(
+            ensure_worker=lambda sid: None,
+            index_builder=SimpleNamespace(state_for=lambda ws: {"phase": "idle"}),
+        ),
+        memory=SimpleNamespace(),
+    )
+    service.services.session.list_sessions = lambda **kw: ["first"]
+    assert service.list_sessions() == ["first"]
+    service.services.session.list_sessions = lambda **kw: ["second"]
+    assert service.list_sessions() == ["second"]
+
+    with pytest.raises(AttributeError):
+        service.definitely_not_a_domain_method()
+    with pytest.raises(AttributeError):
+        service._not_a_private_helper()
+
