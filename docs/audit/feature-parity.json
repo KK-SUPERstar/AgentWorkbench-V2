@@ -104,9 +104,7 @@
    "method": "POST",
    "path": "/collaborations/{}/finish",
    "kind": "user_action",
-   "gap": "R2-G4",
-   "stage": "H4",
-   "gap_reason": "拓扑页只有 pause/resume/stop，缺 finish"
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
   },
   {
    "method": "POST",
@@ -498,9 +496,7 @@
    "method": "GET",
    "path": "/sessions/{}/collaborations",
    "kind": "status",
-   "gap": "R2-G4",
-   "stage": "H4",
-   "gap_reason": "会话维度的协作归属无入口"
+   "ui": "frontend/lib/ui/pages/topology_page.dart"
   },
   {
    "method": "GET",
@@ -1056,20 +1052,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "POST",
-   "path": "/collaborations/{}/finish",
-   "gap": "R2-G4",
-   "stage": "H4",
-   "reason": "拓扑页只有 pause/resume/stop，缺 finish"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/collaborations",
-   "gap": "R2-G4",
-   "stage": "H4",
-   "reason": "会话维度的协作归属无入口"
   },
   {
    "method": "GET",

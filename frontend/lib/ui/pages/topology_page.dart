@@ -36,6 +36,9 @@ class _TopologyPageState extends State<TopologyPage> {
   bool _bootLoaded = false;
   List<Map<String, dynamic>> _memoryRows = const [];
   bool _memoryLoading = false;
+  List<Map<String, dynamic>> _sessionCollabs = const [];
+  bool _sessionCollabsLoading = false;
+  String? _actionNote;
 
   @override
   void initState() {
@@ -177,9 +180,31 @@ class _TopologyPageState extends State<TopologyPage> {
       _selectedSessionId = sessionId;
       _selectedCollabId = null;
       _memoryRows = const [];
+      _sessionCollabs = const [];
+      _actionNote = null;
     });
     widget.store.loadContext(sessionId);
     unawaited(_loadMemory(sessionId));
+    unawaited(_loadSessionCollabs(sessionId));
+  }
+
+  /// 「这个会话卷进了哪些协作」。全局协作列表只按 status 过滤，看不出归属，
+  /// 这一份是后端按成员关系算的。
+  Future<void> _loadSessionCollabs(String sessionId) async {
+    final api = widget.store.api;
+    if (api == null) return;
+    setState(() => _sessionCollabsLoading = true);
+    var rows = <Map<String, dynamic>>[];
+    try {
+      rows = await api.sessionCollaborations(sessionId);
+    } catch (_) {
+      rows = const [];
+    }
+    if (!mounted) return;
+    setState(() {
+      _sessionCollabs = rows;
+      _sessionCollabsLoading = false;
+    });
   }
 
   /// Legacy `_render_memory_panel`: the session space, every workgroup the
@@ -267,7 +292,18 @@ class _TopologyPageState extends State<TopologyPage> {
       final confirmed = await _confirm('结束协作', '结束后该协作不会再投递消息，确定继续？');
       if (!confirmed) return;
     }
-    setState(() => _busy = true);
+    if (action == 'finish') {
+      final confirmed = await _confirm(
+        '完结协作',
+        '完结会把协作标记为 ended、关联任务标记 completed，并取消所有未投递的投递。'
+        '只想暂停消息流用「暂停」，想立刻切断用「结束协作」。',
+      );
+      if (!confirmed) return;
+    }
+    setState(() {
+      _busy = true;
+      _actionNote = null;
+    });
     try {
       switch (action) {
         case 'pause':
@@ -277,6 +313,14 @@ class _TopologyPageState extends State<TopologyPage> {
         case 'stop':
           await api.post('/collaborations/$id/stop',
               query: {'reason': '用户从拓扑页结束协作'});
+        case 'finish':
+          final result = await api.finishCollaboration(id, reason: '用户从拓扑页完结协作');
+          final status = result['status']?.toString() ?? '';
+          final note = result['note']?.toString() ?? '';
+          final failure = result['error']?.toString() ?? '';
+          _actionNote = status == 'ok'
+              ? (note.isNotEmpty ? note : '协作已完结，关联任务已标记完成')
+              : (failure.isNotEmpty ? '完结失败：$failure' : '完结失败：$status');
       }
       await _load();
     } catch (error) {
@@ -430,11 +474,6 @@ class _TopologyPageState extends State<TopologyPage> {
   Widget _nodePanel(AppColors colors, SessionModel session) {
     final incoming = _edges.where((e) => e['target'] == session.id).length;
     final outgoing = _edges.where((e) => e['source'] == session.id).length;
-    final related = _collaborations
-        .where((c) =>
-            c['initiator_session_id'] == session.id ||
-            c['partner_session_id'] == session.id)
-        .length;
     return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,7 +500,23 @@ class _TopologyPageState extends State<TopologyPage> {
           _kv(colors, '会话 ID', session.id),
           _kv(colors, '更新', relativeTime(session.updatedAt)),
           _kv(colors, '入边 / 出边', '$incoming / $outgoing'),
-          _kv(colors, '相关协作', '$related'),
+          _kv(
+            colors,
+            '相关协作',
+            _sessionCollabsLoading ? '加载中…' : '${_sessionCollabs.length}',
+          ),
+          if (!_sessionCollabsLoading)
+            for (final collab in _sessionCollabs.take(4))
+              Padding(
+                padding: const EdgeInsets.only(left: 2, top: 2),
+                child: Text(
+                  '${collab['status'] ?? 'unknown'} · ${_sessionName(collab['initiator_session_id']?.toString() ?? '')}'
+                  ' → ${_sessionName(collab['partner_session_id']?.toString() ?? '')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: colors.text3),
+                ),
+              ),
           const SizedBox(height: 10),
           Text('记忆', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: colors.text2)),
           const SizedBox(height: 4),
@@ -542,6 +597,13 @@ class _TopologyPageState extends State<TopologyPage> {
           _kv(colors, '初始任务', collab['initial_task']?.toString() ?? '—'),
           _kv(colors, '结束原因', collab['ended_reason']?.toString() ?? '—'),
           _kv(colors, '协作 ID', collab['id']?.toString() ?? '—'),
+          if (_actionNote != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _actionNote!,
+              style: TextStyle(fontSize: 10.5, color: colors.text2),
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -561,6 +623,11 @@ class _TopologyPageState extends State<TopologyPage> {
                 OutlinedButton(
                   onPressed: _busy ? null : () => _collabAction('stop'),
                   child: const Text('结束协作', style: TextStyle(fontSize: 11)),
+                ),
+              if (status == 'running' || status == 'paused')
+                FilledButton(
+                  onPressed: _busy ? null : () => _collabAction('finish'),
+                  child: const Text('完结协作', style: TextStyle(fontSize: 11)),
                 ),
               OutlinedButton(
                 onPressed: () => setState(() {
