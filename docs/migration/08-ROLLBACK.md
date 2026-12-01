@@ -6,8 +6,9 @@
 |---|---|---|---|
 | `backup/pre-flutter-migration` | git 轻量标签 | 迁移前 main@0a2d644 完整提交 | `git checkout backup/pre-flutter-migration` |
 | `.snapshots/pre-flutter-migration.bundle` | git bundle | 全部历史与分支 | `git clone <bundle> <dir>` 或 `git fetch <bundle>` |
-| `feature/flutter-migration` 各阶段提交 | 分支历史 | 每阶段可单独 revert | `git revert <sha>` |
-| `feature/flutter-migration@b2c6075` | 分支历史（S7 暂缓点） | S7b/S7b2 后的状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
+| `main` 上的各阶段提交 | 提交历史 | 每阶段可单独 revert（分支 `feature/flutter-migration` 已于 2026-12-02 合并后删除） | `git revert <sha>` |
+| `b2c6075`（S7 暂缓点） | `main` 历史 | S7b/S7b2 后的状态：功能补齐、Markdown 渲染、清单 67/70、ISSUE-019/020 记录 | `git checkout b2c6075` |
+| `58ab457`（当前 HEAD） | `main` HEAD | 合并 Windows 崩溃对照实验并清理误入 scratch | `git checkout 58ab457` |
 | `backup/pre-gui-removal` | git 轻量标签 | **移除旧 GUI 前**的完整状态 `ad6c274`（含 S7e 文档修正、r11 修订、托盘与门控窗口实现、旧 `ui/` 仍在） | `git checkout backup/pre-gui-removal` |
 | `.snapshots/pre-gui-removal.bundle` | git bundle（`--all`） | 19,510,936 B，`git bundle verify` 报告记录完整历史；**按设计只到移除前 `ad6c274`**（不含 `bc14190` 之后的移除提交），用于回滚旧 GUI 移除本身 | `git clone .snapshots/pre-gui-removal.bundle <dir>` |
 | `.snapshots/s7e-complete.bundle` | git bundle（`--all`） | 约 19.8 MB（以 `git bundle list-heads` 为准），`refs/heads/feature/flutter-migration` 等于生成时的 HEAD；含移除后全部提交（`bc14190` 起），用于整仓离线恢复 | `git clone .snapshots/s7e-complete.bundle <dir>` |
@@ -20,7 +21,7 @@
 cd G:/AgentWorkbench
 git checkout main
 git reset --hard backup/pre-flutter-migration   # 丢弃迁移分支工作
-git branch -D feature/flutter-migration          # 如需彻底移除
+git branch -D <branch>                           # 如需彻底移除其他分支
 ```
 
 或从 bundle 恢复（仓库损坏时）：
@@ -32,7 +33,7 @@ git clone .snapshots/pre-flutter-migration.bundle G:/AgentWorkbench_restore
 ### 2.2 单阶段回退（保留后续阶段需评估）
 
 ```bash
-git log --oneline feature/flutter-migration     # 找到阶段提交
+git log --oneline main                          # 找到阶段提交
 git revert <阶段提交sha>                          # 生成反向提交，保留历史可追溯
 ```
 

@@ -19,7 +19,7 @@
 
 已完成：
 
-1. 迁移分支 `feature/flutter-migration`（基于 main@0a2d644）。
+1. 迁移分支 `feature/flutter-migration`（基于 main@0a2d644）；该分支已于 2026-12-02 快进合并进 `main` 并删除（`main` = `58ab457`）。
 2. 完整备份：
    - 轻量标签 `backup/pre-flutter-migration`（指向 0a2d644）
    - 全历史 bundle `.snapshots/pre-flutter-migration.bundle`（16MB，`git bundle verify` 通过）
