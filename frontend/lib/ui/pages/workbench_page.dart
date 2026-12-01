@@ -9,7 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../dialogs/session_diagnostics_dialog.dart';
 import '../dialogs/session_info_dialog.dart';
-import '../workbench/composer.dart';
+import '../workbench/chat_composer.dart';
 import '../workbench/error_card.dart';
 import '../workbench/markdown_text.dart';
 import '../workbench/status_bar.dart';
@@ -279,17 +279,23 @@ setState(() {});
           index: store.indexFor(session.id),
           readAdvice: store.readAdviceFor(session.id),
         ),
-        Composer(
+        ChatComposer(
+          mode: ChatComposerMode.normal,
           session: session,
           permissions: permissions,
-          memoryAuthorized: memoryAuthorized,
           running: running,
+          modelLabel: session.modelDisplayName.isEmpty
+              ? session.adapterType
+              : session.modelDisplayName,
+          metrics: store.sessionMetricsOf(session.id),
           onSend: _send,
           onStop: () => store.stop(session.id),
-          onPermission: (permission, grant) => store.setPermission(session.id, permission, grant),
-          onWorkspace: (path) => store.setWorkspace(session.id, path, reason: 'composer'),
-          onMemoryGrant: (permission, mode, ttl) =>
-              store.grantMemory(session.id, session.id, permission, mode, ttlSeconds: ttl),
+          onPermission: (permission, grant) =>
+            store.setPermission(session.id, permission, grant),
+          onWorkspace: (path) =>
+            store.setWorkspace(session.id, path, reason: 'composer'),
+          onMemoryGrant: (permission, mode, ttl) => store.grantMemory(
+            session.id, session.id, permission, mode, ttlSeconds: ttl),
           onOpenMemoryCenter: () => store.setPage(4),
           onMemorySettings: () => store.setPage(4),
         ),

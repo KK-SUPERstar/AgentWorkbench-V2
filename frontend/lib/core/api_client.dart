@@ -199,6 +199,10 @@ final stopwatch = Stopwatch()..start();
   Future<Map<String, dynamic>> sessionContext(String id) async =>
       _map(await get('/sessions/$id/context'));
 
+  /// 真实运行指标（轮次/步数/Token/缓存；tok/s 与上下文占用率后端未暴露 → null）。
+  Future<Map<String, dynamic>> sessionMetrics(String id) async =>
+      _map(await get('/sessions/$id/metrics'));
+
   Future<List<MessageModel>> messages(String id, {int limit = 500}) async {
     final data = await get('/sessions/$id/messages', query: {'limit': limit});
     return _items(data).map(MessageModel.fromJson).toList();

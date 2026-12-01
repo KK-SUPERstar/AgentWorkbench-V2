@@ -4,6 +4,7 @@ import '../../core/app_store.dart';
 import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../workbench/chat_composer.dart';
 import '../workbench/markdown_text.dart';
 
 /// 多 Agent 群组页：列表 + 创建 + 共享聊天 + 成员管理 + 控制。
@@ -342,8 +343,6 @@ class _GroupDetail extends StatefulWidget {
 }
 
 class _GroupDetailState extends State<_GroupDetail> {
-  final _messageController = TextEditingController();
-
   @override
   void initState() {
     super.initState();
@@ -354,7 +353,6 @@ class _GroupDetailState extends State<_GroupDetail> {
 
   @override
   void dispose() {
-    _messageController.dispose();
     super.dispose();
   }
 
@@ -609,37 +607,15 @@ class _GroupDetailState extends State<_GroupDetail> {
                   ],
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      decoration: InputDecoration(
-                        hintText: store.t(
-                          '输入消息，@成员可指定发言…',
-                          'Type a message, @ a member to address it…',
-                        ),
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      ),
-                      onChanged: store.setGroupDraft,
-                      onSubmitted: (text) {
-                        store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
-                        _messageController.clear();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: store.t('发送', 'Send'),
-                    onPressed: () {
-                      store.sendGroupMessage(group.id, _messageController.text, mentions: store.groupMentions);
-                      _messageController.clear();
-                    },
-                    icon: const Icon(Icons.send, size: 18),
-                  ),
-                ],
+              // 统一 ChatComposer（群组模式：成员选择器 + 群组指标）
+              ChatComposer(
+                mode: ChatComposerMode.group,
+                members: members,
+                groupProgress: progress,
+                running: store.liveFor(currentSpeaker)?.running == true,
+                onSend: (text) {
+                  store.sendGroupMessage(group.id, text, mentions: store.groupMentions);
+                },
               ),
               const SizedBox(height: 6),
               Row(
