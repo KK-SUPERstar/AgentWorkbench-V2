@@ -3,10 +3,26 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.storage.repositories import Repository
+
+
+def resolve_workspace(workspace_path: str | None) -> str | None:
+    """Expand, create and validate a workspace path.
+
+    One implementation shared by agent profiles and sessions: both must reject
+    a path that is not a directory, and both must create it on first use.
+    """
+    if not workspace_path:
+        return None
+    path = Path(workspace_path).expanduser().resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    if not path.is_dir():
+        raise ValueError("工作目录不是目录")
+    return str(path)
 
 
 class ServiceBase:
