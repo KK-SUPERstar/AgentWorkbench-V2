@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
@@ -172,7 +172,7 @@ class _TopologyCanvasState extends State<TopologyCanvas> {
   }
 
   void _zoom(double factor) {
-    _transform.value = _transform.value.clone()..scale(factor);
+    _transform.value = _transform.value.clone()..scaleByDouble(factor, factor, factor, 1);
   }
 
   void _fit() {

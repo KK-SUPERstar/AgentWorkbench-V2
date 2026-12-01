@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_store.dart';
 import '../../core/models.dart';
@@ -530,7 +530,7 @@ class _MemoryPageState extends State<MemoryPage> with SingleTickerProviderStateM
                                 ),
                               ],
                             ),
-                            Text('${row['kind']} · ${id}',
+                            Text('${row['kind']} · $id',
                                 style: TextStyle(fontSize: 9, color: colors.text3), maxLines: 1, overflow: TextOverflow.ellipsis),
                           ],
                         ),

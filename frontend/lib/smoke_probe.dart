@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Minimal rendering probe: a red screen with one label.
 /// Used only to separate engine/present problems from UI-tree problems.

@@ -263,12 +263,12 @@ AppPaths.clearHandshake();
 /// runner. Nothing here may spawn or shut the backend down: closing one window
 /// must never take the shared service away from the others.
 class AttachedBackendSupervisor extends BackendSupervisor {
-  AttachedBackendSupervisor({required int port, required String token})
-      : _port = port,
-        _token = token;
-
-  final int _port;
-  final String _token;
+  /// 直接复用父类的 `_port` / `_token`：另立同名字段会遮蔽基类状态，
+  /// 让 `status` / `baseUrl` 读到两份真相。
+  AttachedBackendSupervisor({required int port, required String token}) {
+    _port = port;
+    _token = token;
+  }
 
   @override
   BackendStatus get status => BackendStatus.ready;
