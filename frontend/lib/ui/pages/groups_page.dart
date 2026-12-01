@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../core/app_store.dart';
-import '../core/models.dart';
+import '../../core/app_store.dart';
+import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'workbench/markdown_text.dart';
+import '../workbench/markdown_text.dart';
 
 /// 多 Agent 群组页：列表 + 创建 + 共享聊天 + 成员管理 + 控制。
 ///
@@ -35,20 +35,16 @@ class _GroupsPageState extends State<GroupsPage> {
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _createController.dispose();
     _objectiveController.dispose();
     _messageController.dispose();
-    _createController.dispose();
+    _workspaceController.dispose();
     super.dispose();
   }
 
   Future<void> _openCreateDialog() async {
     final sessions = widget.store.sessions.where((s) => !s.archived).toList();
     final selected = <String>{};
-    String roleOf(String id) => selected.length == sessions.length &&
-            sessions.every((s) => selected.contains(s.id))
-        ? 'user'
-        : 'speaker';
     await showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -84,8 +80,12 @@ class _GroupsPageState extends State<GroupsPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Flexible(
+                  // 不能在这里用 Flexible：外层是 ListView 不是 Flex，
+                  // 否则打开对话框就抛 ParentDataWidget 断言。用固定最大高度约束。
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
                     child: ListView(
+                      shrinkWrap: true,
                       children: [
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
@@ -133,7 +133,7 @@ class _GroupsPageState extends State<GroupsPage> {
                           for (final session in sessions)
                             if (selected.contains(session.id)) session.id: 'speaker',
                         };
-                        if (selected.length > 0) {
+                        if (selected.isNotEmpty) {
                           final first = sessions.firstWhere((s) => selected.contains(s.id));
                           roles[first.id] = 'user';
                         }
@@ -149,12 +149,12 @@ class _GroupsPageState extends State<GroupsPage> {
                         if (detail != null && workspace.isNotEmpty) {
                           await widget.store.setGroupWorkspace(detail['id'] as String, workspace);
                         }
-                        if (detail == null && mounted) {
+                        if (detail == null && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(widget.store.lastError ?? '创建失败')),
                           );
                         }
-                        if (mounted) Navigator.pop(context);
+                        if (context.mounted) Navigator.pop(context);
                       },
                 child: _creating
                     ? const SizedBox(
@@ -173,11 +173,16 @@ class _GroupsPageState extends State<GroupsPage> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final colors = Palette.of(context);
-    final groups = store.groups;
-    final selected = store.selectedGroup;
-    final selectedId = store.selectedGroupId;
-    return Column(
+    // 必须监听 store：refreshGroups / selectGroup 完成后只做 notifyListeners，
+    // 页面不监听就会停在首帧的空列表（进群组页看不到任何群）。
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final colors = Palette.of(context);
+        final groups = store.groups;
+        final selected = store.selectedGroup;
+        final selectedId = store.selectedGroupId;
+        return Column(
       children: [
         Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -227,6 +232,8 @@ class _GroupsPageState extends State<GroupsPage> {
               : _GroupDetail(store: store, groupId: selected.id),
         ),
       ],
+        );
+      },
     );
   }
 }
@@ -267,7 +274,7 @@ class _GroupTile extends StatelessWidget {
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colors.text)),
                   const SizedBox(height: 2),
                   Text(
-                    '${speakers} 发言成员 · ${progress['delivery_count'] ?? 0}/${group.maxRounds == 0 ? '∞' : group.maxRounds} 轮 · ${group.autoRelay ? '自动接力' : '已暂停接力'}',
+                    '$speakers 发言成员 · ${progress['delivery_count'] ?? 0}/${group.maxRounds == 0 ? '∞' : group.maxRounds} 轮 · ${group.autoRelay ? '自动接力' : '已暂停接力'}',
                     style: TextStyle(fontSize: 9.5, color: colors.text3),
                   ),
                 ],
@@ -311,17 +318,23 @@ class _GroupDetailState extends State<_GroupDetail> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    final group = store.selectedGroup;
-    final colors = Palette.of(context);
-    if (group == null) {
-      return const Center(child: Text('群组不存在'));
-    }
-    final members = group.members;
-    final progress = group.progress;
-    final messages = store.groupMessages(group.id);
-    final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
-    final currentSpeaker = progress['current_speaker'] as String? ?? members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
-    return Column(
+    // 进度与消息来自 store 的缓存（loadGroupMessages 写入），不在 GroupModel 上，
+    // 所以这里必须监听 store，否则选中群组后消息与轮次永远停在首帧。
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final group = store.selectedGroup;
+        final colors = Palette.of(context);
+        if (group == null) {
+          return const Center(child: Text('群组不存在'));
+        }
+        final members = group.members;
+        final progress = store.groupProgressOf(group.id) ?? group.progress;
+        final messages = store.groupMessages(group.id);
+        final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
+        final currentSpeaker = progress['current_speaker'] as String? ??
+            members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
+        return Column(
       children: [
         Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -360,7 +373,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                   IconButton(
                     tooltip: store.t('停止', 'Stop'),
                     onPressed: () => store.stopGroup(group.id),
-                    icon: const Icon(Icons.stop, size: 18, color: colors.danger),
+                    icon: Icon(Icons.stop, size: 18, color: colors.danger),
                   ),
                   TextButton(
                     onPressed: () async {
@@ -466,7 +479,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                               Icon(isUser ? Icons.person_outline : Icons.smart_toy_outlined,
                                   size: 13, color: isUser ? colors.text2 : colors.lime),
                               const SizedBox(width: 4),
-                              Text(isUser ? '${store.t('用户', 'You')}' : sender,
+                              Text(isUser ? store.t('用户', 'You') : sender,
                                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.text2)),
                               const Spacer(),
                               Text(_shortTime(message['created_at'] as String? ?? ''),
@@ -474,7 +487,7 @@ class _GroupDetailState extends State<_GroupDetail> {
                             ],
                           ),
                           const SizedBox(height: 4),
-                          MarkdownText(text: (message['content'] as String? ?? '').trim(), fontSize: 12.5),
+                          MarkdownText((message['content'] as String? ?? '').trim(), fontSize: 12.5),
                         ],
                       ),
                     );
@@ -550,6 +563,8 @@ class _GroupDetailState extends State<_GroupDetail> {
           ),
         ),
       ],
+        );
+      },
     );
   }
 
@@ -603,7 +618,7 @@ class _GroupDetailState extends State<_GroupDetail> {
             ),
             IconButton(
               tooltip: store.t('移除', 'Remove'),
-              icon: const Icon(Icons.close, size: 14, color: colors.danger),
+              icon: Icon(Icons.close, size: 14, color: colors.danger),
               onPressed: () => store.removeGroupMember(group.id, member.sessionId),
               visualDensity: VisualDensity.compact,
             ),

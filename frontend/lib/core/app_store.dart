@@ -554,7 +554,7 @@ void setPage(int value) {
         'objective': objective,
         'member_session_ids': memberSessionIds,
         'roles': roles,
-        if (workspacePath != null) 'workspace_path': workspacePath,
+        'workspace_path': ?workspacePath,
         'max_rounds': maxRounds,
       });
       await refreshGroups();
