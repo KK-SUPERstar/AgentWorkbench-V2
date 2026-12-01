@@ -202,9 +202,7 @@
    "method": "POST",
    "path": "/memory/archives/{}/import",
    "kind": "user_action",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "gap_reason": "归档恢复到其他会话无入口"
+   "ui": "frontend/lib/ui/dialogs/session_dialogs.dart"
   },
   {
    "method": "GET",
@@ -246,9 +244,7 @@
    "method": "GET",
    "path": "/memory/files",
    "kind": "status",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "gap_reason": "记忆文件列表接口无入口，文件内容只能在对话里看到"
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
   },
   {
    "method": "DELETE",
@@ -302,9 +298,7 @@
    "method": "GET",
    "path": "/memory/search",
    "kind": "status",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "gap_reason": "记忆检索接口无独立入口，记忆页只能按空间逐条浏览"
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
   },
   {
    "method": "GET",
@@ -334,9 +328,7 @@
    "method": "GET",
    "path": "/memory/spaces/{}",
    "kind": "status",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "gap_reason": "记忆空间详情无入口，只能看列表摘要"
+   "ui": "frontend/lib/ui/pages/memory_page.dart"
   },
   {
    "method": "POST",
@@ -1036,34 +1028,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "POST",
-   "path": "/memory/archives/{}/import",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "reason": "归档恢复到其他会话无入口"
-  },
-  {
-   "method": "GET",
-   "path": "/memory/files",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "reason": "记忆文件列表接口无入口，文件内容只能在对话里看到"
-  },
-  {
-   "method": "GET",
-   "path": "/memory/search",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "reason": "记忆检索接口无独立入口，记忆页只能按空间逐条浏览"
-  },
-  {
-   "method": "GET",
-   "path": "/memory/spaces/{}",
-   "gap": "R2-G6",
-   "stage": "H4",
-   "reason": "记忆空间详情无入口，只能看列表摘要"
   },
   {
    "method": "GET",

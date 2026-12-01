@@ -86,7 +86,7 @@
 | **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | ✅ 2026-12-01 已接入 `tasks_page.dart` 详情面板（见 §5.4） |
 | **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | ✅ 2026-12-01 完结与归属已接入 `topology_page.dart`（见 §5.5） |
 | **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | ✅ 2026-12-01 已接入（见 §5.6） |
-| **R2-G6** 记忆运维动作缺入口 | `GET /memory/search`、`GET /memory/files`（列表）、`GET /memory/spaces/{id}`、`POST /memory/archives/{id}/import` | G8 只登记了检索；本次补登"文件列表/空间详情/归档恢复到其他会话"三项，均无入口 | P2 | H4（与 G8 同批） |
+| **R2-G6** 记忆运维动作缺入口 | `GET /memory/search`、`GET /memory/files`（列表）、`GET /memory/spaces/{id}`、`POST /memory/archives/{id}/import` | G8 只登记了检索；本次补登"文件列表/空间详情/归档恢复到其他会话"三项，均无入口 | P2 | ✅ 2026-12-01 已接入 `memory_page.dart`；`import` 经核实为**误登记**（`session_dialogs.dart` 一直有调用），见 §5.7 |
 
 判定：`R2-G1` 阻止 R2.6 冻结；`R2-G2…R2-G6` 属存量缺口，按表中阶段处理，**不得**在 R2.4/R2.5 的等价重构提交里顺手夹带。
 
@@ -187,6 +187,30 @@ Agent 归档原本在界面上「有按钮但门禁看不见」：`agent_dialog`
 
 测试 `frontend/test/agent_accounts_test.dart`（5 例）：选中即请求详情；归档与取消归档各自
 命中对应路由；账号占用状态来自后端逐条查询；删除占用账号在确认前不发 DELETE，确认后才发。
+
+### 5.7 R2-G6 已完成（2026-12-01）
+
+**先纠一处误登记**：`POST /memory/archives/{id}/import` 被登记成缺口，但
+`session_dialogs.dart` 早就在调它（`{'target_scope': _targetScope}`）。门禁当时看不见，
+是因为 manifest 里只要写了 `gap` 字段就无条件计入，不再校验调用证据。改成 `ui` 绑定后
+门禁报 `baseline gap no longer detected`，说明它确实有调用方，于是从白名单删除。
+这条教训已写进 §5.1 的指纹规则：**白名单只按身份指纹冻结，不按数量**。
+
+三条真缺口补齐：
+
+| 能力 | 后端 | 落点 |
+|---|---|---|
+| 空间详情 | `GET /memory/spaces/{id}` | 选中空间时并发拉详情，pills 下补「状态 / 归属 / 创建」一行；切换空间先清空再取，不残留上一空间 |
+| 跨空间检索 | `GET /memory/search?q=` | 条目搜索框提交时同时打全库检索，命中块显示「跨空间命中 N 条」，点击跳到所属空间 |
+| 记忆文件总览 | `GET /memory/files` | 新增第 6 个页签「文件」：scope · 字数 · 首行摘要，点「打开」复用 `MemoryFileDialog` |
+
+行内检索与跨空间检索是两件事：前者按 `space_id` 过滤当前空间条目，后者是全库范围，
+所以搜索框一次提交会发两个请求，界面分开显示，不合并成一个「搜索结果」列表冒充。
+
+测试 `frontend/test/memory_ops_test.dart`（7 例）：进入页面即请求默认空间详情；
+点击另一个空间把详情请求切过去且不残留旧值；搜索提交发出带 `q` 的检索并渲染命中；
+点命中跳到所属空间并清空命中块；文件页签列出文件与字数；从文件页签打开 scope 进入对话框并读回内容；
+无文件时给空态而不是空白列表。
 
 ## 6. 门禁与验收接入
 

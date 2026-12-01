@@ -25,13 +25,13 @@ R1 到 R2.2 的复核报告里连登六条缺口（R2-G1…R2-G6），说明人�
 ```
 routes: 139  flutter calls: 127
 user_action 37  configuration 26  status 71  internal 4  health 1
-known gaps: 32 detected / 32 registered   exemptions: 5   violations: 0   RESULT: PASS
+known gaps: 16 detected / 16 registered   exemptions: 5   violations: 0   RESULT: PASS
 ```
 
 139 = 138 个 router 装饰器 + `app.py` 的根路由。127 个调用点分布在 `ui/`（页面/对话框直连）
 与 `core/api_client.dart`（封装方法）两层。
 
-缺口 32 条全部是已登记项，按阶段归属：H3（17）、H4（6）、H6（5）等。
+缺口 16 条全部是已登记项（G1–G6 已闭环，剩余 G7–G11），按阶段归属：H3（9）、H4（0）、H6（3）等。
 白名单按**身份指纹**（`METHOD` + 归一化路径）冻结：**不能新增、不能等量替换、修好后不清理也算失败**。
 数量只是结果，不是判据；`max_known_gaps` 这类数量上限已删除，因为它允许「删一条加一条」。
 
