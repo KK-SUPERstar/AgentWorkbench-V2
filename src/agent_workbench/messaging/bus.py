@@ -39,6 +39,7 @@ class DurableMessageBus:
         chain_depth: int = 0,
         trace_id: str | None = None,
         correlation_id: str | None = None,
+        message_id: str | None = None,
     ) -> tuple[Delivery | None, str]:
         delivery, reason = self.repo.deliveries.enqueue_checked(
             delivery_id=new_id("dlv"),
@@ -52,6 +53,7 @@ class DurableMessageBus:
             chain_depth=chain_depth,
             trace_id=trace_id,
             correlation_id=correlation_id,
+            message_id=message_id,
         )
         if delivery is None:
             self.event_bus.emit(

@@ -800,6 +800,50 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_group_members_order
             ON group_members(group_id, speak_order ASC);
     """),
+    (
+        14,
+        """
+        -- R3-MSG 一期：群组消息独立持久化（契约 docs/messaging/MESSAGE-CONTRACT.md）。
+        -- 只新增表，不修改 messages / deliveries，旧路径可随时回退。
+        CREATE TABLE IF NOT EXISTS conversations (
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            ref_id TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(type, ref_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_conversations_ref ON conversations(type, ref_id);
+
+        CREATE TABLE IF NOT EXISTS conversation_messages (
+            id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            sequence INTEGER NOT NULL,
+            sender_id TEXT NOT NULL,
+            sender_type TEXT NOT NULL,
+            content TEXT NOT NULL,
+            source_session_id TEXT,
+            source_turn_id TEXT,
+            delivery_id TEXT,
+            target_session_id TEXT,
+            causation_id TEXT,
+            client_message_id TEXT,
+            status TEXT NOT NULL DEFAULT 'created',
+            metadata_json TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(conversation_id, sequence)
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_cmsg_client
+            ON conversation_messages(conversation_id, client_message_id)
+            WHERE client_message_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_cmsg_conv_seq
+            ON conversation_messages(conversation_id, sequence);
+
+        -- 投递关联到消息：Message 与 Delivery 仍是两张表，此处只加外键列。
+        ALTER TABLE deliveries ADD COLUMN message_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_deliveries_message ON deliveries(message_id);
+    """),
 ]
 
 

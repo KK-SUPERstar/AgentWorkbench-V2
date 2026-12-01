@@ -294,6 +294,7 @@ class Delivery:
     claimed_at: str | None = None
     completed_at: str | None = None
     error: str | None = None
+    message_id: str | None = None
 
 
 @dataclass(slots=True)
