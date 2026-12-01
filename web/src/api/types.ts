@@ -1,0 +1,391 @@
+export type Json = Record<string, unknown>
+
+export interface Session {
+  id: string
+  name: string
+  status: string
+  adapter_type: string
+  workspace_path?: string | null
+  model_snapshot?: { display_name?: string; model_id?: string } | null
+  model_config_id?: string | null
+  agent_id?: string | null
+  permissions?: Record<string, boolean>
+  memory_enabled?: boolean
+  memory_scope?: string
+  archived?: boolean
+  session_overrides?: Json
+  tool_policy?: Json | null
+  system_prompt?: string
+  web_account_id?: string | null
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface ModelConfig {
+  id: string
+  display_name: string
+  provider: string
+  base_url?: string
+  model_id: string
+  context_limit?: number
+  max_output?: number
+  timeout_s?: number
+  params?: Json
+  capabilities?: Json
+  enabled: boolean
+  [key: string]: unknown
+}
+
+export interface AgentProfile {
+  id: string
+  name: string
+  model_config_id?: string
+  role?: string
+  description?: string
+  system_prompt?: string
+  tool_policy?: Json | null
+  permissions?: Record<string, boolean> | null
+  default_workspace?: string | null
+  adapter_type?: string
+  memory_scope?: string
+  archived?: boolean
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface Message {
+  id: string
+  role: string
+  kind?: string
+  content: string
+  turn_id?: string | null
+  created_at?: string | null
+  metadata?: Json
+  [key: string]: unknown
+}
+
+export interface UnifiedMessage {
+  message_id: string
+  conversation_id: string
+  conversation_type?: 'direct' | 'group' | string
+  sequence?: number
+  sender_id?: string | null
+  sender_type?: 'user' | 'agent' | string | null
+  content?: string
+  source_session_id?: string | null
+  source_turn_id?: string | null
+  delivery_id?: string | null
+  target_session_id?: string | null
+  causation_id?: string | null
+  client_message_id?: string | null
+  status?: string
+  metadata?: Json
+  created_at?: string | null
+  occurred_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Delivery {
+  delivery_id: string
+  message_id?: string | null
+  target_session_id: string
+  sender_session_id?: string | null
+  status: string
+  stage?: string
+  attempts?: number
+  last_error?: string | null
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface ToolCall {
+  id?: string
+  call_id: string
+  tool_name: string
+  status: string
+  args?: Json
+  stdout?: string | null
+  stderr?: string | null
+  result_text?: string | null
+  error?: string | null
+  exit_code?: number | null
+  duration_ms?: number | null
+  created_at?: string | null
+  finished_at?: string | null
+  [key: string]: unknown
+}
+
+export interface GroupMember {
+  session_id: string
+  role: string
+  speak_order: number
+  name?: string
+  status?: string
+  model_display_name?: string
+  workspace_path?: string | null
+  [key: string]: unknown
+}
+
+export interface GroupProgress {
+  round?: number
+  rounds?: number
+  deliveries?: number
+  max_rounds?: number
+  status?: string
+  verdict?: string | null
+  [key: string]: unknown
+}
+
+export interface Group {
+  id: string
+  name: string
+  objective?: string
+  status: string
+  workspace_path?: string | null
+  speak_policy?: string
+  max_rounds?: number
+  auto_relay?: boolean
+  collaboration_id?: string | null
+  task_id?: string | null
+  ended_reason?: string | null
+  members?: GroupMember[]
+  progress?: GroupProgress
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface Task {
+  id: string
+  title: string
+  status: string
+  goal?: string
+  owner_session_id?: string | null
+  progress?: Json
+  budget?: Json
+  constraints?: Json
+  acceptance?: Json
+  created_at?: string
+  updated_at?: string
+  started_at?: string | null
+  ended_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Collaboration {
+  id: string
+  mode?: string
+  direction?: string
+  status?: string
+  initiator_session_id?: string
+  partner_session_id?: string
+  member_session_ids?: string[]
+  objective?: string
+  max_deliveries?: number
+  deliveries?: number
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface CollabEdge {
+  source: string
+  target: string
+  mode?: string | null
+}
+
+export interface Subscription {
+  id: string
+  subscriber_session_id?: string
+  collaboration_id?: string
+  source_session_ids?: string[] | null
+  event_kinds?: string[] | null
+  trigger_mode?: string
+  enabled?: boolean
+  wake_authorized?: boolean
+  priority?: number
+  expires_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Supervisor {
+  id: string
+  name?: string
+  display_name?: string
+  target_session_id?: string | null
+  target_session_ids?: string[] | null
+  mode?: string
+  enabled?: boolean
+  model_config_id?: string | null
+  rules?: Json[] | Json | null
+  values?: Json
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface SupervisorAlert {
+  id?: string
+  supervisor_id?: string
+  session_id?: string | null
+  kind?: string
+  level?: string
+  severity?: string
+  message?: string
+  created_at?: string
+  acknowledged?: boolean
+  [key: string]: unknown
+}
+
+export interface MemorySpace {
+  id: string
+  kind: string
+  name?: string
+  owner_id?: string | null
+  workgroup_id?: string | null
+  archived?: boolean
+  entry_count?: number
+  created_at?: string
+  [key: string]: unknown
+}
+
+export interface MemoryEntry {
+  id: string
+  space_id: string
+  title?: string
+  content: string
+  kind?: string
+  source?: string
+  deleted?: boolean
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface MemoryGrant {
+  id: string
+  session_id: string
+  space_id: string
+  permission: string
+  mode: string
+  ttl_seconds?: number | null
+  revoked?: boolean
+  created_at?: string
+  expires_at?: string | null
+  [key: string]: unknown
+}
+
+export interface TurnError {
+  turn_id?: string
+  session_id?: string
+  code?: string
+  message?: string
+  category?: string
+  trace_id?: string
+  created_at?: string
+  [key: string]: unknown
+}
+
+export interface SessionContext {
+  session: Session
+  permissions: Record<string, boolean>
+  grants: Json[]
+  subscriptions: Subscription[]
+  subscription_status: Json
+  collaborations: Collaboration[]
+  signals: Json[]
+  task?: Task | null
+  pending: number
+  latest_error?: TurnError | null
+  memory: { authorized: boolean; enabled: boolean; context_preview: string }
+  supervisor?: Supervisor | null
+}
+
+export interface RuntimeEvent {
+  type: 'event' | 'ping' | 'hello'
+  kind?: string
+  session_id?: string | null
+  data?: Json
+  ts?: number
+  occurred_at?: string
+  event_id?: string
+  seq?: number
+  trace_id?: string | null
+  backend_pid?: number
+  clients?: number
+}
+
+export interface HealthInfo {
+  status: string
+  pid: number
+  host: string
+  port: number
+  version: string
+  started_at: number
+  uptime_ms: number
+  data_dir?: string | null
+  log_dir?: string | null
+  ready: boolean
+  ws_clients: number
+  db_version?: number | null
+  [key: string]: unknown
+}
+
+export interface DirEntry {
+  name: string
+  path: string
+  kind: 'dir' | 'drive' | 'root'
+  is_dir?: boolean
+}
+
+export interface FsListing {
+  path: string
+  parent?: string | null
+  entries: DirEntry[]
+  shortcuts?: DirEntry[]
+}
+
+export interface ProbeResult {
+  ok?: boolean
+  latency_ms?: number
+  error?: string | null
+  detail?: string
+  [key: string]: unknown
+}
+
+export interface UsageSummary {
+  requests?: number
+  tool_calls?: number
+  input_tokens?: number
+  output_tokens?: number
+  total_tokens?: number
+  cache_read_tokens?: number
+  [key: string]: unknown
+}
+
+export interface LiveTool {
+  callId: string
+  name: string
+  args: Json
+  status: string
+  resultText?: string | null
+  error?: string | null
+  durationMs?: number | null
+  stdout?: string | null
+}
+
+export interface LiveTurn {
+  sessionId: string
+  turnId?: string | null
+  text: string
+  tools: LiveTool[]
+  running: boolean
+  status: string
+  startedAt: number
+  lastEvent?: string
+}
+
+export type ConnectionState = 'disconnected' | 'connecting' | 'connected'

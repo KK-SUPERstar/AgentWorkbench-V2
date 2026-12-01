@@ -1,0 +1,421 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { api } from './endpoints'
+import type { UnifiedMessage } from './types'
+
+export const qk = {
+  health: ['health'] as const,
+  systemInfo: ['system-info'] as const,
+  systemStats: ['system-stats'] as const,
+  crash: ['crash'] as const,
+  logs: (category: string) => ['logs', category] as const,
+  trace: (id: string) => ['trace', id] as const,
+  sessions: (includeArchived = false) => ['sessions', includeArchived] as const,
+  session: (id: string) => ['session', id] as const,
+  context: (id: string) => ['context', id] as const,
+  messages: (conversationId: string) => ['messages', conversationId] as const,
+  metrics: (id: string) => ['metrics', id] as const,
+  index: (id: string) => ['index', id] as const,
+  errors: (id: string) => ['errors', id] as const,
+  events: (id: string) => ['events', id] as const,
+  toolCalls: (id: string) => ['tool-calls', id] as const,
+  permissions: (id: string) => ['permissions', id] as const,
+  collaborations: ['collaborations'] as const,
+  sessionCollaborations: (id: string) => ['session-collaborations', id] as const,
+  edges: (id: string) => ['edges', id] as const,
+  signals: (id: string) => ['signals', id] as const,
+  subscriptions: (id: string) => ['subscriptions', id] as const,
+  inbox: (id: string) => ['inbox', id] as const,
+  groups: ['groups'] as const,
+  group: (id: string) => ['group', id] as const,
+  groupProgress: (id: string) => ['group-progress', id] as const,
+  tasks: (filters: string) => ['tasks', filters] as const,
+  task: (id: string) => ['task', id] as const,
+  taskBudget: (id: string) => ['task-budget', id] as const,
+  taskUsage: (id: string) => ['task-usage', id] as const,
+  taskTurns: (id: string) => ['task-turns', id] as const,
+  taskDeliveries: (id: string) => ['task-deliveries', id] as const,
+  taskBudgetEvents: (id: string) => ['task-budget-events', id] as const,
+  taskSessions: (id: string) => ['task-sessions', id] as const,
+  recovery: ['recovery'] as const,
+  uncertain: ['uncertain'] as const,
+  verifications: ['verifications'] as const,
+  supervisors: ['supervisors'] as const,
+  alerts: (id?: string) => ['alerts', id ?? 'all'] as const,
+  digest: (id: string, target?: string) => ['digest', id, target ?? ''] as const,
+  supervisorForSession: (id: string) => ['supervisor-session', id] as const,
+  memorySpaces: (kind?: string) => ['memory-spaces', kind ?? 'all'] as const,
+  memoryEntries: (spaceId: string, query?: string) => ['memory-entries', spaceId, query ?? ''] as const,
+  memoryGrants: ['memory-grants'] as const,
+  memoryAudit: ['memory-audit'] as const,
+  memorySettings: ['memory-settings'] as const,
+  memoryFiles: ['memory-files'] as const,
+  memoryScopes: ['memory-scopes'] as const,
+  memoryArchives: ['memory-archives'] as const,
+  memoryMembers: (spaceId: string) => ['memory-members', spaceId] as const,
+  models: (enabledOnly = false) => ['models', enabledOnly] as const,
+  apiModels: ['api-models'] as const,
+  agents: (includeArchived = false) => ['agents', includeArchived] as const,
+  webAccounts: ['web-accounts'] as const,
+  codexAccounts: ['codex-accounts'] as const,
+  settings: ['settings'] as const,
+  guardSettings: ['guard-settings'] as const,
+  guardEvents: (sessionId?: string) => ['guard-events', sessionId ?? 'all'] as const,
+  harnessTools: ['harness-tools'] as const,
+  harnessSettings: (engine: string) => ['harness-settings', engine] as const,
+}
+
+export function useSessions(includeArchived = false) {
+  return useQuery({
+    queryKey: qk.sessions(includeArchived),
+    queryFn: () => api.sessions(includeArchived).then((r) => r.items),
+    staleTime: 5_000,
+  })
+}
+
+export function useSessionContext(id: string | null) {
+  return useQuery({
+    queryKey: qk.context(id ?? ''),
+    queryFn: () => api.sessionContext(id as string),
+    enabled: Boolean(id),
+    staleTime: 3_000,
+  })
+}
+
+export function useSessionMetrics(id: string | null) {
+  return useQuery({
+    queryKey: qk.metrics(id ?? ''),
+    queryFn: () => api.sessionMetrics(id as string),
+    enabled: Boolean(id),
+    staleTime: 10_000,
+  })
+}
+
+export function useSessionErrors(id: string | null) {
+  return useQuery({
+    queryKey: qk.errors(id ?? ''),
+    queryFn: () => api.sessionErrors(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useSessionIndex(id: string | null) {
+  return useQuery({
+    queryKey: qk.index(id ?? ''),
+    queryFn: () => api.harnessIndex(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useSessionToolCalls(id: string | null) {
+  return useQuery({
+    queryKey: qk.toolCalls(id ?? ''),
+    queryFn: () => api.sessionToolCalls(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+    staleTime: 10_000,
+  })
+}
+
+export function useSessionEvents(id: string | null, limit = 200) {
+  return useQuery({
+    queryKey: qk.events(id ?? ''),
+    queryFn: () => api.sessionEvents(id as string, undefined, limit).then((r) => r.items),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+/** Unified timeline messages with cursor pagination (older pages first). */
+export function useConversationMessages(conversationId: string | null, limit = 60) {
+  return useInfiniteQuery({
+    queryKey: qk.messages(conversationId ?? ''),
+    queryFn: ({ pageParam }) =>
+      api.conversationMessages(conversationId as string, {
+        limit,
+        before: pageParam as number | undefined,
+      }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.has_more ? (last.next_before ?? undefined) : undefined),
+    enabled: Boolean(conversationId),
+    staleTime: 3_000,
+  })
+}
+
+export function flattenMessages(
+  pages: { items: UnifiedMessage[] }[] | undefined,
+): UnifiedMessage[] {
+  if (!pages) return []
+  const merged: UnifiedMessage[] = []
+  const seen = new Set<string>()
+  // Pages arrive newest→older; render oldest→newest.
+  for (let i = pages.length - 1; i >= 0; i -= 1) {
+    for (const message of pages[i].items) {
+      if (seen.has(message.message_id)) continue
+      seen.add(message.message_id)
+      merged.push(message)
+    }
+  }
+  return merged
+}
+
+export function useGroups() {
+  return useQuery({
+    queryKey: qk.groups,
+    queryFn: () => api.groups().then((r) => r.items),
+    staleTime: 5_000,
+  })
+}
+
+export function useGroup(id: string | null) {
+  return useQuery({
+    queryKey: qk.group(id ?? ''),
+    queryFn: () => api.group(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useGroupProgress(id: string | null) {
+  return useQuery({
+    queryKey: qk.groupProgress(id ?? ''),
+    queryFn: () => api.groupProgress(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useCollaborations() {
+  return useQuery({
+    queryKey: qk.collaborations,
+    queryFn: () => api.collaborations().then((r) => r.items),
+    staleTime: 5_000,
+  })
+}
+
+export function useEdges(collaborationId: string | null) {
+  return useQuery({
+    queryKey: qk.edges(collaborationId ?? ''),
+    queryFn: () => api.collaborationEdges(collaborationId as string).then((r) => r.items),
+    enabled: Boolean(collaborationId),
+    staleTime: 5_000,
+  })
+}
+
+export function useTasks(filters: { status?: string; sessionId?: string } = {}) {
+  const key = `${filters.status ?? ''}|${filters.sessionId ?? ''}`
+  return useQuery({
+    queryKey: qk.tasks(key),
+    queryFn: () => api.tasks(filters).then((r) => r.items),
+    staleTime: 4_000,
+  })
+}
+
+export function useTask(id: string | null) {
+  return useQuery({
+    queryKey: qk.task(id ?? ''),
+    queryFn: () => api.task(id as string),
+    enabled: Boolean(id),
+    staleTime: 3_000,
+  })
+}
+
+export function useTaskBudget(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskBudget(id ?? ''),
+    queryFn: () => api.taskBudget(id as string),
+    enabled: Boolean(id),
+  })
+}
+
+export function useTaskUsage(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskUsage(id ?? ''),
+    queryFn: () => api.taskUsage(id as string),
+    enabled: Boolean(id),
+  })
+}
+
+export function useTaskTurns(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskTurns(id ?? ''),
+    queryFn: () => api.taskTurns(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+  })
+}
+
+export function useTaskDeliveries(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskDeliveries(id ?? ''),
+    queryFn: () => api.taskDeliveries(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+  })
+}
+
+export function useTaskBudgetEvents(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskBudgetEvents(id ?? ''),
+    queryFn: () => api.taskBudgetEvents(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+  })
+}
+
+export function useRecovery() {
+  return useQuery({
+    queryKey: qk.recovery,
+    queryFn: async () => {
+      const [tasks, uncertain] = await Promise.all([
+        api.tasksNeedingRecovery(),
+        api.uncertainDeliveries(),
+      ])
+      return { tasks: tasks.items, uncertain: uncertain.items }
+    },
+    staleTime: 5_000,
+  })
+}
+
+export function useVerifications() {
+  return useQuery({
+    queryKey: qk.verifications,
+    queryFn: () => api.pendingVerifications().then((r) => r.items),
+    staleTime: 5_000,
+  })
+}
+
+export function useSupervisors() {
+  return useQuery({
+    queryKey: qk.supervisors,
+    queryFn: () => api.supervisors().then((r) => r.items),
+    staleTime: 10_000,
+  })
+}
+
+export function useAllAlerts(limit = 100) {
+  return useQuery({
+    queryKey: qk.alerts(),
+    queryFn: () => api.allAlerts(limit).then((r) => r.items),
+    staleTime: 8_000,
+  })
+}
+
+export function useDigest(supervisorId: string | null, targetSessionId?: string) {
+  return useQuery({
+    queryKey: qk.digest(supervisorId ?? '', targetSessionId),
+    queryFn: () => api.supervisorDigest(supervisorId as string, targetSessionId),
+    enabled: Boolean(supervisorId),
+    staleTime: 15_000,
+  })
+}
+
+export function useMemorySpaces(kind?: string) {
+  return useQuery({
+    queryKey: qk.memorySpaces(kind),
+    queryFn: () => api.memorySpaces(kind).then((r) => r.items),
+    staleTime: 8_000,
+  })
+}
+
+export function useMemoryEntries(spaceId: string | null, query?: string) {
+  return useQuery({
+    queryKey: qk.memoryEntries(spaceId ?? '', query),
+    queryFn: () => api.memoryEntries(spaceId as string, { query, includeDeleted: true }).then((r) => r.items),
+    enabled: Boolean(spaceId),
+    staleTime: 4_000,
+  })
+}
+
+export function useMemoryGrants() {
+  return useQuery({
+    queryKey: qk.memoryGrants,
+    queryFn: () => api.memoryGrants({ includeRevoked: true }).then((r) => r.items),
+    staleTime: 6_000,
+  })
+}
+
+export function useMemoryAudit() {
+  return useQuery({
+    queryKey: qk.memoryAudit,
+    queryFn: () => api.memoryAudit({ limit: 200 }).then((r) => r.items),
+    staleTime: 10_000,
+  })
+}
+
+export function useMemorySettings() {
+  return useQuery({ queryKey: qk.memorySettings, queryFn: () => api.memorySettings(), staleTime: 15_000 })
+}
+
+export function useMemoryFiles() {
+  return useQuery({
+    queryKey: qk.memoryFiles,
+    queryFn: () => api.memoryFiles().then((r) => r.items),
+    staleTime: 10_000,
+  })
+}
+
+export function useMemoryScopes() {
+  return useQuery({
+    queryKey: qk.memoryScopes,
+    queryFn: () => api.memoryScopes().then((r) => r.items),
+    staleTime: 60_000,
+  })
+}
+
+export function useMemoryArchives() {
+  return useQuery({
+    queryKey: qk.memoryArchives,
+    queryFn: () => api.memoryArchives().then((r) => r.items),
+    staleTime: 10_000,
+  })
+}
+
+export function useModels(enabledOnly = false) {
+  return useQuery({
+    queryKey: qk.models(enabledOnly),
+    queryFn: () => api.models(enabledOnly).then((r) => r.items),
+    staleTime: 15_000,
+  })
+}
+
+export function useApiModels() {
+  return useQuery({
+    queryKey: qk.apiModels,
+    queryFn: () => api.apiModels(true).then((r) => r.items),
+    staleTime: 15_000,
+  })
+}
+
+export function useAgents(includeArchived = false) {
+  return useQuery({
+    queryKey: qk.agents(includeArchived),
+    queryFn: () => api.agents(includeArchived).then((r) => r.items),
+    staleTime: 15_000,
+  })
+}
+
+export function useWebAccounts() {
+  return useQuery({
+    queryKey: qk.webAccounts,
+    queryFn: () => api.webAccounts().then((r) => r.items),
+    staleTime: 15_000,
+  })
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: qk.settings, queryFn: () => api.settings(), staleTime: 30_000 })
+}
+
+export function useGuardSettings() {
+  return useQuery({ queryKey: qk.guardSettings, queryFn: () => api.guardSettings(), staleTime: 30_000 })
+}
+
+export function useGuardEvents(sessionId?: string) {
+  return useQuery({
+    queryKey: qk.guardEvents(sessionId),
+    queryFn: () => api.guardEvents({ sessionId, limit: 100 }).then((r) => r.items),
+    staleTime: 10_000,
+  })
+}
+
+export function useHarnessTools() {
+  return useQuery({ queryKey: qk.harnessTools, queryFn: () => api.harnessTools(), staleTime: 60_000 })
+}

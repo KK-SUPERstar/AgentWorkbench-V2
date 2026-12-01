@@ -1,6 +1,6 @@
 # AgentWorkbench Web 前端迁移 — 总纲
 
-> 分支：`feature/web-frontend`（自 `main@5cbcc4d` 创建）。Flutter 前端（`frontend/`）在本轮完整保留，验收通过前不删除、不修改。
+> 分支：`feature/web-frontend`（S0 时自 `main@5cbcc4d` 创建；S1 起已 rebase 到 `main@c24410d`）。Flutter 前端（`frontend/`）在本轮完整保留，验收通过前不删除、不修改。
 > 本文件是迁移总纲；功能核对见 `01-FEATURE-PARITY.md`，API/WS 契约见 `02-API-CONTRACT.md`，阶段记录见 `03-PROGRESS.md`。
 
 ## 1. 目标
