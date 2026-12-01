@@ -25,6 +25,9 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
   List<Map<String, dynamic>> _turns = const [];
   List<Map<String, dynamic>> _deliveries = const [];
   List<Map<String, dynamic>> _budgetEvents = const [];
+  Map<String, dynamic>? _detail;
+  Map<String, dynamic>? _usage;
+  List<String> _taskSessionIds = const [];
 
   List<Map<String, dynamic>> _recoveryTasks = const [];
   List<Map<String, dynamic>> _uncertain = const [];
@@ -111,6 +114,9 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     final api = widget.store.api;
     if (api == null) return;
     Map<String, dynamic>? budget;
+    Map<String, dynamic>? detail;
+    Map<String, dynamic>? usage;
+    var taskSessionIds = <String>[];
     var turns = <Map<String, dynamic>>[];
     var deliveries = <Map<String, dynamic>>[];
     var events = <Map<String, dynamic>>[];
@@ -119,6 +125,19 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     } catch (_) {
       budget = null;
     }
+    try {
+      detail = await api.task(id);
+    } catch (_) {
+      detail = null;
+    }
+    try {
+      usage = await api.taskUsage(id);
+    } catch (_) {
+      usage = null;
+    }
+    try {
+      taskSessionIds = await api.taskSessions(id);
+    } catch (_) {}
     try {
       turns = await api.taskTurns(id);
     } catch (_) {}
@@ -131,6 +150,9 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     if (!mounted) return;
     setState(() {
       _budget = budget;
+      _detail = detail;
+      _usage = usage;
+      _taskSessionIds = taskSessionIds;
       _turns = turns;
       _deliveries = deliveries;
       _budgetEvents = events;
@@ -525,6 +547,22 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
                         const SizedBox(height: 6),
                         ..._budgetRows(colors),
                         const SizedBox(height: 12),
+                        Text('用量', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),
+                        const SizedBox(height: 4),
+                        ..._usageRows(colors),
+                        const SizedBox(height: 12),
+                        _section(
+                          colors,
+                          '参与会话 (${_taskSessionIds.length})',
+                          _taskSessionIds.isEmpty
+                              ? const ['未关联会话']
+                              : _taskSessionIds.map(_ownerName).toList(),
+                        ),
+                        const SizedBox(height: 8),
+                        _section(colors, '约束 (${_detailMap('constraints').length})', _detailRows('constraints')),
+                        const SizedBox(height: 8),
+                        _section(colors, '验收 (${_detailMap('acceptance').length})', _detailRows('acceptance')),
+                        const SizedBox(height: 12),
                         _section(colors, 'Turn (${_turns.length})',
                             _turns.take(6).map((t) => '${t['id']} · ${t['status']}').toList()),
                         const SizedBox(height: 8),
@@ -629,8 +667,42 @@ class _TasksPageState extends State<TasksPage> with SingleTickerProviderStateMix
     return '0';
   }
 
-  Widget _section(AppColors colors, String title, List<String> rows) {
-    return Column(
+  Map<String, dynamic> _detailMap(String key) {
+    final raw = _detail?[key];
+    return raw is Map ? raw.cast<String, dynamic>() : const {};
+  }
+
+  /// 约束与验收是后端 Task 实体里的自由字段（`{key: value}` 或 `{key: [..]}`），
+  /// 这里只做一行一条的可读展开，不猜语义。
+  List<String> _detailRows(String key) {
+    final data = _detailMap(key);
+    if (data.isEmpty) return const ['未设置'];
+    return data.entries.map((entry) {
+      final value = '${entry.value}'.replaceAll('\n', ' ');
+      return '${entry.key}：${value.length > 120 ? '${value.substring(0, 120)}…' : value}';
+    }).toList();
+  }
+
+  List<Widget> _usageRows(AppColors colors) {
+    final usage = _usage;
+    if (usage == null) {
+      return [
+        Text('用量数据不可用（接口未返回）', style: TextStyle(fontSize: 10, color: colors.text3)),
+      ];
+    }
+    return [
+      Text(
+        '轮次 ${_num(usage['turn_count'])} · 模型调用 ${_num(usage['model_calls'])}',
+        style: TextStyle(fontSize: 10, color: colors.text3),
+      ),
+      Text(
+        'Token ${_num(usage['total_tokens'])} · 工具调用 ${_num(usage['tool_calls'])} · 投递 ${_num(usage['delivery_count'])}',
+        style: TextStyle(fontSize: 10, color: colors.text3),
+      ),
+    ];
+  }
+
+  Widget _section(AppColors colors, String title, List<String> rows) {    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: colors.text2)),

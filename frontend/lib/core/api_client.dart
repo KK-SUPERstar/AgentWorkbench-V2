@@ -223,6 +223,20 @@ final stopwatch = Stopwatch()..start();
 
   Future<Map<String, dynamic>> taskBudget(String id) async => _map(await get('/tasks/$id/budget'));
 
+  /// 单任务完整实体：列表接口不返回 `constraints` / `acceptance` / 起止时间。
+  Future<Map<String, dynamic>> task(String id) async => _map(await get('/tasks/$id'));
+
+  /// 参与该任务的会话 id（按加入顺序）。
+  Future<List<String>> taskSessions(String id) async {
+    final data = await get('/tasks/$id/sessions');
+    final raw = data is Map ? data['items'] : null;
+    if (raw is! List) return const [];
+    return raw.map((item) => '$item').toList();
+  }
+
+  /// 真实 turn / token / 模型调用聚合，不是前端估算。
+  Future<Map<String, dynamic>> taskUsage(String id) async => _map(await get('/tasks/$id/usage'));
+
   Future<List<Map<String, dynamic>>> taskTurns(String id) async => _items(await get('/tasks/$id/turns'));
 
   Future<List<Map<String, dynamic>>> taskDeliveries(String id) async =>
