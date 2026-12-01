@@ -669,8 +669,17 @@ void setPage(int value) {
   Future<void> sendGroupMessage(String groupId, String text, {List<String> mentions = const []}) async {
     final api = _api;
     if (api == null || text.trim().isEmpty) return;
-    final senderId = _selectedId;
-    if (senderId == null) return;
+    // 修复：群组发言者用群组内的 user 会话，不用全局 selectedId
+    // （全局 selectedId 可能指向其他会话，导致发送者不在群组中被拒）
+    final group = _groups.firstWhere(
+      (g) => g.id == groupId,
+      orElse: () => throw StateError('Group not found'),
+    );
+    final userMember = group.members.firstWhere(
+      (m) => m.role == 'user',
+      orElse: () => throw StateError('No user member in group'),
+    );
+    final senderId = userMember.sessionId;
     try {
       final result = await api.sendGroupMessage(groupId, senderId, text, mentionSessionIds: mentions);
       if (result['status'] == 'denied' || result['status'] == 'error') {

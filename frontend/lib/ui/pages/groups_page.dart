@@ -386,113 +386,213 @@ class _GroupDetailState extends State<_GroupDetail> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
-    // 进度与消息来自 store 的缓存（loadGroupMessages 写入），不在 GroupModel 上，
-    // 所以这里必须监听 store，否则选中群组后消息与轮次永远停在首帧。
-    return ListenableBuilder(
-      listenable: store,
-      builder: (context, _) {
-        final group = store.selectedGroup;
-        final colors = Palette.of(context);
-        if (group == null) {
-          return const Center(child: Text('群组不存在'));
-        }
-        final members = group.members;
-        final progress = store.groupProgressOf(group.id) ?? group.progress;
-        final messages = store.groupMessages(group.id);
-        final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
-        final currentSpeaker = progress['current_speaker'] as String? ??
-            members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
-        // 流式输出：当前发言者的 live turn（assistant_delta 实时累积）
-        final live = store.liveFor(currentSpeaker);
-        return Column(
+    // 修复：按 groupId 分离重建范围——状态条/消息列表/输入区各自监听
+    // store 的不同维度，避免每次 store 通知全量重建整棵详情树（AXTree churn）
+    final group = store.selectedGroup;
+    if (group == null) {
+      return const Center(child: Text('群组不存在'));
+    }
+    return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          color: colors.surface,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        _GroupStatusBar(store: store, groupId: group.id),
+        Expanded(
+          child: _GroupMessageArea(store: store, groupId: group.id),
+        ),
+      ],
+    );
+  }
+}
+
+/// 群组状态条：标题/进度/控制按钮——只监听群组元数据变化
+class _GroupStatusBar extends StatefulWidget {
+  const _GroupStatusBar({required this.store, required this.groupId});
+
+  final AppStore store;
+  final String groupId;
+
+  @override
+  State<_GroupStatusBar> createState() => _GroupStatusBarState();
+}
+
+class _GroupStatusBarState extends State<_GroupStatusBar> {
+  GroupModel? _lastGroup;
+  Map<String, dynamic>? _lastProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final group = store.selectedGroup;
+    if (group == null || group.id != widget.groupId) {
+      return const SizedBox.shrink();
+    }
+    // 只在群组元数据变化时重建（名字/状态/进度），不随消息流式重建
+    if (group == _lastGroup && store.groupProgressOf(widget.groupId) == _lastProgress) {
+      return const SizedBox.shrink();
+    }
+    _lastGroup = group;
+    _lastProgress = store.groupProgressOf(widget.groupId);
+    return _buildStatusBar(context, store, group);
+  }
+
+  Widget _buildStatusBar(BuildContext context, AppStore store, GroupModel group) {
+    final colors = Palette.of(context);
+    final members = group.members;
+    final progress = store.groupProgressOf(group.id) ?? group.progress;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      color: colors.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(group.name,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
-                  ),
-                  // 开始/暂停/继续/停止已迁入 ChatScaffold 群组控制条（避免重复入口）
-                  TextButton(
-                    onPressed: () async {
-                      final name = await showDialog<String>(
-                        context: context,
-                        builder: (context) => _RenameDialog(
-                          initial: group.name,
-                          title: store.t('编辑群组', 'Edit group'),
-                        ),
-                      );
-                      if (name != null && name.trim().isNotEmpty) {
-                        await store.updateGroup(group.id, {'name': name.trim()});
-                      }
-                    },
-                    child: Text(store.t('编辑', 'Edit'), style: const TextStyle(fontSize: 11)),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: Text(store.t('归档群组', 'Archive group')),
-                          content: Text(store.t('归档后群组停止接力，可稍后取消归档。', 'Archiving stops relay; you can unarchive later.')),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
-                            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(store.t('归档', 'Archive'))),
-                          ],
-                        ),
-                      );
-                      if (ok == true) store.archiveGroup(group.id);
-                    },
-                    child: Text(store.t('归档', 'Archive'), style: const TextStyle(fontSize: 11)),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: Text(store.t('删除群组', 'Delete group')),
-                          content: Text(store.t('删除后不可恢复（成员会话保留）。', 'Removing is permanent; member sessions are kept.')),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
-                            FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: colors.danger),
-                              onPressed: () => Navigator.pop(context, true),
-                              child: Text(store.t('删除', 'Delete')),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (ok == true) {
-                        store.deleteGroup(group.id);
-                        store.selectGroup(null);
-                      }
-                    },
-                    child: Text(store.t('删除', 'Delete'), style: TextStyle(fontSize: 11, color: colors.danger)),
-                  ),
-                ],
+              Expanded(
+                child: Text(group.name,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colors.text)),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${store.t('目标', 'Objective')}：${group.objective.isEmpty ? store.t('（无）', '(none)') : group.objective}',
-                style: TextStyle(fontSize: 11, color: colors.text2),
+              TextButton(
+                onPressed: () async {
+                  final name = await showDialog<String>(
+                    context: context,
+                    builder: (context) => _RenameDialog(
+                      initial: group.name,
+                      title: store.t('编辑群组', 'Edit group'),
+                    ),
+                  );
+                  if (name != null && name.trim().isNotEmpty) {
+                    await store.updateGroup(group.id, {'name': name.trim()});
+                  }
+                },
+                child: Text(store.t('编辑', 'Edit'), style: const TextStyle(fontSize: 11)),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == currentSpeaker, orElse: () => members.first).name}'
-                ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
-                ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
-                '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
-                style: TextStyle(fontSize: 10, color: colors.text3),
+              TextButton(
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text(store.t('归档群组', 'Archive group')),
+                      content: Text(store.t('归档后群组停止接力，可稍后取消归档。', 'Archiving stops relay; you can unarchive later.')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
+                        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(store.t('归档', 'Archive'))),
+                      ],
+                    ),
+                  );
+                  if (ok == true) store.archiveGroup(group.id);
+                },
+                child: Text(store.t('归档', 'Archive'), style: const TextStyle(fontSize: 11)),
+              ),
+              TextButton(
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text(store.t('删除群组', 'Delete group')),
+                      content: Text(store.t('删除后不可恢复（成员会话保留）。', 'Removing is permanent; member sessions are kept.')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(store.t('取消', 'Cancel'))),
+                        FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: colors.danger),
+                          onPressed: () => Navigator.pop(context, true),
+                          child: Text(store.t('删除', 'Delete')),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    store.deleteGroup(group.id);
+                    store.selectGroup(null);
+                  }
+                },
+                child: Text(store.t('删除', 'Delete'), style: TextStyle(fontSize: 11, color: colors.danger)),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 6),
+          Text(
+            '${store.t('目标', 'Objective')}：${group.objective.isEmpty ? store.t('（无）', '(none)') : group.objective}',
+            style: TextStyle(fontSize: 11, color: colors.text2),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${store.t('当前发言', 'Speaking')}：${members.firstWhere((m) => m.sessionId == (progress['current_speaker'] as String? ?? members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId), orElse: () => members.first).name}'
+            ' · ${store.t('轮次', 'Rounds')}：${progress['delivery_count'] ?? 0}${group.maxRounds == 0 ? '' : '/${group.maxRounds}'}'
+            ' · ${group.status == 'paused' ? store.t('已暂停', 'Paused') : ''}'
+            '${group.endedReason == null ? '' : ' · ${_endedReasonLabel(group.endedReason)}'}',
+            style: TextStyle(fontSize: 10, color: colors.text3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 群组消息区：消息流 + Composer + 成员条——只监听消息/流式变化
+class _GroupMessageArea extends StatefulWidget {
+  const _GroupMessageArea({required this.store, required this.groupId});
+
+  final AppStore store;
+  final String groupId;
+
+  @override
+  State<_GroupMessageArea> createState() => _GroupMessageAreaState();
+}
+
+class _GroupMessageAreaState extends State<_GroupMessageArea> {
+  List<Map<String, dynamic>> _messages = const [];
+  Map<String, dynamic>? _lastProgress;
+  List<GroupMemberModel> _lastMembers = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStoreChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.store.loadGroupMessages(widget.groupId);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final store = widget.store;
+    final group = store.selectedGroup;
+    if (group == null || group.id != widget.groupId) return;
+    final progress = store.groupProgressOf(widget.groupId);
+    final messages = store.groupMessages(widget.groupId);
+    // 只在消息或进度变化时重建（流式 delta 不触发全量重建）
+    if (messages == _messages && progress == _lastProgress && group.members == _lastMembers) {
+      return;
+    }
+    _messages = messages;
+    _lastProgress = progress;
+    _lastMembers = group.members;
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final group = store.selectedGroup;
+    if (group == null || group.id != widget.groupId) {
+      return const Center(child: Text('群组不存在'));
+    }
+    final colors = Palette.of(context);
+    final members = group.members;
+    final progress = store.groupProgressOf(group.id) ?? group.progress;
+    final messages = store.groupMessages(group.id);
+    final senderIds = members.where((m) => m.role != 'user').map((m) => m.sessionId).toList();
+    final currentSpeaker = progress['current_speaker'] as String? ??
+        members.firstWhere((m) => m.role != 'user', orElse: () => members.first).sessionId;
+    final live = store.liveFor(currentSpeaker);
+
+    return Column(
+      children: [
         Expanded(
           child: ChatScaffold(
             mode: ChatComposerMode.group,
@@ -545,33 +645,31 @@ class _GroupDetailState extends State<_GroupDetail> {
             children: [
               Expanded(
                 child: SizedBox(
-                height: 56,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (var index = 0; index < members.length; index++)
-                      _memberChip(store: store, group: group, index: index, member: members[index]),
-                  ],
-                ),
+                  height: 56,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (var index = 0; index < members.length; index++)
+                        _memberChip(store: store, group: group, index: index, member: members[index]),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
               TextButton(
                 onPressed: () async {
-                      final id = await showDialog<String>(
-                        context: context,
-                        builder: (context) => _AddMemberDialog(store: store, groupId: group.id, existing: senderIds),
-                      );
-                      if (id != null) store.addGroupMember(group.id, id, 'speaker');
-                    },
-                    child: Text(store.t('＋ 添加成员', '+ Member'), style: const TextStyle(fontSize: 10.5)),
+                  final id = await showDialog<String>(
+                    context: context,
+                    builder: (context) => _AddMemberDialog(store: store, groupId: group.id, existing: senderIds),
+                  );
+                  if (id != null) store.addGroupMember(group.id, id, 'speaker');
+                },
+                child: Text(store.t('＋ 添加成员', '+ Member'), style: const TextStyle(fontSize: 10.5)),
               ),
             ],
           ),
         ),
       ],
-        );
-      },
     );
   }
 

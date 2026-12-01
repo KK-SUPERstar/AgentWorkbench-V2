@@ -227,12 +227,24 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
   List<MessageModel> _messages = const [];
   bool _loading = true;
   bool _loadingMore = false;
+  int _loadGeneration = 0; // 异步请求代际：会话切换时使旧请求失效
+  Set<String> _processedTurnIds = {}; // 已处理的 turn_id，防重复刷新
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_onStoreChanged);
     _loadMessages();
+  }
+
+  @override
+  void didUpdateWidget(covariant MessageTimelineArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 修复：sessionId 变化时重新加载（旧版缺失此方法导致会话切换后消息不刷新）
+    if (oldWidget.sessionId != widget.sessionId) {
+      _processedTurnIds = {};
+      _loadMessages();
+    }
   }
 
   @override
@@ -244,37 +256,43 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
   void _onStoreChanged() {
     final s = widget.store;
     if (!mounted) return;
-    // 轮次结束：重载消息（真实完成态）
+    // 修复：按 turn_id 一次性处理完成事件（旧版 _hasTurnFinished 持续返回 true）
     final live = s.liveFor(widget.sessionId);
-    if (live != null && !live.running && _hasTurnFinished()) {
-      unawaited(_loadMessages());
-      return;
+    if (live != null && !live.running) {
+      final turnId = live.turnId;
+      if (turnId != null && _hasTurnFinished(turnId) && !_processedTurnIds.contains(turnId)) {
+        _processedTurnIds.add(turnId);
+        unawaited(_loadMessages());
+        return;
+      }
     }
     setState(() {});
   }
 
-  bool _hasTurnFinished() {
+  bool _hasTurnFinished(String turnId) {
     for (final e in widget.store.recentEvents.reversed) {
-      if (e['session_id'] == widget.sessionId) {
-          return e['kind'] == 'turn_finished';
-        }
+      if (e['session_id'] == widget.sessionId && e['kind'] == 'turn_finished') {
+        final eventTurnId = e['turn_id'] as String?;
+        if (eventTurnId == turnId || turnId.isEmpty) return true;
+      }
     }
     return false;
   }
 
   Future<void> _loadMessages() async {
+    final generation = ++_loadGeneration; // 代际校验：会话切换后旧请求失效
     final api = widget.store.api;
     if (api == null) return;
     try {
       final rows = await api.messages(widget.sessionId);
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return; // 过期响应丢弃
       setState(() {
         _messages = rows;
         _loading = false;
       });
       unawaited(widget.store.loadSessionEvents(widget.sessionId));
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() => _loading = false);
     }
   }
