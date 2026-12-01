@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_store.dart';
+import '../../core/models.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'trace_logs_dialog.dart';
 
-/// 会话诊断：执行事件回放、失败轮次、待消费投递数。
+/// 会话诊断：执行事件回放、失败轮次、待消费投递数、工具调用历史、协作信号。
 ///
-/// 这三样数据原来只能从 WebSocket 实时流里看，页面一关就没了。这里补的是
+/// 这些数据原来只能从 WebSocket 实时流里看，页面一关就没了。这里补的是
 /// 「事后可核对」：同一会话重开后能看到当时到底发生过什么。
 Future<void> showSessionDiagnostics(
   BuildContext context, {
@@ -44,6 +46,8 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
   List<Map<String, dynamic>> _events = const [];
   Map<String, dynamic> _errors = const {};
   int _pending = 0;
+  List<ToolCallModel> _toolCalls = const [];
+  List<Map<String, dynamic>> _signals = const [];
   bool _busy = false;
   String? _error;
 
@@ -68,12 +72,16 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
         api.sessionEvents(widget.sessionId),
         api.sessionErrors(widget.sessionId),
         api.sessionPending(widget.sessionId),
+        api.toolCalls(widget.sessionId),
+        api.sessionSignals(widget.sessionId),
       ]);
       if (!mounted) return;
       setState(() {
         _events = results[0] as List<Map<String, dynamic>>;
         _errors = results[1] as Map<String, dynamic>;
         _pending = results[2] as int;
+        _toolCalls = results[3] as List<ToolCallModel>;
+        _signals = results[4] as List<Map<String, dynamic>>;
       });
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -110,17 +118,21 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
             if (_error != null) _errorBanner(colors),
             Expanded(
               child: DefaultTabController(
-                length: 3,
+                length: 5,
                 child: Column(
                   children: [
                     TabBar(
                       labelColor: colors.text,
                       unselectedLabelColor: colors.text3,
                       indicatorColor: colors.primary,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
                       tabs: [
                         Tab(text: '事件回放 (${_events.length})'),
                         Tab(text: '错误 (${_errorItems.length})'),
                         Tab(text: '待处理'),
+                        Tab(text: '工具调用 (${_toolCalls.length})'),
+                        Tab(text: '协作信号 (${_signals.length})'),
                       ],
                     ),
                     Expanded(
@@ -129,6 +141,8 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
                           _eventsTab(colors),
                           _errorsTab(colors),
                           _pendingTab(colors),
+                          _toolCallsTab(colors),
+                          _signalsTab(colors),
                         ],
                       ),
                     ),
@@ -331,6 +345,18 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
                     padding: EdgeInsets.only(right: 8),
                     child: Pill(label: '可重试', tone: Tone.warn),
                   ),
+                if (item['trace_id'] != null)
+                  SizedBox(
+                    width: 92,
+                    child: TextButton(
+                      onPressed: () => showTraceLogs(
+                        context,
+                        store: widget.store,
+                        traceId: '${item['trace_id']}',
+                      ),
+                      child: const Text('trace 日志', style: TextStyle(fontSize: 9.5)),
+                    ),
+                  ),
                 Expanded(
                   child: Text(
                     relativeTime(item['created_at']?.toString()),
@@ -384,6 +410,116 @@ class _SessionDiagnosticsDialogState extends State<SessionDiagnosticsDialog> {
           style: TextStyle(fontSize: 10.5, height: 1.6, color: colors.text3),
         ),
       ],
+    );
+  }
+
+  Widget _toolCallsTab(AppColors colors) {
+    if (_toolCalls.isEmpty) {
+      return const EmptyState(
+        icon: Icons.handyman_outlined,
+        title: '该会话没有工具调用记录',
+        detail: '工具调用落库后才有历史；只读对话不产生记录',
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      itemCount: _toolCalls.length,
+      separatorBuilder: (_, _) => Divider(height: 1, color: colors.lineSoft),
+      itemBuilder: (context, index) {
+        final call = _toolCalls[index];
+        final failed = call.status == 'failed' || call.error != null;
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 140,
+                child: Text(
+                  call.toolName,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colors.text2),
+                ),
+              ),
+              SizedBox(
+                width: 74,
+                child: Text(
+                  relativeTime(call.createdAt).isEmpty ? (call.status) : relativeTime(call.createdAt),
+                  style: TextStyle(fontSize: 9.5, color: colors.text3),
+                ),
+              ),
+              Pill(label: call.status, tone: failed ? Tone.error : Tone.idle),
+              const SizedBox(width: 8),
+              if (call.durationMs != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Text('${call.durationMs}ms', style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                ),
+              Expanded(
+                child: Text(
+                  failed ? (call.error ?? '失败') : _summarize(call.args),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, color: failed ? colors.danger : colors.text3),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _signalsTab(AppColors colors) {
+    if (_signals.isEmpty) {
+      return const EmptyState(
+        icon: Icons.hub_outlined,
+        title: '该会话没有协作信号',
+        detail: '只有参与运行中的协作时才会产生对端信号；单独会话永远是空的',
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      itemCount: _signals.length,
+      itemBuilder: (context, index) {
+        final signal = _signals[index];
+        final stale = signal['stale'] == true;
+        final pending = signal['pending_deliveries'];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: SurfaceCard(
+            padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${signal['name'] ?? signal['session_id'] ?? '对端'}',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: colors.text),
+                    ),
+                    const SizedBox(width: 8),
+                    Pill(label: '${signal['status'] ?? 'unknown'}', tone: stale ? Tone.warn : Tone.live),
+                    if (stale) const Padding(padding: EdgeInsets.only(left: 6), child: Pill(label: 'stale', tone: Tone.error)),
+                    const Spacer(),
+                    if (pending != null)
+                      Text('待投递 $pending', style: TextStyle(fontSize: 9.5, color: colors.text3)),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '最近事件 ${signal['last_event_kind'] ?? '—'} · '
+                  '${signal['last_event_age_s'] == null ? '无时间戳' : '${signal['last_event_age_s']}s 前'}'
+                  '${signal['last_delivery_status'] == null ? '' : ' · 上次投递 ${signal['last_delivery_status']}'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: colors.text3),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

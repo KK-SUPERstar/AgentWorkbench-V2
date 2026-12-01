@@ -560,9 +560,7 @@
    "method": "GET",
    "path": "/sessions/{}/signals",
    "kind": "status",
-   "gap": "R2-G8",
-   "stage": "H4",
-   "gap_reason": "协作信号历史无入口"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "POST",
@@ -592,9 +590,7 @@
    "method": "GET",
    "path": "/sessions/{}/tool-calls",
    "kind": "status",
-   "gap": "R2-G8",
-   "stage": "H3",
-   "gap_reason": "工具调用历史无 REST 回放，仅事件流"
+   "ui": "frontend/lib/ui/dialogs/session_diagnostics_dialog.dart"
   },
   {
    "method": "POST",
@@ -733,9 +729,7 @@
    "method": "GET",
    "path": "/system/logs/trace/{}",
    "kind": "status",
-   "gap": "R2-G8",
-   "stage": "H6",
-   "gap_reason": "按 trace 反查日志无入口，仅错误卡片看分类日志"
+   "ui": "frontend/lib/ui/dialogs/trace_logs_dialog.dart"
   },
   {
    "method": "GET",
@@ -1020,27 +1014,6 @@
    "gap": "R2-G11",
    "stage": "H6",
    "reason": "系统统计接口未接入任何页面，运行指标不可见"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/signals",
-   "gap": "R2-G8",
-   "stage": "H4",
-   "reason": "协作信号历史无入口"
-  },
-  {
-   "method": "GET",
-   "path": "/sessions/{}/tool-calls",
-   "gap": "R2-G8",
-   "stage": "H3",
-   "reason": "工具调用历史无 REST 回放，仅事件流"
-  },
-  {
-   "method": "GET",
-   "path": "/system/logs/trace/{}",
-   "gap": "R2-G8",
-   "stage": "H6",
-   "reason": "按 trace 反查日志无入口，仅错误卡片看分类日志"
   },
   {
    "method": "GET",
