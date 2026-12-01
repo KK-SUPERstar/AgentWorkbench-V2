@@ -29,6 +29,7 @@ from typing import Any, Iterable
 from agent_workbench.config import (
     DEFAULT_INDEX_MAX_FILE_BYTES,
     DEFAULT_INDEX_MAX_FILES,
+    DEFAULT_INDEX_MAX_READ_ROWS,
     DEFAULT_INDEX_REFRESH_SECONDS,
     index_dir,
 )
@@ -217,12 +218,15 @@ class FileIndex:
         max_files: int = DEFAULT_INDEX_MAX_FILES,
         max_file_bytes: int = DEFAULT_INDEX_MAX_FILE_BYTES,
         refresh_seconds: float = DEFAULT_INDEX_REFRESH_SECONDS,
+        max_read_rows: int = DEFAULT_INDEX_MAX_READ_ROWS,
     ) -> None:
         self.db_path = Path(db_path)
         self.root = Path(root).resolve()
         self.max_files = max_files
         self.max_file_bytes = max_file_bytes
         self.refresh_seconds = refresh_seconds
+        self.max_read_rows = max(10, int(max_read_rows))
+        self._read_writes = 0
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._update_lock = threading.Lock()
@@ -627,6 +631,15 @@ class FileIndex:
                 " AND NOT (first_line=? AND last_line=?) LIMIT 10",
                 (session_id, path, version, first_line, last_line, first_line, last_line),
             ).fetchall()
+            # Bounded ledger: a long-lived session would otherwise accumulate
+            # one row per read window forever. The count is a PK-prefix scan on
+            # a small table and reads are model-tool frequency, not hot-path.
+            self._read_writes += 1
+            rows = self._conn.execute(
+                "SELECT COUNT(*) AS n FROM file_reads WHERE session_id=?", (session_id,),
+            ).fetchone()
+            if rows is not None and int(rows["n"]) > self.max_read_rows:
+                self._prune_reads_locked(session_id)
 
         repeat = previous_reads > 0
         if changed:
@@ -659,6 +672,24 @@ class FileIndex:
             ],
             "hint": hint,
         }
+
+    def _prune_reads_locked(self, session_id: str) -> int:
+        """Keep the newest ``max_read_rows`` windows for one session."""
+        cursor = self._conn.execute(
+            "DELETE FROM file_reads WHERE session_id=? AND rowid NOT IN ("
+            " SELECT rowid FROM file_reads WHERE session_id=? ORDER BY last_at DESC, rowid DESC LIMIT ?)",
+            (session_id, session_id, self.max_read_rows),
+        )
+        return int(cursor.rowcount or 0)
+
+    def count_reads(self, session_id: str | None = None) -> int:
+        with self._lock:
+            if session_id is None:
+                return self._count("file_reads")
+            row = self._conn.execute(
+                "SELECT COUNT(*) AS n FROM file_reads WHERE session_id=?", (session_id,),
+            ).fetchone()
+            return int(row["n"]) if row else 0
 
     def note_read(self, session_id: str, path: str, sha256_value: str, first_line: int, last_line: int,
                   *, agent_id: str = "", turn_id: str = "") -> dict[str, Any]:

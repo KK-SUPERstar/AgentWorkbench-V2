@@ -27,6 +27,8 @@ class AppStore extends ChangeNotifier {
   final Map<String, Map<String, dynamic>> _errors = {};
   final List<Map<String, dynamic>> _recentEvents = [];
   final Set<String> _unreadSessions = {};
+  final Map<String, Map<String, dynamic>> _indexStates = {};
+  final Map<String, List<Map<String, dynamic>>> _readAdvice = {};
   String? _selectedId;
   String _search = '';
   String _filter = 'all';
@@ -69,6 +71,19 @@ SocketState _socketState = SocketState.disconnected;
   LiveTurn? liveFor(String id) => _live[id];
   Map<String, dynamic>? errorFor(String id) => _errors[id];
   bool isUnread(String id) => _unreadSessions.contains(id);
+
+  /// Index coverage / build progress for one session's workspace. `phase` is
+  /// one of `idle|building|ready|failed`; absent means "not loaded yet".
+  Map<String, dynamic>? indexFor(String id) => _indexStates[id];
+
+  /// Every duplicate/stale read hint seen in this turn, newest last.
+  List<Map<String, dynamic>> readAdviceFor(String id) =>
+      List.unmodifiable(_readAdvice[id] ?? const <Map<String, dynamic>>[]);
+
+  void dismissReadAdvice(String id) {
+    if (_readAdvice.remove(id) == null) return;
+    notifyListeners();
+  }
 
   int get runningCount => _sessions.where((s) => s.isRunning).length;
   int get attentionCount => _sessions.where((s) => s.needsAttention).length;
@@ -154,7 +169,37 @@ final ok = await supervisor.start();
     if (id != null) _unreadSessions.remove(id);
     _socket?.subscribe(id);
     notifyListeners();
-    if (id != null) await loadContext(id);
+    if (id != null) {
+      await loadContext(id);
+      await loadIndexStatus(id);
+    }
+  }
+
+  /// Pull the server-side index snapshot so the chip is correct right after a
+  /// restart, before any `harness_index_*` event arrives.
+  Future<void> loadIndexStatus(String id) async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final payload = await api.harnessIndex(id);
+      final index = (payload['index'] as Map?)?.cast<String, dynamic>();
+      final build = (payload['build'] as Map?)?.cast<String, dynamic>();
+      final merged = <String, dynamic>{
+        ...?_indexStates[id],
+        'available': payload['available'] == true,
+        'reason': payload['reason'],
+        'workspace': payload['workspace'],
+        ...?index,
+        ...?build,
+        'updated_at': DateTime.now().toIso8601String(),
+      };
+      _indexStates[id] = merged;
+      notifyListeners();
+    } catch (error) {
+      FrontendLog.write('tool', 'index_status_failed', level: 'warn', sessionId: id, data: {
+        'error': '$error',
+      });
+    }
   }
 
   Future<void> loadContext(String id) async {
@@ -413,11 +458,14 @@ void setPage(int value) {
     }.contains(kind)) {
       unawaited(refreshSessions());
     }
-if (kind == 'workspace_required' && sessionId != null) {
+    if (kind == 'workspace_required' && sessionId != null) {
       // Legacy `_prompt_workspace_required`: the worker refused a local tool
       // because no workspace is bound. Surface it so the UI can ask for one.
       _workspacePromptSession = sessionId;
       _workspacePromptSeq += 1;
+    }
+    if (kind == 'session_workspace_changed' && sessionId != null) {
+      unawaited(loadIndexStatus(sessionId));
     }
     if (sessionId != null && sessionId == _selectedId) {
       unawaited(loadContext(sessionId));
@@ -432,6 +480,7 @@ if (kind == 'workspace_required' && sessionId != null) {
       case 'turn_started':
         live.reset(turnId: data['turn_id'] as String?);
         _errors.remove(sessionId);
+        _readAdvice.remove(sessionId);
         return;
       case 'assistant_delta':
         final delta = data['text'] as String? ?? '';
@@ -506,7 +555,51 @@ if (kind == 'workspace_required' && sessionId != null) {
           }
         }
         return;
+      case 'harness_index_started':
+        _mergeIndex(sessionId, {'phase': 'building', 'building': true, 'scanned': 0, 'last_error': ''});
+        return;
+      case 'harness_index_progress':
+        _mergeIndex(sessionId, {...data, 'phase': 'building', 'building': true});
+        return;
+      case 'harness_index_completed':
+        _mergeIndex(sessionId, {
+          ...data,
+          'phase': 'ready',
+          'building': false,
+          'last_error': '',
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+        return;
+      case 'harness_index_failed':
+        _mergeIndex(sessionId, {
+          'phase': 'failed',
+          'building': false,
+          'last_error': data['error'] ?? '未知错误',
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+        return;
+      case 'harness_file_read_advice':
+        _pushReadAdvice(sessionId, data);
+        return;
     }
+  }
+
+  void _mergeIndex(String sessionId, Map<String, dynamic> patch) {
+    _indexStates[sessionId] = {...?_indexStates[sessionId], ...patch};
+  }
+
+  /// The backend emits one event per read; the UI only needs one entry per
+  /// (file, window, version, turn) so the banner does not flicker.
+  void _pushReadAdvice(String sessionId, Map<String, dynamic> data) {
+    final key = '${data['path']}:${data['first_line']}-${data['last_line']}:'
+        '${data['version']}:${data['turn_id']}';
+    final rows = _readAdvice.putIfAbsent(sessionId, () => <Map<String, dynamic>>[]);
+    if (rows.any((row) => '${row['path']}:${row['first_line']}-${row['last_line']}:'
+        '${row['version']}:${row['turn_id']}' == key)) {
+      return;
+    }
+    rows.add({...data, 'key': key, 'at': DateTime.now().toIso8601String()});
+    if (rows.length > 20) rows.removeAt(0);
   }
 
   void clearLiveText(String sessionId) {

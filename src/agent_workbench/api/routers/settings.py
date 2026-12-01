@@ -86,3 +86,15 @@ async def harness_settings_set(engine: str, payload: HarnessSettingPayload, serv
     service.harness_settings_set(engine, payload.key, payload.value)
     log.write("audit", "harness_settings_updated", engine=engine, key=payload.key)
     return {"ok": True}
+
+
+@router.get("/harness/tools")
+async def harness_tools(service: AppService = Depends(get_service)) -> dict:
+    """Registered tools and sources; `executable` is per-row, never inferred."""
+    return to_jsonable(service.harness_tool_capabilities())
+
+
+@router.get("/harness/index/{session_id}")
+async def harness_index(session_id: str, service: AppService = Depends(get_service)) -> dict:
+    """Index coverage plus the live background-build state for a session."""
+    return to_jsonable(service.harness_index_status(session_id))

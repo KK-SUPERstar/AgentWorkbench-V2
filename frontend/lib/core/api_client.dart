@@ -225,6 +225,13 @@ final stopwatch = Stopwatch()..start();
   Future<List<Map<String, dynamic>>> guardEvents({int limit = 50}) async =>
       _items(await get('/harness/guard/events', query: {'limit': limit}));
 
+  /// Registered tools and external sources. `executable` is per-row: a source
+  /// can be registered and still not runnable.
+  Future<Map<String, dynamic>> harnessTools() async => _map(await get('/harness/tools'));
+
+  Future<Map<String, dynamic>> harnessIndex(String sessionId) async =>
+      _map(await get('/harness/index/$sessionId'));
+
   Future<List<Map<String, dynamic>>> memorySpaces({String? kind}) async =>
       _items(await get('/memory/spaces', query: {'kind': kind}));
 
