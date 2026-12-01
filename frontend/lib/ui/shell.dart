@@ -302,88 +302,210 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    // 结构键自监听：流式 delta 只重建页面内部（页面自监听），
+    // 壳层 chrome 与页序只在结构变化时重建——消除 AXTree 语义树 churn。
+    return _ShellBody(
+      store: widget.store,
+      searchController: _searchController,
+      onToggleTheme: widget.onToggleTheme,
+      isDark: widget.isDark,
+      onOpenPalette: _showPalette,
+    );
+  }
+}
+
+/// 壳层主体：结构键自监听（页序 / 后端状态 / 错误 / 就绪）。
+class _ShellBody extends StatefulWidget {
+  const _ShellBody({
+    required this.store,
+    required this.searchController,
+    required this.onToggleTheme,
+    required this.isDark,
+    required this.onOpenPalette,
+  });
+
+  final AppStore store;
+  final TextEditingController searchController;
+  final VoidCallback onToggleTheme;
+  final bool isDark;
+  final VoidCallback onOpenPalette;
+
+  @override
+  State<_ShellBody> createState() => _ShellBodyState();
+}
+
+class _ShellBodyState extends State<_ShellBody> {
+  String? _signature;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final s = widget.store;
+    final sig = <String>[
+      'page:${s.page}',
+      'backend:${s.backendStatus.name}',
+      'error:${s.lastError ?? ""}',
+      'ready:${s.api != null}',
+    ].join('|');
+    if (sig != _signature) {
+      _signature = sig;
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final store = widget.store;
     final colors = Palette.of(context);
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
-        return CallbackShortcuts(
-          bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.keyK, control: true): _showPalette,
-            const SingleActivator(LogicalKeyboardKey.keyN, control: true, shift: true): _openNewSession,
-            const SingleActivator(LogicalKeyboardKey.keyI, control: true, shift: true): () => store.toggleInspector(),
-            const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => store.setPage(0),
-            const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => store.setPage(1),
-            const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => store.setPage(2),
-            const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => store.setPage(3),
-            const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => store.setPage(4),
-            const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => store.setPage(5),
-            const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => store.setPage(6),
-          },
-          child: Focus(
-            autofocus: true,
-            child: Scaffold(
-              backgroundColor: colors.canvas,
-              body: Stack(
-                children: [
-                  Row(
-                children: [
-                  _Rail(store: store),
-                  _Sidebar(store: store, searchController: _searchController),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _TopBar(
-                          store: store,
-                          onToggleTheme: widget.onToggleTheme,
-                          isDark: widget.isDark,
-                          onOpenPalette: _showPalette,
-                        ),
-                        if (store.backendStatus == BackendStatus.degraded ||
-                            store.backendStatus == BackendStatus.failed)
-                          StatusBanner(
-                            title: store.backendStatus == BackendStatus.failed
-                                ? store.t('后端未运行', 'Backend not running')
-                                : store.t('后端连接异常', 'Backend connection degraded'),
-                            detail: store.backendDetail,
-                            onRetry: () => store.restartBackend(),
-                          ),
-                        if (store.lastError != null && store.backendStatus == BackendStatus.ready)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                            child: Text(
-                              store.lastError!,
-                              style: TextStyle(fontSize: 11, color: colors.danger),
-                            ),
-                          ),
-                        Expanded(
-                          child: IndexedStack(
-                            index: store.page,
-                            children: [
-                              WorkbenchPage(store: store),
-                              TopologyPage(store: store),
-                              TasksPage(store: store),
-                              SupervisionPage(store: store),
-                              MemoryPage(store: store),
-                              GroupsPage(store: store),
-                              SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
-                            ],
-                          ),
-                        ),
-                      ],
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): widget.onOpenPalette,
+        const SingleActivator(LogicalKeyboardKey.keyI, control: true, shift: true): () => store.toggleInspector(),
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => store.setPage(0),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => store.setPage(1),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => store.setPage(2),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => store.setPage(3),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => store.setPage(4),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => store.setPage(5),
+        const SingleActivator(LogicalKeyboardKey.digit7, control: true): () => store.setPage(6),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: colors.canvas,
+          body: Stack(
+            children: [
+              _ShellChrome(
+                store: store,
+                searchController: widget.searchController,
+                child: Column(
+                  children: [
+                    _TopBar(
+                      store: store,
+                      onToggleTheme: widget.onToggleTheme,
+                      isDark: widget.isDark,
+                      onOpenPalette: widget.onOpenPalette,
                     ),
-                  ),
-                  if (store.inspectorVisible) RunInspector(store: store, width: store.inspectorWidth),
+                    if (store.backendStatus == BackendStatus.degraded ||
+                        store.backendStatus == BackendStatus.failed)
+                      StatusBanner(
+                        title: store.backendStatus == BackendStatus.failed
+                            ? store.t('后端未运行', 'Backend not running')
+                            : store.t('后端连接异常', 'Backend connection degraded'),
+                        detail: store.backendDetail,
+                        onRetry: () => store.restartBackend(),
+                      ),
+                    if (store.lastError != null && store.backendStatus == BackendStatus.ready)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Text(
+                          store.lastError!,
+                          style: TextStyle(fontSize: 11, color: colors.danger),
+                        ),
+                      ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: store.page,
+                        children: [
+                          WorkbenchPage(store: store),
+                          TopologyPage(store: store),
+                          TasksPage(store: store),
+                          SupervisionPage(store: store),
+                          MemoryPage(store: store),
+                          GroupsPage(store: store),
+                          SettingsPage(store: store, isDark: widget.isDark, onToggleTheme: widget.onToggleTheme),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-                if (store.api == null)
-                  Positioned.fill(child: BootSplash(store: store)),
-              ],
-            ),
+              ),
+              if (store.api == null)
+                Positioned.fill(child: BootSplash(store: store)),
+            ],
           ),
-          ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+/// 壳层 chrome（rail / sidebar / topbar）：自监听 store，但只在**结构键**
+/// 变化时重建——流式 delta（assistant_delta / 工具事件）只通知内容变化，
+/// 不重建 rail/sidebar/topbar 的语义节点，大幅降低 AXTree 语义树 churn。
+class _ShellChrome extends StatefulWidget {
+  const _ShellChrome({
+    required this.store,
+    required this.searchController,
+    required this.child,
+  });
+
+  final AppStore store;
+  final TextEditingController searchController;
+  final Widget child;
+
+  @override
+  State<_ShellChrome> createState() => _ShellChromeState();
+}
+
+class _ShellChromeState extends State<_ShellChrome> {
+  String? _signature;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final s = widget.store;
+    // 结构键：会话列表 / 选中 / 页序 / 计数 / 后端状态 / 错误 / 布局
+    final sig = <String>[
+      'sessions:${s.sessions.length}',
+      'selected:${s.selectedId ?? ""}',
+      'page:${s.page}',
+      'running:${s.runningCount}',
+      'attention:${s.attentionCount}',
+      'backend:${s.backendStatus.name}',
+      'error:${s.lastError ?? ""}',
+      'inspector:${s.inspectorVisible}',
+      'sidebar:${s.sidebarWidth.round()}',
+      'inspectorW:${s.inspectorWidth.round()}',
+    ].join('|');
+    if (sig != _signature) {
+      _signature = sig;
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    return Row(
+      children: [
+        _Rail(store: store),
+        _Sidebar(store: store, searchController: widget.searchController),
+        Expanded(child: widget.child),
+        if (store.inspectorVisible) RunInspector(store: store, width: store.inspectorWidth),
+      ],
     );
   }
 }

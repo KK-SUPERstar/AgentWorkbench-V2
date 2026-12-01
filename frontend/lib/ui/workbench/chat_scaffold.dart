@@ -88,6 +88,7 @@ class ChatScaffold extends StatelessWidget {
     this.running = false,
     this.modelLabel = '',
     this.items = const [],
+    this.timelineArea,
     this.metrics,
     this.groupProgress = const {},
     this.onSend,
@@ -96,6 +97,10 @@ class ChatScaffold extends StatelessWidget {
     this.onWorkspace,
     this.onOpenInfo,
     this.onOpenDiagnostics,
+    this.onStartGroup,
+    this.onPauseGroup,
+    this.onResumeGroup,
+    this.onStopGroup,
     this.errorCard,
     this.loadError,
     this.readAdvice = const [],
@@ -114,6 +119,9 @@ class ChatScaffold extends StatelessWidget {
   final bool running;
   final String modelLabel;
   final List<TimelineItem> items;
+  /// 可选：外部注入的时间线区（自监听 store 的流式增量，不重建骨架）。
+  /// 缺省时用 items 构建普通 MessageTimeline。
+  final Widget? timelineArea;
   final Map<String, dynamic>? metrics;
   final Map<String, dynamic> groupProgress;
   final void Function(String text)? onSend;
@@ -122,6 +130,10 @@ class ChatScaffold extends StatelessWidget {
   final void Function(String? path)? onWorkspace;
   final VoidCallback? onOpenInfo;
   final VoidCallback? onOpenDiagnostics;
+  final VoidCallback? onStartGroup;
+  final VoidCallback? onPauseGroup;
+  final VoidCallback? onResumeGroup;
+  final VoidCallback? onStopGroup;
   final String emptyTitle;
   final String emptyDetail;
   final String? loadError;
@@ -146,6 +158,14 @@ class ChatScaffold extends StatelessWidget {
           groupProgress: groupProgress,
           onOpenInfo: onOpenInfo,
           onOpenDiagnostics: onOpenDiagnostics,
+        ),
+        if (mode == ChatComposerMode.group && members.isNotEmpty)
+          _GroupControlBar(
+          progress: groupProgress,
+          onStart: onStartGroup,
+          onPause: onPauseGroup,
+          onResume: onResumeGroup,
+          onStop: onStopGroup,
         ),
         errorCard ?? const SizedBox.shrink(),
         if (loadError != null)
@@ -178,11 +198,12 @@ class ChatScaffold extends StatelessWidget {
           ),
         const SizedBox(height: 2),
         Expanded(
-          child: MessageTimeline(
-            items: items,
-            emptyTitle: emptyTitle,
-            emptyDetail: emptyDetail,
-          ),
+          child: timelineArea ??
+              MessageTimeline(
+                items: items,
+                emptyTitle: emptyTitle,
+                emptyDetail: emptyDetail,
+              ),
         ),
         if (readAdvice.isNotEmpty)
           Container(
@@ -355,6 +376,102 @@ class ChatHeader extends StatelessWidget {
             icon: const Icon(Icons.insights_outlined, size: 17),
             onPressed: onOpenDiagnostics,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 群组控制条：暂停接力（active）→ 开始（重启）→ 继续 / 停止（真实群组生命周期）。
+class _GroupControlBar extends StatefulWidget {
+  const _GroupControlBar({
+    required this.progress,
+    required this.onStart,
+    required this.onPause,
+    required this.onResume,
+    required this.onStop,
+  });
+
+  final Map<String, dynamic> progress;
+  final VoidCallback? onStart;
+  final VoidCallback? onPause;
+  final VoidCallback? onResume;
+  final VoidCallback? onStop;
+
+  @override
+  State<_GroupControlBar> createState() => _GroupControlBarState();
+}
+
+class _GroupControlBarState extends State<_GroupControlBar> {
+  bool _paused = false;
+
+  void _pause() {
+    widget.onPause?.call();
+    if (mounted) setState(() => _paused = true);
+  }
+
+  void _start() {
+    widget.onStart?.call();
+    if (mounted) setState(() => _paused = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    final active = !_paused;
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.lineSoft)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.playlist_play, size: 14, color: colors.text2),
+          const SizedBox(width: 6),
+          Text(
+            '${widget.progress['delivery_count'] ?? 0} 轮接力'
+            '${widget.progress['max_rounds'] != null && (widget.progress['max_rounds'] as int) > 0 ? '/${widget.progress['max_rounds']}' : ''}',
+            style: TextStyle(fontSize: 11, color: colors.text2),
+          ),
+          const Spacer(),
+          if (active && widget.onPause != null)
+          _CtrlButton(label: '暂停接力', icon: Icons.pause, onTap: _pause, danger: false),
+          if (!active && widget.onStart != null)
+          _CtrlButton(label: '开始', icon: Icons.play_arrow, onTap: _start, danger: false),
+          if (widget.onStop != null)
+          _CtrlButton(label: '停止', icon: Icons.stop, onTap: widget.onStop!, danger: true),
+        ],
+      ),
+    );
+  }
+}
+
+class _CtrlButton extends StatelessWidget {
+  const _CtrlButton({required this.label, required this.icon, required this.onTap, required this.danger});
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Palette.of(context);
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: danger ? colors.danger : colors.text2,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+        minimumSize: const Size(0, 28),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14),
+          const SizedBox(width: 3),
+          Text(label, style: const TextStyle(fontSize: 11)),
         ],
       ),
     );
