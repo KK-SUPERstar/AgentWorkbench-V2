@@ -268,3 +268,61 @@ def test_build_services_passes_credentials_to_model(repo):
 
     assert services.model.credentials is sentinel
 
+
+
+# ---- R2.2 batch 3: Supervision domain ---------------------------------------
+
+def test_send_supervisor_question_falls_back_to_plain_message():
+    sent: list[tuple[str, str]] = []
+    supervisors: list[tuple[str, str, str | None]] = []
+    supervisor = SimpleNamespace(
+        supervisor_for_session=lambda sid: None,
+        ask=lambda cid, q, target: supervisors.append((cid, q, target)),
+    )
+    service = SupervisionService(
+        repo=SimpleNamespace(), supervisor=supervisor,
+        send_message=lambda sid, text: sent.append((sid, text)),
+    )
+
+    service.send_supervisor_question("s1", "进度如何？")
+
+    assert sent == [("s1", "进度如何？")]
+    assert supervisors == []
+
+
+def test_send_supervisor_question_routes_to_configured_supervisor():
+    sent: list[tuple[str, str]] = []
+    supervisors: list[tuple[str, str, str | None]] = []
+    supervisor = SimpleNamespace(
+        supervisor_for_session=lambda sid: {"id": "sup-1"},
+        ask=lambda cid, q, target: supervisors.append((cid, q, target)),
+    )
+    service = SupervisionService(
+        repo=SimpleNamespace(), supervisor=supervisor,
+        send_message=lambda sid, text: sent.append((sid, text)),
+    )
+
+    service.send_supervisor_question("s1", "查一下", "s2")
+
+    assert supervisors == [("sup-1", "查一下", "s2")]
+    assert sent == []
+
+
+def test_send_supervisor_question_without_channel_raises():
+    supervisor = SimpleNamespace(supervisor_for_session=lambda sid: None)
+    service = SupervisionService(repo=SimpleNamespace(), supervisor=supervisor)
+
+    with pytest.raises(RuntimeError, match="未注入消息通道"):
+        service.send_supervisor_question("s1", "hi")
+
+
+def test_build_services_wires_supervisor_ports(repo):
+    supervisor = SimpleNamespace(name="sup")
+
+    def send_message(sid, text):
+        return None
+
+    services = build_services(repo=repo, supervisor=supervisor, send_message=send_message)
+
+    assert services.supervision.supervisor is supervisor
+    assert services.supervision._send_message is send_message
