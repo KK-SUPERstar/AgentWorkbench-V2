@@ -310,6 +310,7 @@ class _ShellState extends State<Shell> {
       onToggleTheme: widget.onToggleTheme,
       isDark: widget.isDark,
       onOpenPalette: _showPalette,
+      onNewSession: _openNewSession,
     );
   }
 }
@@ -322,6 +323,7 @@ class _ShellBody extends StatefulWidget {
     required this.onToggleTheme,
     required this.isDark,
     required this.onOpenPalette,
+    required this.onNewSession,
   });
 
   final AppStore store;
@@ -329,6 +331,7 @@ class _ShellBody extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final bool isDark;
   final VoidCallback onOpenPalette;
+  final VoidCallback onNewSession;
 
   @override
   State<_ShellBody> createState() => _ShellBodyState();
@@ -396,6 +399,7 @@ class _ShellBodyState extends State<_ShellBody> {
                       onToggleTheme: widget.onToggleTheme,
                       isDark: widget.isDark,
                       onOpenPalette: widget.onOpenPalette,
+                      onNewSession: widget.onNewSession,
                     ),
                     if (store.backendStatus == BackendStatus.degraded ||
                         store.backendStatus == BackendStatus.failed)
@@ -888,12 +892,14 @@ class _TopBar extends StatelessWidget {
     required this.onToggleTheme,
     required this.isDark,
     required this.onOpenPalette,
+    required this.onNewSession,
   });
 
   final AppStore store;
   final VoidCallback onToggleTheme;
   final bool isDark;
   final VoidCallback onOpenPalette;
+  final VoidCallback onNewSession;
 
   @override
   Widget build(BuildContext context) {
@@ -987,7 +993,7 @@ class _TopBar extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           FilledButton.icon(
-            onPressed: onOpenPalette,
+            onPressed: onNewSession,
             icon: const Icon(Icons.add, size: 15),
             label: Text(store.t('新建会话', 'New session'), style: const TextStyle(fontSize: 11.5)),
             style: FilledButton.styleFrom(
