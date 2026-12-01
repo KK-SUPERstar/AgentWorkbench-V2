@@ -75,7 +75,22 @@
 
 **禁止**：先把九个空壳页建出来再填数据；未建设引擎在导航中显示"未启用"并注明原因，不显示假指标。
 
-## 5. 门禁与验收接入
+## 5. R2.2 / R2.3 联合验收复核（2026-12-01）
+
+复核方法：把 `src/agent_workbench/api/` 的 131 条路由与 `frontend/lib/**` 的路径字面量（`$var` / `${...}` 归一为 `{}`，逐段通配）逐条比对。**33 条路由在 Dart 侧没有任何调用**（含变量拼接后仍无命中）。下表只登记本次新发现的，已有 G1–G9 不重复。
+
+| 缺口 | 路由 | 影响（按四要素判断） | 优先级 | 归属 |
+|---|---|---|---|---|
+| **R2-G1** uncertain 裁决缺少副作用明细 | `GET /recovery/{id}/effects` | 与 G1 同源，本次复核再次确认前端零调用：用户点"重试/放弃"时看不到已经执行的外部操作 | **P0** | R2.6 前置小批（与 G1 合并做） |
+| **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | H3 执行保障区（与 G3 同批） |
+| **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | H3 预算区（与 G4 同批） |
+| **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | H4（与 G7 同批） |
+| **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | H3 会话中心 |
+| **R2-G6** 记忆运维动作缺入口 | `GET /memory/search`、`GET /memory/files`（列表）、`GET /memory/spaces/{id}`、`POST /memory/archives/{id}/import` | G8 只登记了检索；本次补登"文件列表/空间详情/归档恢复到其他会话"三项，均无入口 | P2 | H4（与 G8 同批） |
+
+判定：`R2-G1` 阻止 R2.6 冻结；`R2-G2…R2-G6` 属存量缺口，按表中阶段处理，**不得**在 R2.4/R2.5 的等价重构提交里顺手夹带。
+
+## 6. 门禁与验收接入
 
 1. 每阶段验收报告必须附本矩阵的更新版（只增不改历史行，用"变更"列标注）。
 2. 冻结前检查：本阶段新增/变更能力中 `无入口` 数量必须为 0；存量 `无入口` 按 §3 的归属阶段处理。
