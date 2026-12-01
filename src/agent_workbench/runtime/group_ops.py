@@ -179,9 +179,12 @@ class GroupOpsMixin:
             sessions[session_id] = session
         if self.deleting_sessions.intersection(members):
             raise ValueError("成员会话正在删除")
+        role_map = dict(roles or {})
 
         # 载体协作：relay 模式，一个方向，链边按发言顺序建立（首棒到次棒…）。
-        initiator = members[0]
+        # 初始任务投给第一个发言成员（非 user）；全 user 时回退成员[0]。
+        speakers = [sid for sid in members if role_map.get(sid) != "user"]
+        initiator = speakers[0] if speakers else members[0]
         partner = next(m for m in members if m != initiator)
         collab = await self.start_collaboration(
             initiator_session_id=initiator,
