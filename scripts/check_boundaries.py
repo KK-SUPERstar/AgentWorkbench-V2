@@ -452,7 +452,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"  feature parity: routes {parity.get('routes', 0)}  "
             f"missing entries {len(parity.get('missing_routes') or [])}  "
-            f"known gaps {parity.get('known_gaps', 0)}/{parity.get('max_known_gaps', 0)}  "
+            f"known gaps {parity.get('known_gaps', 0)} detected / {parity.get('registered_gaps', 0)} registered  "
             f"exemptions {len(parity.get('exemptions') or [])}"
         )
         for item in report.parity_violations:

@@ -1,7 +1,6 @@
 {
  "note": "Feature parity baseline: every backend route classified, interactive routes bound to a real Flutter entry",
  "version": 1,
- "max_known_gaps": 33,
  "routes": [
   {
    "method": "GET",
@@ -1020,6 +1019,239 @@
     "/tasks/{}/resume"
    ],
    "reason": "inspector 用一个 action 变量复用三个任务控制接口"
+  }
+ ],
+ "known_gaps": [
+  {
+   "method": "GET",
+   "path": "/recovery/{}/effects",
+   "gap": "R2-G1",
+   "stage": "R2.6",
+   "reason": "uncertain 裁决缺副作用明细，用户点重试/放弃时看不到已执行的外部操作"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/budget/{}/{}",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "reason": "引擎级预算无展示"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/settings/{}",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "reason": "引擎级设置无配置界面"
+  },
+  {
+   "method": "PUT",
+   "path": "/harness/settings/{}",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "reason": "引擎级设置无法修改"
+  },
+  {
+   "method": "GET",
+   "path": "/harness/usage/{}/{}",
+   "gap": "R2-G10",
+   "stage": "H3",
+   "reason": "引擎级用量无展示"
+  },
+  {
+   "method": "GET",
+   "path": "/system/crash",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "reason": "崩溃日志无诊断页"
+  },
+  {
+   "method": "GET",
+   "path": "/system/info",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "reason": "系统信息页未接入"
+  },
+  {
+   "method": "GET",
+   "path": "/system/stats",
+   "gap": "R2-G11",
+   "stage": "H6",
+   "reason": "系统统计接口未接入任何页面，运行指标不可见"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/errors",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "reason": "错误卡片只消费事件流，未取历史错误"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/events",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "reason": "会话诊断只能看实时事件流，页面重开即丢"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/pending",
+   "gap": "R2-G2",
+   "stage": "H3",
+   "reason": "待确认项只能看实时事件，历史无法回放"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "reason": "任务页无单任务详情视图"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/sessions",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "reason": "跨会话归属无法核对"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/usage",
+   "gap": "R2-G3",
+   "stage": "H3",
+   "reason": "任务用量无法核对"
+  },
+  {
+   "method": "POST",
+   "path": "/collaborations/{}/finish",
+   "gap": "R2-G4",
+   "stage": "H4",
+   "reason": "拓扑页只有 pause/resume/stop，缺 finish"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/collaborations",
+   "gap": "R2-G4",
+   "stage": "H4",
+   "reason": "会话维度的协作归属无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/agents/{}",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "reason": "Agent 详情无独立视图，列表字段即全部"
+  },
+  {
+   "method": "POST",
+   "path": "/agents/{}/archive",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "reason": "Agent 只能建/改/删，不能归档"
+  },
+  {
+   "method": "POST",
+   "path": "/agents/{}/unarchive",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "reason": "Agent 归档后无法恢复"
+  },
+  {
+   "method": "GET",
+   "path": "/web-accounts/{}/busy",
+   "gap": "R2-G5",
+   "stage": "H3",
+   "reason": "账号占用状态不预先提示"
+  },
+  {
+   "method": "POST",
+   "path": "/memory/archives/{}/import",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "reason": "归档恢复到其他会话无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/files",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "reason": "记忆文件列表接口无入口，文件内容只能在对话里看到"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/search",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "reason": "记忆检索接口无独立入口，记忆页只能按空间逐条浏览"
+  },
+  {
+   "method": "GET",
+   "path": "/memory/spaces/{}",
+   "gap": "R2-G6",
+   "stage": "H4",
+   "reason": "记忆空间详情无入口，只能看列表摘要"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "reason": "单会话详情接口无调用方，列表数据代替"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sessions/{}",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "reason": "会话重命名/更新接口无入口，标题只能由后端生成"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/permissions",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "reason": "会话权限查看无入口，用户看不到已授予的权限"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/unarchive",
+   "gap": "R2-G7",
+   "stage": "H3",
+   "reason": "会话恢复归档无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/signals",
+   "gap": "R2-G8",
+   "stage": "H4",
+   "reason": "协作信号历史无入口"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/tool-calls",
+   "gap": "R2-G8",
+   "stage": "H3",
+   "reason": "工具调用历史无 REST 回放，仅事件流"
+  },
+  {
+   "method": "GET",
+   "path": "/system/logs/trace/{}",
+   "gap": "R2-G8",
+   "stage": "H6",
+   "reason": "按 trace 反查日志无入口，仅错误卡片看分类日志"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/sessions/{}/supervisor",
+   "gap": "R2-G9",
+   "stage": "H3",
+   "reason": "会话的 Supervisor 绑定无展示"
+  },
+  {
+   "method": "GET",
+   "path": "/supervisors/{}/alerts",
+   "gap": "R2-G9",
+   "stage": "H3",
+   "reason": "Supervisor 告警列表无入口"
   }
  ]
 }

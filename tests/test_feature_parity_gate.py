@@ -88,7 +88,9 @@ def test_manifest_classifies_every_route():
     kinds = {row["kind"] for row in payload["routes"]}
     assert kinds <= gate.KINDS
     gaps = [row for row in payload["routes"] if row.get("gap")]
-    assert payload["max_known_gaps"] == len(gaps), "上限必须等于当前缺口数，否则就是偷偷放宽"
+    whitelist = {(item["method"], item["path"]) for item in payload["known_gaps"]}
+    assert whitelist == {(row["method"], row["path"]) for row in gaps}, "缺口白名单必须与清单一一对应"
+    assert len(whitelist) == len(payload["known_gaps"]), "白名单不能有重复指纹"
     for row in gaps:
         assert row["stage"] in gate.STAGES, row
         assert len(row["gap_reason"]) >= gate.MIN_REASON, row
@@ -244,16 +246,75 @@ def test_user_route_cannot_be_reclassified_as_internal(tmp_path: Path):
     assert any("does not fit path" in item for item in report.violations)
 
 
-def test_known_gap_growth_fails(tmp_path: Path):
+def test_new_gap_fails(tmp_path: Path):
+    """新增一条缺口（即使别的都合规），白名单里没有这个指纹就必须失败。"""
     root = _copy_tree(tmp_path)
-
-    def shrink(payload: dict) -> None:
-        payload["max_known_gaps"] = 1
-
-    _patch_manifest(root, shrink)
+    _patch_manifest(
+        root,
+        lambda payload: _entry(payload, "GET", "/tasks").update(
+            {"gap": "R2-G99", "stage": "H3", "gap_reason": "手工登记一条新缺口试试"}
+        ),
+    )
     report = _evaluate(root)
     assert not report.passed
-    assert any("known gaps grew" in item for item in report.violations)
+    assert any("new capability gap: GET /tasks" in item for item in report.violations)
+
+
+def test_equal_size_replacement_fails(tmp_path: Path):
+    """等量替换：删一条白名单、加一条新缺口，总数不变也必须失败。"""
+    root = _copy_tree(tmp_path)
+
+    def swap(payload: dict) -> None:
+        payload["known_gaps"] = [
+            item for item in payload["known_gaps"] if item["path"] != "/web-accounts/{}/busy"
+        ]
+        _entry(payload, "GET", "/tasks").update(
+            {"gap": "R2-G98", "stage": "H3", "gap_reason": "用一条新缺口顶替被删掉的登记"}
+        )
+
+    _patch_manifest(root, swap)
+    report = _evaluate(root)
+    assert not report.passed
+    assert any("new capability gap: GET /tasks" in item for item in report.violations)
+    assert any("new capability gap: GET /web-accounts/{}/busy" in item for item in report.violations)
+
+
+def test_fixed_gap_reappearing_fails(tmp_path: Path):
+    """「修好了」不能靠删白名单实现：路由还是缺口时删掉登记，就等于让回归隐形。"""
+    root = _copy_tree(tmp_path)
+    _patch_manifest(
+        root,
+        lambda payload: payload.update(
+            {
+                "known_gaps": [
+                    item for item in payload["known_gaps"] if item["path"] != "/recovery/{}/effects"
+                ]
+            }
+        ),
+    )
+    report = _evaluate(root)
+    assert not report.passed
+    assert any("new capability gap: GET /recovery/{}/effects" in item for item in report.violations)
+
+
+def test_stale_whitelist_entry_fails(tmp_path: Path):
+    """白名单里的缺口已经不存在，说明修好了但没清理；留着会让下次回归看不出来。"""
+    root = _copy_tree(tmp_path)
+    _patch_manifest(
+        root,
+        lambda payload: payload["known_gaps"].append(
+            {
+                "method": "GET",
+                "path": "/this-gap-was-fixed",
+                "gap": "R2-G97",
+                "stage": "H3",
+                "reason": "已经修掉的假条目",
+            }
+        ),
+    )
+    report = _evaluate(root)
+    assert not report.passed
+    assert any("baseline gap no longer detected" in item for item in report.violations)
 
 
 def test_gap_without_stage_fails(tmp_path: Path):
