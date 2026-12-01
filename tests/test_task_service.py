@@ -235,11 +235,14 @@ def test_facade_delegates_task_surface(repo):
     calls: list[str] = []
     task_service = service.services.task
     task_service.create_task = lambda **kw: calls.append(f"create:{kw['title']}") or "task"
-    task_service.pause_task = lambda tid, reason: calls.append(f"pause:{tid}:{reason}") or "task"
-    task_service.cancel_task = lambda tid, reason: calls.append(f"cancel:{tid}:{reason}") or "task"
+    # Defaults live on TaskService only; the facade no longer copies them, so
+    # these spies mirror the service signature instead of a facade default.
+    task_service.pause_task = lambda tid, reason="用户暂停任务": calls.append(f"pause:{tid}:{reason}") or "task"
+    task_service.cancel_task = lambda tid, reason="用户取消任务": calls.append(f"cancel:{tid}:{reason}") or "task"
 
     assert service.create_task(title="T") == "task"
     assert service.pause_task("task-1") == "task"
     assert service.cancel_task("task-1") == "task"
 
     assert calls == ["create:T", "pause:task-1:用户暂停任务", "cancel:task-1:用户取消任务"]
+
