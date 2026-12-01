@@ -266,7 +266,10 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
     if (_captureStarted || widget.captureDir == null) return;
     if (_store.backendStatus != BackendStatus.ready) return;
     _captureStarted = true;
-    await Future<void>.delayed(const Duration(seconds: 2));
+    // 详情弹层依赖"消息列表已加载 + 详情请求返回"，比普通页面慢，留更长的稳定期。
+    await Future<void>.delayed(
+      Duration(seconds: widget.probe == 'message-detail' ? 18 : 2),
+    );
     String? error;
     try {
       final boundary = _captureKey.currentContext?.findRenderObject();

@@ -311,6 +311,7 @@ class _ShellState extends State<Shell> {
       isDark: widget.isDark,
       onOpenPalette: _showPalette,
       onNewSession: _openNewSession,
+      probe: widget.probe,
     );
   }
 }
@@ -324,6 +325,7 @@ class _ShellBody extends StatefulWidget {
     required this.isDark,
     required this.onOpenPalette,
     required this.onNewSession,
+    this.probe,
   });
 
   final AppStore store;
@@ -332,6 +334,7 @@ class _ShellBody extends StatefulWidget {
   final bool isDark;
   final VoidCallback onOpenPalette;
   final VoidCallback onNewSession;
+  final String? probe;
 
   @override
   State<_ShellBody> createState() => _ShellBodyState();
@@ -428,6 +431,7 @@ class _ShellBodyState extends State<_ShellBody> {
                         store: store,
                         isDark: widget.isDark,
                         onToggleTheme: widget.onToggleTheme,
+                        probe: widget.probe,
                       ),
                     ),
                   ],
@@ -1012,17 +1016,22 @@ class _LazyPage extends StatelessWidget {
     required this.store,
     required this.isDark,
     required this.onToggleTheme,
+    this.probe,
   });
 
   final int index;
   final AppStore store;
   final bool isDark;
   final VoidCallback onToggleTheme;
+  final String? probe;
 
   @override
   Widget build(BuildContext context) {
     return switch (index) {
-      0 => WorkbenchPage(store: store),
+      0 => WorkbenchPage(
+          store: store,
+          openMessageDetailOnLoad: probe == 'message-detail',
+        ),
       1 => TopologyPage(store: store),
       2 => TasksPage(store: store),
       3 => SupervisionPage(store: store),

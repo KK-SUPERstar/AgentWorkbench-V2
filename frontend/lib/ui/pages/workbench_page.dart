@@ -18,9 +18,17 @@ import '../workbench/message_timeline.dart';
 /// 变更（会话切换 / 轮次结束 / 错误 / 工作区提示）时重建——避免整树
 /// 每帧重建导致的 AXTree 语义节点风暴。
 class WorkbenchPage extends StatefulWidget {
-  const WorkbenchPage({super.key, required this.store});
+  const WorkbenchPage({
+    super.key,
+    required this.store,
+    this.openMessageDetailOnLoad = false,
+  });
 
   final AppStore store;
+
+  /// 验收钩子（`--probe=message-detail`）：加载完消息后自动打开最新一条的详情，
+  /// 让 exe 自带的启动截图能拍到详情弹层（截图器只在启动阶段工作）。
+  final bool openMessageDetailOnLoad;
 
   @override
   State<WorkbenchPage> createState() => _WorkbenchPageState();
@@ -134,6 +142,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       timelineArea: MessageTimelineArea(
         store: store,
         sessionId: session.id,
+        autoOpenDetail: widget.openMessageDetailOnLoad,
       ),
       onSend: (text) async {
         await store.sendUnifiedMessage(session.id, text);
@@ -214,10 +223,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 /// 时间线区：自监听 store——流式增量与工具事件只重建本区域（虚拟列表），
 /// 不触及头部/Composer 语义节点。轮次结束自动重载消息。
 class MessageTimelineArea extends StatefulWidget {
-  const MessageTimelineArea({super.key, required this.store, required this.sessionId});
+  const MessageTimelineArea({
+    super.key,
+    required this.store,
+    required this.sessionId,
+    this.autoOpenDetail = false,
+  });
 
   final AppStore store;
   final String sessionId;
+  /// 验收钩子：加载完自动打开最新消息详情（配合 `--probe=message-detail` 截图）。
+  final bool autoOpenDetail;
 
   @override
   State<MessageTimelineArea> createState() => _MessageTimelineAreaState();
@@ -283,6 +299,7 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
   static const _olderMessageLimit = 120;
   /// 统一消息分页游标（上一页最早一条的 sequence）。
   int? _oldestSequence;
+  bool _autoOpenedDetail = false;
 
   Future<void> _loadMessages() async {
     final generation = ++_loadGeneration; // 代际校验：会话切换后旧请求失效
@@ -303,6 +320,7 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
         _loading = false;
       });
       unawaited(widget.store.loadSessionEvents(widget.sessionId));
+      _maybeAutoOpenDetail();
     } catch (_) {
       // 统一消息接口不可用时的降级路径：退回会话消息接口（只取末尾一段）。
       try {
@@ -318,11 +336,21 @@ class _MessageTimelineAreaState extends State<MessageTimelineArea> {
           _loading = false;
         });
         unawaited(widget.store.loadSessionEvents(widget.sessionId));
+        _maybeAutoOpenDetail();
       } catch (_) {
         if (!mounted || generation != _loadGeneration) return;
         setState(() => _loading = false);
       }
     }
+  }
+
+  void _maybeAutoOpenDetail() {
+    if (!widget.autoOpenDetail || _autoOpenedDetail || _messages.isEmpty) return;
+    _autoOpenedDetail = true;
+    final target = _messages.last;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openMessageDetail(target));
+    });
   }
 
   /// 统一消息 DTO → 时间线模型（Direct 会话由后端把 session 消息映射成统一结构）。
