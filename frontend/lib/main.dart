@@ -3,16 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 
 import 'core/api_client.dart';
 import 'core/app_store.dart';
 import 'core/backend_supervisor.dart';
 import 'core/event_socket.dart';
 import 'core/frontend_log.dart';
+import 'ui/app_store_provider.dart';
+import 'ui/font_scaler.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'windows/session_window.dart';
@@ -271,7 +271,7 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
     FrontendLog.write('process', 'ui_capture', data: {
       'page': widget.initialPage,
       'ok': error == null,
-      if (error != null) 'error': error,
+      'error': ?error,
     });
   }
 
@@ -287,29 +287,26 @@ class _AgentWorkbenchAppState extends State<AgentWorkbenchApp> {
             ? MediaQuery.platformBrightnessOf(context) == Brightness.dark
             : mode == 'dark';
         final colors = dark ? AppColors.dark : AppColors.light;
-        return Palette(
-          colors: colors,
-          isDark: dark,
-          child: RepaintBoundary(
-            key: _captureKey,
-            child: MaterialApp(
-              title: 'AgentWorkbench',
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.build(colors, dark: dark),
-              home: Shell(
-                store: _store,
-                isDark: dark,
-                onToggleTheme: () => _store.setThemeMode(dark ? 'light' : 'dark'),
-                initialDialog: widget.initialDialog,
-                probe: widget.probe,
+        return AppStoreProvider(
+          store: _store,
+          child: Palette(
+            colors: colors,
+            isDark: dark,
+            child: RepaintBoundary(
+              key: _captureKey,
+              child: MaterialApp(
+                title: 'AgentWorkbench',
+                debugShowCheckedModeBanner: false,
+                theme: AppTheme.build(colors, dark: dark),
+                home: Shell(
+                  store: _store,
+                  isDark: dark,
+                  onToggleTheme: () => _store.setThemeMode(dark ? 'light' : 'dark'),
+                  initialDialog: widget.initialDialog,
+                  probe: widget.probe,
+                ),
+                builder: applyGlobalTextScale,
               ),
-              builder: (context, child) {
-                // Lock text scaling: the Qt shell used a fixed 13px baseline.
-                return MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-                  child: child ?? const SizedBox.shrink(),
-                );
-              },
             ),
           ),
         );
