@@ -257,10 +257,14 @@ class _SupervisionPageState extends State<SupervisionPage> {
     }
   }
 
+  /// 后端告警字段是 severity，level 只作兼容回退；两处必须同源，否则过滤/计数恒为 0。
+  String _levelOf(Map<String, dynamic> alert) =>
+      (alert['severity'] ?? alert['level'] ?? 'info').toString();
+
   List<Map<String, dynamic>> get _visibleAlerts {
     if (_levelFilter == 'all') return _alerts;
     return _alerts.where((a) {
-      final level = a['level']?.toString() ?? 'info';
+      final level = _levelOf(a);
       if (_levelFilter == 'warn') return level == 'warn' || level == 'warning';
       if (_levelFilter == 'error') return level == 'error' || level == 'critical';
       return true;
@@ -269,10 +273,16 @@ class _SupervisionPageState extends State<SupervisionPage> {
 
   int _countLevel(String level) {
     if (level == 'warn') {
-      return _alerts.where((a) => a['level'] == 'warn' || a['level'] == 'warning').length;
+      return _alerts.where((a) {
+        final value = _levelOf(a);
+        return value == 'warn' || value == 'warning';
+      }).length;
     }
     if (level == 'error') {
-      return _alerts.where((a) => a['level'] == 'error' || a['level'] == 'critical').length;
+      return _alerts.where((a) {
+        final value = _levelOf(a);
+        return value == 'error' || value == 'critical';
+      }).length;
     }
     return _alerts.length;
   }
@@ -578,8 +588,11 @@ class _SupervisionPageState extends State<SupervisionPage> {
                                 itemCount: _visibleAlerts.length,
                                 itemBuilder: (context, index) {
                                   final alert = _visibleAlerts[index];
-                                  final level = alert['level']?.toString() ?? 'info';
-                                  final targetSession = alert['session_id']?.toString();
+                                  final level = _levelOf(alert);
+                                  // 后端告警载荷用的是 target_session_id；session_id 仅兼容旧记录。
+                                  final targetSession = (alert['target_session_id'] ??
+                                          alert['session_id'])
+                                      ?.toString();
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
                                     child: InkWell(
@@ -625,10 +638,13 @@ class _SupervisionPageState extends State<SupervisionPage> {
                                                   maxLines: 3, overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(fontSize: 10.5, color: colors.text3)),
                                             ),
-                                          if (alert['session_id'] != null)
+                                          if (alert['target_session_id'] != null ||
+                                              alert['session_id'] != null)
                                             Padding(
                                               padding: const EdgeInsets.only(top: 3),
-                                              child: Text('会话：${_sessionName(alert['session_id']?.toString())}',
+                                              child: Text('会话：${_sessionName(
+                                                (alert['target_session_id'] ?? alert['session_id'])
+                                                    ?.toString())}',
                                                   style: TextStyle(fontSize: 9, color: colors.text3)),
                                             ),
                                         ],
