@@ -216,6 +216,15 @@ final stopwatch = Stopwatch()..start();
   Future<List<Map<String, dynamic>>> collaborationEdges(String collaborationId) async =>
       _items(await get('/collaborations/$collaborationId/edges'));
 
+  /// 正常完结：协作 ended、关联任务 completed、未投递投递被取消。
+  /// 与 `stop` 的区别是它会把结果收尾，而不只是切断消息流。
+  Future<Map<String, dynamic>> finishCollaboration(String id, {String reason = ''}) async =>
+      _map(await post('/collaborations/$id/finish', query: {'reason': reason}));
+
+  /// 该会话参与的协作（含已结束），用于「这个会话卷进了哪些协作」的核对。
+  Future<List<Map<String, dynamic>>> sessionCollaborations(String sessionId) async =>
+      _items(await get('/sessions/$sessionId/collaborations'));
+
   Future<Map<String, dynamic>> setting(String key) async => _map(await get('/settings/$key'));
 
   Future<void> setSetting(String key, String value) =>

@@ -84,7 +84,7 @@
 | **R2-G1** uncertain 裁决缺少副作用明细 | `GET /recovery/{id}/effects` | 与 G1 同源，本次复核再次确认前端零调用：用户点"重试/放弃"时看不到已经执行的外部操作 | **P0** | ✅ 2026-12-01 已接入 `tasks_page.dart`（见 §5.2） |
 | **R2-G2** 会话诊断只能看实时，不能回放 | `GET /sessions/{id}/events`、`/errors`、`/pending` | 状态展示依赖 WebSocket 累积，页面重开即丢；`/errors` 有 `error_card` 但只消费事件流，未取历史 | P1 | ✅ 2026-12-01 已接入 `session_diagnostics_dialog.dart`（见 §5.3） |
 | **R2-G3** 任务详情与跨会话视图缺入口 | `GET /tasks/{id}`、`/tasks/{id}/sessions`、`/tasks/{id}/usage` | 任务页只有列表 + 预算/轮次/投递胶囊，无单任务详情页；跨会话归属与用量无法核对 | P1 | ✅ 2026-12-01 已接入 `tasks_page.dart` 详情面板（见 §5.4） |
-| **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | H4（与 G7 同批） |
+| **R2-G4** 协作只能启停，不能完结 | `POST /collaborations/{id}/finish`、`GET /collaborations/{id}/edges`、`GET /sessions/{id}/collaborations` | 拓扑页有 pause/resume/stop，缺 finish；边数据靠列表接口自拼 | P2 | ✅ 2026-12-01 完结与归属已接入 `topology_page.dart`（见 §5.5） |
 | **R2-G5** Agent 归档与 Web 账号占用无入口 | `POST /agents/{id}/archive|unarchive`、`GET /web-accounts/{id}/busy` | Agent 只能建/改/删，不能归档；账号"占用中"只在创建时由后端拒绝，界面不预先提示 | P2 | H3 会话中心 |
 | **R2-G6** 记忆运维动作缺入口 | `GET /memory/search`、`GET /memory/files`（列表）、`GET /memory/spaces/{id}`、`POST /memory/archives/{id}/import` | G8 只登记了检索；本次补登"文件列表/空间详情/归档恢复到其他会话"三项，均无入口 | P2 | H4（与 G8 同批） |
 
@@ -93,7 +93,7 @@
 ### 5.1 门禁接管后的全量缺口（R2-G7…R2-G11）
 
 `scripts/check_feature_parity.py` 上线后，人工清单不再是唯一来源：脚本静态扫出 139 条路由，
-其中 26 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
+其中 24 条无 Flutter 入口，全部登记在 `docs/audit/feature-parity.json`（带 `gap`/`stage`/`gap_reason`）。
 `R2-G1…R2-G6` 与上文一一对应（G1 已闭环）；本次新增登记：
 
 | 编号 | 缺口 | 路由 | 阶段 |
@@ -153,6 +153,24 @@ actions 永远为空。
 
 测试 `frontend/test/task_detail_test.dart`（4 例）：选中任务后三个请求各一次；约束与验收
 文本来自详情接口（列表接口没有这两个字段）；用量数字与后端返回一致；参与会话逐条列出。
+
+### 5.5 R2-G4 已完成（2026-12-01）
+
+「结束协作」和「完结协作」是两件事，之前界面只有前者：`stop` 只是切断消息流，`finish` 还会把
+协作置为 ended、关联任务置为 completed、取消未投递的投递、关闭信号并广播 `collaboration ended`。
+现在拓扑页面板同时提供两者，并按后端返回如实回显：
+
+| 后端返回 | 界面 |
+|---|---|
+| `{status: ok, state: ended}` | 「协作已完结，关联任务已标记完成」 |
+| `{status: ok, note: 协作已处于 ended 状态}` | 原样显示 note，不谎称刚完结 |
+| `{status: error, error: ...}` | 「完结失败：…」 |
+
+会话节点的「相关协作」改为 `GET /sessions/{id}/collaborations` 的真实计数，并列出前 4 条归属，
+不再用前端按 `initiator/partner` 猜。
+
+测试 `frontend/test/collaboration_finish_test.dart`（3 例）：选中节点即请求该会话的协作；
+完结在确认前不发请求、确认后发出带 reason 的 `POST .../finish` 并回显结果；取消不发请求。
 
 ## 6. 门禁与验收接入
 
