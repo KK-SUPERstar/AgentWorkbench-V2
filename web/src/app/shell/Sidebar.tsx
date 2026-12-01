@@ -6,9 +6,9 @@ import { useSessions } from '../../api/queries'
 import type { Session } from '../../api/types'
 import { isRunningStatus, needsAttention, cn } from '../../lib/utils'
 import { useT } from '../../lib/i18n'
-import { useDragWidth } from '../../lib/use-resizable'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { ResizeHandle } from '../../components/ui/resize-handle'
 import { Tooltip } from '../../components/ui/tooltip'
 import { SessionRow } from './SessionRow'
 import { NavItems } from './NavItems'
@@ -29,13 +29,6 @@ export function Sidebar() {
   const selectedSessionId = useAppStore((state) => state.selectedSessionId)
   const width = useAppStore((state) => state.prefs.sidebarWidth)
   const setPref = useAppStore((state) => state.setPref)
-
-  const startResize = useDragWidth({
-    value: width,
-    min: 240,
-    max: 380,
-    onChange: (next) => setPref('sidebarWidth', next),
-  })
 
   const sessions = useMemo(
     () => (storeSessions.length ? storeSessions : (sessionsQuery.data ?? [])),
@@ -227,12 +220,13 @@ export function Sidebar() {
         <ConnectionDot />
       </div>
 
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        onPointerDown={startResize}
-        className="absolute -right-[3px] top-0 z-10 h-full w-[6px] cursor-col-resize hover:bg-accent/20"
+      <ResizeHandle
+        edge="right"
+        label={t('layout.resizeSidebar')}
+        value={width}
+        min={240}
+        max={380}
+        onChange={(next) => setPref('sidebarWidth', next)}
       />
     </aside>
   )

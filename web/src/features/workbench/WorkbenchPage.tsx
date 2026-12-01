@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, ArrowRight, Copy, FolderOpen, RefreshCw, Sparkles } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowRight, Copy, FolderOpen, RefreshCw, ScrollText, Sparkles } from 'lucide-react'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -156,6 +156,17 @@ export function WorkbenchPage() {
                         <Button size="sm" variant="ghost" onClick={() => void continueTurn()}>
                           {t('chat.error.continue')}
                         </Button>
+                        {error.trace_id ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              openDialog('diagnostics', { traceId: error.trace_id })
+                            }
+                          >
+                            <ScrollText /> {t('chat.error.trace')}
+                          </Button>
+                        ) : null}
                       </div>
                     </div>
                   </div>

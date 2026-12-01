@@ -1,12 +1,16 @@
 import {
   BrainCircuit,
   Eye,
+  Info,
   LayoutDashboard,
   ListChecks,
   Network,
+  PanelRight,
   Plus,
+  ScrollText,
   Search,
   Settings,
+  ShieldCheck,
   UsersRound,
 } from 'lucide-react'
 import { useMemo, useState, type ComponentType } from 'react'
@@ -36,6 +40,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const t = useT()
   const navigate = useNavigate()
   const sessions = useAppStore((state) => state.sessions)
+  const selectedId = useAppStore((state) => state.selectedSessionId)
+  const inspectorVisible = useAppStore((state) => state.prefs.inspectorVisible)
+  const setPref = useAppStore((state) => state.setPref)
   const selectSession = useAppStore((state) => state.selectSession)
   const openDialog = useAppStore((state) => state.openDialog)
   const closeDialog = useAppStore((state) => state.closeDialog)
@@ -62,6 +69,48 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           openDialog('new-session')
         },
       },
+      {
+        id: 'diagnostics',
+        label: t('diagnostics.title'),
+        icon: ScrollText,
+        run: () => {
+          closeDialog()
+          openDialog('diagnostics')
+        },
+      },
+      {
+        id: 'toggle-inspector',
+        label: inspectorVisible ? t('layout.hideInspector') : t('layout.showInspector'),
+        icon: PanelRight,
+        run: () => {
+          closeDialog()
+          setPref('inspectorVisible', !inspectorVisible)
+        },
+      },
+      ...(selectedId
+        ? ([
+            {
+              id: 'session-info',
+              label: t('session.info'),
+              hint: selectedId,
+              icon: Info,
+              run: () => {
+                closeDialog()
+                openDialog('session-info', { sessionId: selectedId })
+              },
+            },
+            {
+              id: 'session-permissions',
+              label: t('session.permissions'),
+              hint: selectedId,
+              icon: ShieldCheck,
+              run: () => {
+                closeDialog()
+                openDialog('permissions', { sessionId: selectedId })
+              },
+            },
+          ] satisfies Command[])
+        : []),
       ...nav.map(([path, key, icon]) => ({
         id: `nav:${path}`,
         label: t(key),
@@ -85,7 +134,17 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       },
     }))
     return [...base, ...sessionCommands]
-  }, [t, sessions, navigate, selectSession, openDialog, closeDialog])
+  }, [
+    t,
+    sessions,
+    navigate,
+    selectSession,
+    openDialog,
+    closeDialog,
+    selectedId,
+    inspectorVisible,
+    setPref,
+  ])
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()

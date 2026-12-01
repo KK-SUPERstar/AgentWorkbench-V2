@@ -1,4 +1,4 @@
-import { Activity, BrainCircuit, Cpu, Gauge, ShieldCheck, Wrench } from 'lucide-react'
+import { Activity, BrainCircuit, Cpu, Gauge, Info, ShieldCheck, Wrench } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useSessionContext, useSessionMetrics } from '../../api/queries'
 import type { Json, LiveTurn } from '../../api/types'
@@ -6,17 +6,24 @@ import { useT } from '../../lib/i18n'
 import { formatNumber, formatTime, shortId } from '../../lib/utils'
 import { useAppStore } from '../../stores/app'
 import { Badge } from '../../components/ui/badge'
+import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
+import { ResizeHandle } from '../../components/ui/resize-handle'
+import { Tooltip } from '../../components/ui/tooltip'
 import { SectionTitle } from '../../components/ui/page'
 import { Skeleton } from '../../components/ui/spinner'
+
+const EMPTY_ADVICE: Json[] = []
 
 export function InspectorPanel({ sessionId, live }: { sessionId: string; live?: LiveTurn }) {
   const t = useT()
   const context = useSessionContext(sessionId)
   const metrics = useSessionMetrics(sessionId)
   const indexState = useAppStore((state) => state.indexStates[sessionId])
-  const advice = useAppStore((state) => state.readAdvice[sessionId] ?? [])
+  const advice = useAppStore((state) => state.readAdvice[sessionId]) ?? EMPTY_ADVICE
   const width = useAppStore((state) => state.prefs.inspectorWidth)
+  const setPref = useAppStore((state) => state.setPref)
+  const openDialog = useAppStore((state) => state.openDialog)
 
   const usage = (metrics.data?.usage ?? {}) as Json
   const pending = context.data?.pending ?? 0
@@ -28,16 +35,36 @@ export function InspectorPanel({ sessionId, live }: { sessionId: string; live?: 
 
   return (
     <aside
-      className="flex h-full shrink-0 flex-col overflow-y-auto border-l border-border bg-surface-1"
+      className="relative flex h-full shrink-0 flex-col overflow-y-auto border-l border-border bg-surface-1"
       style={{ width }}
       aria-label={t('inspector.title')}
     >
+      <ResizeHandle
+        edge="left"
+        label={t('layout.resizeInspector')}
+        value={width}
+        min={280}
+        max={520}
+        onChange={(next) => setPref('inspectorWidth', next)}
+      />
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-1.5 text-[var(--font-size-sm)] font-semibold text-fg">
           <Gauge size={14} className="text-accent" />
           {t('inspector.title')}
         </div>
-        <Badge variant="outline">{shortId(sessionId)}</Badge>
+        <div className="flex items-center gap-1">
+          <Tooltip content={t('session.info')}>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t('session.info')}
+              onClick={() => openDialog('session-info', { sessionId })}
+            >
+              <Info />
+            </Button>
+          </Tooltip>
+          <Badge variant="outline">{shortId(sessionId)}</Badge>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 p-4">

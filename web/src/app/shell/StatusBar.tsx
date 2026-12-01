@@ -1,3 +1,4 @@
+import { ScrollText } from 'lucide-react'
 import { useT } from '../../lib/i18n'
 import { useAppStore } from '../../stores/app'
 import { cn } from '../../lib/utils'
@@ -7,7 +8,7 @@ export function StatusBar() {
   const connection = useAppStore((state) => state.connection)
   const backend = useAppStore((state) => state.backend)
   const sessions = useAppStore((state) => state.sessions)
-  const pushToast = useAppStore((state) => state.pushToast)
+  const openDialog = useAppStore((state) => state.openDialog)
 
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border bg-surface-1 px-3 text-[10px] text-fg-subtle">
@@ -36,16 +37,12 @@ export function StatusBar() {
       {backend.latencyMs != null ? <span className="tabular-nums">{backend.latencyMs}ms</span> : null}
       <button
         type="button"
-        className="rounded px-1 hover:bg-surface-2 hover:text-fg-muted"
-        onClick={() =>
-          pushToast({
-            kind: 'info',
-            title: '本地后端',
-            detail: backend.healthy ? 'FastAPI 已就绪，Agent 在后台独立运行。' : '等待后端健康检查…',
-          })
-        }
+        className="flex items-center gap-1 rounded px-1 hover:bg-surface-2 hover:text-fg-muted"
+        onClick={() => openDialog('diagnostics')}
+        title={t('diagnostics.title')}
       >
-        local
+        <ScrollText size={10} />
+        {t('diagnostics.short')}
       </button>
     </footer>
   )

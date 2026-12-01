@@ -1,4 +1,4 @@
-import { Command, FolderOpen, PanelRight, Plus, RefreshCw, Square, Terminal } from 'lucide-react'
+import { Command, FolderOpen, Info, PanelRight, Plus, RefreshCw, Square, Terminal } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 import { api } from '../../api/endpoints'
 import { useSessionContext } from '../../api/queries'
@@ -165,13 +165,25 @@ export function TopBar() {
             <Kbd>Ctrl K</Kbd>
           </Button>
         </Tooltip>
+        {onWorkbench && session ? (
+          <Tooltip content={t('session.info')}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              onClick={() => openDialog('session-info', { sessionId: session.id })}
+              aria-label={t('session.info')}
+            >
+              <Info />
+            </Button>
+          </Tooltip>
+        ) : null}
         {onWorkbench ? (
-          <Tooltip content={prefs.inspectorVisible ? '隐藏检查器' : '显示检查器'}>
+          <Tooltip content={prefs.inspectorVisible ? t('layout.hideInspector') : t('layout.showInspector')}>
             <Button
               size="icon-sm"
               variant={prefs.inspectorVisible ? 'secondary' : 'ghost'}
               onClick={() => setPref('inspectorVisible', !prefs.inspectorVisible)}
-              aria-label="Toggle inspector"
+              aria-label={t('inspector.title')}
               aria-pressed={prefs.inspectorVisible}
             >
               <PanelRight />

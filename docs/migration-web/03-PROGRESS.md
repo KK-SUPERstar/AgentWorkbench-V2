@@ -47,9 +47,32 @@
   - 后台模式 Windows 下 Popen PID 与握手记录 PID 可能因 venv 重定向不同；`--stop` 以握手 PID 为准并先探测服务身份，已实测可释放端口。
   - Git Bash 控制台将启动器中文输出显示为乱码，仅为终端编码问题，不影响服务。
 
-## S3 — 核心基础设施与外壳
+## S3 — 核心基础设施与外壳（2026-12-02）
 
-（待填）
+- 分支：`feature/web-frontend`；无后端改动，复用 S1/S2 的 REST、WS 与静态托管。
+- 外壳与全局入口：
+  - 会话侧栏右边缘、Inspector 左边缘均可指针拖拽调整宽度；`role="separator"` 支持 `←/→` 键盘调整、`aria-valuemin/max/now`，宽度持久化到 `aw-web-prefs`。
+  - 新增真实数据对话框：会话信息（重命名、工作区跳转、记忆开关、权限徽章、归档/恢复、订阅恢复、监督者、最近错误 trace）、会话权限（四项权限矩阵、授予/撤销、workspace 约束提示、授权记录）、系统诊断（健康、统计、崩溃日志、分类日志尾部、trace 查询）。
+  - 命令面板新增诊断、切换 Inspector、会话信息、权限命令；TopBar/Inspector/错误卡/状态栏均可打开对应入口；错误卡 trace 可直接带参打开诊断。
+  - 所有写操作走既有 REST（`PATCH /sessions`、`POST|DELETE /sessions/{id}/permissions`、`POST /sessions/{id}/archive` 等），成功后失效 TanStack Query 缓存，不做本地实体篡改。
+- 真实浏览器验收（端口 8899，空数据目录，`artifacts/web/s3-shell.png`）：
+  - 通过公开 API 创建模型配置后，在 UI 中选择模型创建会话；URL 进入 `/workbench/sess_*`，标题与侧栏同步。
+  - Ctrl+K → 诊断对话框显示后端健康与真实统计；会话信息重命名落库；权限对话框撤销/恢复 Read 均产生真实请求与 toast；事件列表出现 `session_permission_revoked/granted`。
+  - 键盘调整两侧面板后 `aria-valuenow` 变化，刷新页面后宽度保持。
+  - `context.setOffline(true)` 后等待 WS 超时显示断开；恢复网络后重连并补拉 `/sessions`（请求计数增加），期间后端执行不受影响。
+  - 清理按“会话 → 隐式 Agent → 模型”顺序删除，验证外键边界。
+  - Playwright：`shell.spec.ts` 与 `smoke.spec.ts` 共 2 passed（1.1m）。
+- 门禁（本地实测）：
+  - `npm run typecheck`、`npm run lint`（0 error / 0 warning）通过。
+  - `npm run test`：4 个测试文件 / 19 个用例通过（新增分离器键盘与 clamp 用例）。
+  - `npm run build`：2,377 模块，JS 592.41 kB（gzip 183.92 kB），CSS 47.58 kB（gzip 12.14 kB）。
+- 修复记录：
+  - Inspector 的 Zustand selector `readAdvice[sessionId] ?? []` 每次返回新数组，违反 `useSyncExternalStore` 快照稳定性；会话自动选中触发 store 更新后出现 React #185 最大更新深度错误并白屏。改为模块级常量 `EMPTY_ADVICE` 后真实浏览器通过。
+  - 后端进程在启动时读取 `web/dist/index.html`；开发中重建后必须重启后端，否则 index 仍引用旧 hash 资源（S2 已知行为，本轮验收时实际遇到并重启）。
+- 已知边界 / 风险：
+  - 浏览器离线到 UI 显示“断开”受服务端 15s ping / 30s pong 超时约束，最坏约 45s；连接状态准确但非即时。
+  - 全新数据目录没有模型配置时，后端按契约拒绝创建会话；当前由对话框原样展示后端错误，模型管理 UI 在 S8 补齐前需先通过 API/设置配置模型。
+  - 诊断日志分类为固定下拉（comm/process/agent/tool/perf/audit/crash），暂不支持自定义类别。
 
 ## S4 — 工作台
 

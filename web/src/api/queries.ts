@@ -419,3 +419,66 @@ export function useGuardEvents(sessionId?: string) {
 export function useHarnessTools() {
   return useQuery({ queryKey: qk.harnessTools, queryFn: () => api.harnessTools(), staleTime: 60_000 })
 }
+
+export function useSessionDetail(id: string | null) {
+  return useQuery({
+    queryKey: qk.session(id ?? ''),
+    queryFn: () => api.session(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useSessionPermissions(id: string | null) {
+  return useQuery({
+    queryKey: qk.permissions(id ?? ''),
+    queryFn: () => api.sessionPermissions(id as string),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useSystemInfo(enabled = true) {
+  return useQuery({
+    queryKey: qk.systemInfo,
+    queryFn: () => api.systemInfo(),
+    enabled,
+    refetchInterval: enabled ? 5_000 : false,
+  })
+}
+
+export function useSystemStats(enabled = true) {
+  return useQuery({
+    queryKey: qk.systemStats,
+    queryFn: () => api.systemStats(),
+    enabled,
+    refetchInterval: enabled ? 5_000 : false,
+  })
+}
+
+export function useCrashLogs(enabled = true) {
+  return useQuery({
+    queryKey: qk.crash,
+    queryFn: () => api.crashLogs().then((r) => r.items),
+    enabled,
+    refetchInterval: enabled ? 10_000 : false,
+  })
+}
+
+export function useLogTail(category: string, enabled = true, limit = 200) {
+  return useQuery({
+    queryKey: qk.logs(category),
+    queryFn: () => api.logs(category, limit).then((r) => r.items),
+    enabled,
+    refetchInterval: enabled ? 5_000 : false,
+  })
+}
+
+export function useTraceLogs(traceId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.trace(traceId ?? ''),
+    queryFn: () => api.traceLogs(traceId as string),
+    enabled: enabled && Boolean(traceId),
+    staleTime: 5_000,
+  })
+}

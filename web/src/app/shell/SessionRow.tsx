@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Info, MoreHorizontal, Pencil, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/endpoints'
@@ -40,6 +40,7 @@ export function SessionRow({
   const t = useT()
   const queryClient = useQueryClient()
   const pushToast = useAppStore((state) => state.pushToast)
+  const openDialog = useAppStore((state) => state.openDialog)
   const [renameOpen, setRenameOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [name, setName] = useState(session.name)
@@ -152,6 +153,13 @@ export function SessionRow({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => openDialog('session-info', { sessionId: session.id })}>
+                <Info /> {t('session.info')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openDialog('permissions', { sessionId: session.id })}>
+                <ShieldCheck /> {t('session.permissions')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={() => {
                   setName(session.name)

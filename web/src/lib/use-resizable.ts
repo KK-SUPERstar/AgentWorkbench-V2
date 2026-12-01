@@ -7,8 +7,10 @@ export function useDragWidth(options: {
   min: number
   max: number
   onChange: (next: number) => void
+  /** ``left`` for a panel whose handle sits on its left edge (growth is leftward). */
+  direction?: 'left' | 'right'
 }) {
-  const { value, min, max, onChange } = options
+  const { value, min, max, onChange, direction = 'right' } = options
   return useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0) return
@@ -23,7 +25,8 @@ export function useDragWidth(options: {
       document.body.style.userSelect = 'none'
 
       const move = (moveEvent: PointerEvent) => {
-        onChange(clamp(startValue + (moveEvent.clientX - startX), min, max))
+        const delta = direction === 'left' ? startX - moveEvent.clientX : moveEvent.clientX - startX
+        onChange(clamp(startValue + delta, min, max))
       }
       const up = () => {
         window.removeEventListener('pointermove', move)
@@ -36,6 +39,6 @@ export function useDragWidth(options: {
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
     },
-    [value, min, max, onChange],
+    [value, min, max, onChange, direction],
   )
 }
