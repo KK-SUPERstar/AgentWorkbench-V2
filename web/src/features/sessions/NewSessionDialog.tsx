@@ -64,6 +64,7 @@ export function NewSessionDialog({ open, onOpenChange }: { open: boolean; onOpen
       })) as Session
       await queryClient.invalidateQueries({ queryKey: ['sessions'] })
       selectSession(session.id)
+      useAppStore.getState().setConversationType('task')
       pushToast({ kind: 'success', title: t('toast.created'), detail: session.name })
       onOpenChange(false)
       navigate(`/workbench/${session.id}`)
