@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -24,8 +25,11 @@ from agent_workbench.runtime.turn_lifecycle import TurnLifecycle
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.tools.context import ActiveCollaboration
+from agent_workbench.utils.error_chain import exception_chain
 from agent_workbench.utils.ids import new_id
 from agent_workbench.utils.redact import redact
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -111,6 +115,8 @@ class SessionWorker:
         self._lifecycle = TurnLifecycle(self)
         # R2.5: adapter 装配 + 模型/工具循环。
         self._pipeline = ExecutionPipeline(self, self._lifecycle)
+        # P1 #1: 系统消息（NOTE）写入失败计数，供观测与告警。
+        self._note_write_failures = 0
 
     @property
     def pending_count(self) -> int:
@@ -467,8 +473,10 @@ class SessionWorker:
                 role=MessageRole.SYSTEM.value, kind=MessageKind.NOTE.value, content=text,
             )
             self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
-        except Exception:
-            pass
+        except Exception as exc:
+            self._note_write_failures += 1
+            logger.error("NOTE 写入失败 session=%s: %s", self.session_id, exception_chain(exc))
+            self.event_bus.emit("error", self.session_id, message=exception_chain(exc))
 
     def _set_connection(self, state: str) -> None:
         self._lifecycle.set_connection(state)
@@ -487,19 +495,3 @@ class SessionWorker:
             "cost": str(usage.cost) if usage.cost is not None else None,
             "details": usage.details,
         }
-
-
-def _exception_chain(exc: BaseException, limit: int = 5) -> str:
-    """Keep the root cause visible without leaking credentials.
-
-    Pydantic AI wraps transport failures in ModelConnectionError; the wrapper
-    message alone cannot distinguish DNS, TLS and a dropped response.
-    """
-    parts: list[str] = []
-    current: BaseException | None = exc
-    seen: set[int] = set()
-    while current is not None and len(parts) < limit and id(current) not in seen:
-        seen.add(id(current))
-        parts.append(f"{type(current).__name__}: {current}")
-        current = current.__cause__ or current.__context__
-    return redact(" <- ".join(parts))

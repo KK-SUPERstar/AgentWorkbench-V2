@@ -8,8 +8,9 @@ in the service so both Qt UI and REST clients get identical errors.
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ModelPayload(BaseModel):
@@ -267,6 +268,13 @@ class WebAccountPayload(BaseModel):
     url: str
     platform: str = "open-webui"
     user_data_dir: str | None = None
+
+    @model_validator(mode="after")
+    def _check_url_scheme(self) -> "WebAccountPayload":
+        parsed = urlsplit(self.url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("url 必须是合法的 http/https 地址")
+        return self
 
 
 class HarnessSettingPayload(BaseModel):

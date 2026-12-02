@@ -1,0 +1,79 @@
+# 契约变更记录（后端修复批次）
+
+> 范围：P1/P2/P3 后端修复（分支 `task/backend-completion-20261202-HHMMSS`，
+> 基于 published main `d5545ed`）。每项标注【新增】【修改】【废弃】与前端适配要求。
+> 原则：**无废弃字段**——本批次全部为收紧校验或补观测，不改变既有字段语义，
+> Web 前端零适配即可继续工作；新增能力为可选增强。
+
+## 1. WS `/events?kinds=` 枚举校验【修改：行为收紧】
+
+- 变更：未知 kind 由「静默透传」改为**关闭码 4404** + 日志留痕。
+- 兼容性：Web 前端 `WsClient` 不传 `kinds`（已核对 `web/src/api/ws.ts`），
+  不受影响；Flutter 亦不传。仅当客户端显式传非法 kind 时行为变化。
+- 前端适配：无（可选：修正 kinds 参数后重连）。
+- 样例：`GET /events?kinds=turn_started,bogus` → 4404。
+- 测试：`tests/api/test_ws_kinds_validation.py` 5/5（含 4404/4401/透传/不过滤/注册表一致）。
+
+## 2. `EVENT_KINDS` 注册表【新增】
+
+- 新增：`agent_workbench.api.events.EVENT_KINDS`（派生自 `events/catalog.py` 唯一登记处）。
+- 用途：kinds 校验基准；前端可据此静态校验事件名拼写。
+- 测试：注册表一致性断言（同上文件）。
+
+## 3. `GET /memory/search` q 上限 200【修改：新增约束】
+
+- 变更：`q` 超 200 字符 → 422（原无上限）。
+- 兼容性：正常搜索词不受影响；超长查询词前端应截断或提示。
+- 样例：见 `rest-api.md`（真实 422 体）。
+- 测试：`tests/api/test_input_validation.py` 2/2（201 字符 422 / 200 字符 200）。
+
+## 4. `POST /web-accounts` url 格式【修改：新增约束】
+
+- 变更：`url` 非 http/https → 422。
+- 兼容性：合法 URL 不受影响。
+- 测试：`tests/api/test_input_validation.py`（3 个非法样例 422 / 合法样例 200）。
+
+## 5. NOTE 写入失败可观测【新增：事件+日志，无契约字段变更】
+
+- 变更：`_append_note` 失败不再静默：计数 + `logger.error` +
+  `event_bus.emit("error", session_id, message=…)`（message 已脱敏）。
+- 前端适配：无字段变更；前端如订阅 `error` 事件可显示系统消息写入失败告警。
+- 测试：`tests/runtime/test_session_worker_note.py` 4/4（fail→pass，Prove-It）。
+
+## 6. shutdown 失败可观测【新增：日志，无契约变更】
+
+- 变更：`RuntimeManager.shutdown` 四处静默 `pass` → `logger.error`（脱敏）。
+- 前端适配：无。
+- 测试：`tests/runtime/test_manager_shutdown_logging.py` 4/4（Prove-It）。
+
+## 7. `close_codex_controller` 可观测【新增：日志，无契约变更】
+
+- 测试：`tests/api/test_accounts_close_codex.py` 3/3（Prove-It）。
+
+## 8. Adapter 端到端集成【新增：测试】
+
+- 新增：`tests/integration/test_adapter_e2e.py` —— 真实本地 SSE 服务器 +
+  真实 adapter：流式增量 → `assistant_delta` → `turn_finished(completed)` +
+  usage 落库；401 → `turn_error` 结构化失败。
+- 前端适配：无契约变更；证据证明 WS 事件流真实可用。
+- 测试：2/2 + 既有 `test_harness_interrupt` 6/6 联合 12/12。
+
+## 9. WS 认证分支【新增：测试】
+
+- 新增：`tests/api/test_ws_auth.py` —— `check_ws_token` 8 分支
+  （query / access_token / Bearer / 缺失 / 错误 / 空 / 非 Bearer 头）。
+- 测试：8/8。
+
+## 汇总
+
+| 项 | 类型 | 前端必须适配 | 证据 |
+|---|---|---|---|
+| kinds 4404 | 修改 | 否 | 5/5 |
+| EVENT_KINDS | 新增 | 否（可选） | 一致性断言 |
+| memory q≤200 | 修改 | 否 | 2/2 |
+| web-accounts url | 修改 | 否 | 2/2 |
+| NOTE 错误事件 | 新增 | 否（可选订阅） | 4/4 |
+| shutdown 日志 | 新增 | 否 | 4/4 |
+| close_codex 日志 | 新增 | 否 | 3/3 |
+| adapter e2e | 新增测试 | 否 | 12/12 |
+| WS auth 测试 | 新增测试 | 否 | 8/8 |

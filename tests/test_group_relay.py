@@ -916,3 +916,40 @@ async def test_recover_target_after_two_rounds_uses_finish_time(tmp_path):
         assert last.recipient_session_id == "s_a", last.recipient_session_id
     finally:
         await manager.shutdown()
+
+
+class _PipelineHost:
+    """ExecutionPipeline 只需 repo/manager/session_id 三个只读入口。"""
+
+    def __init__(self, repo, manager, session_id):
+        self.repo = repo
+        self.manager = manager
+        self.session_id = session_id
+
+
+@pytest.mark.asyncio
+async def test_relay_group_context_still_exposes_verdict(tmp_path):
+    """relay 协作不暴露 send_message，但群组轮次必须能拿到 report_verdict。"""
+    from agent_workbench.runtime.execution_pipeline import ExecutionPipeline
+
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        pipeline_a = ExecutionPipeline(_PipelineHost(repo, manager, "s_a"), lifecycle=None)
+        found, is_last = pipeline_a.build_group_context(group.collaboration_id)
+        assert found is not None and found.id == group.id
+        assert is_last is False, "A 不是末位成员"
+        # relay 模式仍不注入协作工具上下文（避免模型绕过接力图）。
+        assert pipeline_a.build_collaboration(group.collaboration_id, "t_ctx") is None
+
+        pipeline_b = ExecutionPipeline(_PipelineHost(repo, manager, "s_b"), lifecycle=None)
+        found_b, is_last_b = pipeline_b.build_group_context(group.collaboration_id)
+        assert found_b is not None and found_b.id == group.id
+        assert is_last_b is True, "B 是末位成员，应能提交验收"
+
+        assert pipeline_a.build_group_context(None) == (None, False)
+        assert pipeline_a.build_group_context("collab_missing") == (None, False)
+    finally:
+        await manager.shutdown()

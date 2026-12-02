@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import asyncio
+import logging
 
 from agent_workbench.config import (
     DEFAULT_IDLE_SCAN_INTERVAL,
@@ -33,6 +34,8 @@ from agent_workbench.runtime.subscriptions import SubscriptionRuntime
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.utils.redact import redact
+
+logger = logging.getLogger(__name__)
 
 
 class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
@@ -441,8 +444,8 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         self._started = False
         try:
             await self.index_builder.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.error("shutdown: index_builder.close 失败: %s", redact(str(exc)))
         self.subscriptions.stop()
         self.signals.stop()
         if self._watchdog_task is not None:
@@ -461,21 +464,21 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
             from agent_workbench.adapters.codex_app_server import POOL
 
             await POOL.close_all()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.error("shutdown: Codex app-server POOL.close_all 失败: %s", redact(str(exc)))
         # Web sessions keep a Chromium per account; close them so quitting does
         # not leave headless browsers behind.
         try:
             from agent_workbench.adapters.web_agent import POOL as WEB_POOL
 
             await WEB_POOL.close_all()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.error("shutdown: Web POOL.close_all 失败: %s", redact(str(exc)))
         # Index handles live for the process; release them so a restart or an
         # in-process test run leaves no locked WAL behind.
         try:
             from agent_workbench.tools.file_index import close_all as close_indexes
 
             close_indexes()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.error("shutdown: file_index.close_all 失败: %s", redact(str(exc)))
