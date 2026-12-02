@@ -68,8 +68,10 @@ export function CreateGroupDialog({
     setBusy(true)
     setError(null)
     try {
+      // 入群成员都是可执行 Agent 员工（speaker）；真人用户不是 Agent，
+      // 通过群组会话发言，消息作者使用真人身份——不得把首个员工映射为 user。
       const roles = Object.fromEntries(
-        selected.map((agentId, index) => [agentId, index === 0 ? 'user' : 'speaker']),
+        selected.map((agentId) => [agentId, 'speaker']),
       )
       const created = await api.createGroup({
         name: trimmedName,

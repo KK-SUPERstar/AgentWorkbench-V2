@@ -429,10 +429,9 @@ class GroupOpsMixin:
             agent = agents[agent_id]
             role = (roles or {}).get(agent_id) or "speaker"
             if role == "user":
-                # 用户不是 Agent：群组成员表中用占位锚点，执行上下文不建。
-                self.repo.groups.add_member(group.id, "", role, index, agent_id=None)
-                member_rows.append({"agent_id": None, "role": "user", "context_session_id": None})
-                continue
+                # 真人用户不是 Agent：员工的 user 角色一律归一为 speaker，
+                # 真人通过群组会话发言（消息作者用真人身份）。
+                role = "speaker"
             session = Session(
                 id=new_id("sess"),
                 name=f"{agent.name} · {group_session.title}",
