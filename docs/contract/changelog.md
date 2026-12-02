@@ -89,3 +89,53 @@
 | close_codex 日志 | 新增 | 否 | 3/3 |
 | adapter e2e | 新增测试 | 否 | 12/12 |
 | WS auth 测试 | 新增测试 | 否 | 8/8 |
+
+## 11. Execution Control Plane H1.1（分支 task/execution-control-20261202）
+
+- step_limit 语义变更【修改】：步数上限不再判轮次失败——软拦截（fatal=False）→ 检查点保存 →
+  Task paused_budget（progress.control_status）→ 审批后 resume 清控制状态、新 Worker 续跑。
+  loop_blocked 仍为硬拦截；repeat_blocked 两次命中才硬。
+- 检查点扩展【新增】：harness_checkpoints + task_id/policy_version/reason/checksum（Migration 16）。
+- 事件【新增】：execution.checkpoint.created / execution.paused_budget /
+  execution.recovering / execution.resumed（已登记 events/catalog，WS 可订阅）。
+- Finalization Lane【新增】：TaskService.finalize_task——仅工作区内 delete_paths 白名单，
+  越界/目录/run_command 一律拒绝，逐条审计。
+- 前端适配：无（增量；控制状态不破坏 Task.status 枚举）。
+- 测试：tests/test_execution_control_h11.py 5/5；全量 523 passed；门禁 PASS。
+
+## 12. Execution Control Plane H1.2（预算账本 + 进展评估）
+
+- BudgetManager【新增】：harness_budget_accounts 账户（Task 归属，7 维：tool_calls/input_tokens/output_tokens/
+  active_seconds/tool_runtime_ms/retry_count/concurrency）；原子预留事务化（并发不超额）；
+  结算；snapshot DTO（每维 unit/consumed/reserved/available，前端不推算）；申请/审批
+  （approve 扩容 hard_cap + extension_grant，reject 不扩容）。
+- ProgressEvaluator【新增】：证据化进展（工具成功率 + 工作区版本变化 + 测试失败模式）→
+  advancing/stalled/blocked/regressing/unknown；文件修改与调用次数不等同进展。
+- Migration 17：harness_budget_accounts / harness_budget_events / harness_budget_grants。
+- 前端适配：无（增量；snapshot 为增量 API，H4 提供 OpenAPI）。
+- 测试：tests/test_budget_accounts_h12.py 6/6（并发预留/结算/耗尽/审批扩容/进展评估）；
+  全量 529 passed；门禁 PASS（control_plane mixin 抽出后 manager 489 行）。
+
+## 13. Execution Control Plane H2（Supervisor 接入 + PolicyDecisionEngine）
+
+- PolicyDecisionEngine【新增】：统一决策 allow/warn/review/approve/partial_approve/reject/
+  checkpoint_pause/deny；每条决策带原因/Task/Agent/账户/策略版本/决策时间/证据引用；
+  硬上限不可绕（越界申请一律 deny；partial_approve 按头寸缩减）。
+- SupervisorIntegration【新增】：只评估+申请（不自批不自改硬上限）；assessor 可注入
+  （None=不可用 → 抛 SupervisorUnavailableError，绝不默认批准）；自身成本计入监督账本。
+  与既有 SupervisorService（告警/问答）职责分离，文件 supervisor_integration.py。
+- 前端适配：无（增量；决策/申请经 H4 API 暴露）。
+- 测试：tests/test_policy_supervisor_h2.py 6/6；全量 535 passed；门禁 PASS。
+
+## 14. Execution Control Plane H4（前端契约交付）
+
+- REST 路由【新增】：GET /tasks/{id}/budget（账户 DTO）、GET /tasks/{id}/execution-control、
+  GET /tasks/{id}/checkpoints、POST/GET /tasks/{id}/budget-requests、
+  POST .../budget-requests/{rid}/approve|reject（与 Supervisor 自动申请分权）。
+- OpenAPI：api/openapi/execution-control.yaml（8 路径 + 9 schema，与实现一致）。
+- TypeScript DTO：shared/contracts/execution-control.ts（枚举稳定/nullable 区分）。
+- 事件协议 + 接入指南 + Mock：docs/harness/EXECUTION-CONTROL-EVENTS.md
+  （execution/budget/progress/guard/supervisor 事件、断线重连补拉、状态枚举、11 个 mock 场景）。
+- H3（动态策略）：策略版本化由 policy_version + 审批流承载（H1.2/H2 已实现），
+  Agent 级预算隔离由账户 scope（task/agent）承载；无需独立重构。
+- 前端适配：零改动继续运行；新契约为纯增量。

@@ -871,6 +871,70 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_group_interjections_pending
             ON group_interjections(group_id, status, created_at);
     """),
+    (16, """
+        -- Execution Control Plane（H1.1）：检查点扩展 + 控制状态。
+        -- 检查点必须能按 Task 归属与审计恢复；控制状态与既有 Task.status 分离，
+        -- 存 tasks.progress.control_status，避免破坏既有枚举与前端契约。
+        ALTER TABLE harness_checkpoints ADD COLUMN task_id TEXT;
+        ALTER TABLE harness_checkpoints ADD COLUMN policy_version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE harness_checkpoints ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+        ALTER TABLE harness_checkpoints ADD COLUMN checksum TEXT NOT NULL DEFAULT '';
+        CREATE INDEX IF NOT EXISTS idx_hcp_task_step
+            ON harness_checkpoints(task_id, step DESC);
+    """),
+    (17, """
+        -- Execution Control Plane H1.2：预算账户账本 + 消耗账本 + 申请审批。
+        -- 账户按 Task 归属（parent 可选 Group）；预留/结算事务化，
+        -- idempotency_key 保证重复结算幂等；measurement_status 区分真实/估算。
+        CREATE TABLE IF NOT EXISTS harness_budget_accounts (
+            id TEXT PRIMARY KEY,
+            scope_type TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            parent_account_id TEXT,
+            policy_version INTEGER NOT NULL DEFAULT 1,
+            initial_grant TEXT NOT NULL DEFAULT '{}',
+            extension_grant TEXT NOT NULL DEFAULT '{}',
+            consumed TEXT NOT NULL DEFAULT '{}',
+            reserved TEXT NOT NULL DEFAULT '{}',
+            hard_cap TEXT NOT NULL DEFAULT '{}',
+            version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hba_scope
+            ON harness_budget_accounts(scope_type, scope_id);
+
+        CREATE TABLE IF NOT EXISTS harness_budget_events (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            agent_id TEXT,
+            turn_id TEXT,
+            tool_call_id TEXT,
+            dimension TEXT NOT NULL,
+            amount REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'unknown',
+            measurement_status TEXT NOT NULL DEFAULT 'estimated',
+            idempotency_key TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hbe_task_dim
+            ON harness_budget_events(task_id, dimension, created_at);
+
+        CREATE TABLE IF NOT EXISTS harness_budget_grants (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            supervisor_run_id TEXT,
+            requested_budget TEXT NOT NULL DEFAULT '{}',
+            approved_budget TEXT NOT NULL DEFAULT '{}',
+            decision TEXT NOT NULL DEFAULT 'pending',
+            reason TEXT NOT NULL DEFAULT '',
+            evidence_refs TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_hbg_task
+            ON harness_budget_grants(task_id, created_at);
+    """),
 ]
 
 

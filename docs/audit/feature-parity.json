@@ -706,6 +706,54 @@
   },
   {
    "method": "GET",
+   "path": "/tasks/{}/execution-control",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "执行控制状态 API，接入由 docs/harness/EXECUTION-CONTROL-EVENTS.md 承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/checkpoints",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "检查点 API，接入由 H4 文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/budget-requests",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "Supervisor 预算申请 API，接入由 H4 文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "GET",
+   "path": "/tasks/{}/budget-requests",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "预算申请历史 API，接入由 H4 文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/budget-requests/{}/approve",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "人工批准 API，接入由 H4 文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "POST",
+   "path": "/tasks/{}/budget-requests/{}/reject",
+   "kind": "internal",
+   "forced_kind_reason": "Execution Control Plane H4 契约路由",
+   "owner": "backend",
+   "reason": "人工拒绝 API，接入由 H4 文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "GET",
    "path": "/system/info",
    "kind": "status",
    "ui": "frontend/lib/ui/dialogs/system_diagnostics_dialog.dart"
@@ -1108,6 +1156,5 @@
    "reason": "inspector 用一个 action 变量复用三个任务控制接口"
   }
  ],
- "known_gaps": [
- ]
+ "known_gaps": []
 }

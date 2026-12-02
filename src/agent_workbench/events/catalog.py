@@ -167,6 +167,15 @@ _SPECS: tuple[EventSpec, ...] = (
     _spec("adapter_retry", "runtime", owner="providers/retry", summary="重试尝试（可丢）"),
     _spec("runtime", "runtime", owner="runtime/*", summary="运行时通用事件（可丢）"),
     _spec("failed", "runtime", owner="runtime/*", summary="兼容用的失败事件（可丢）"),
+    # ---- Execution Control Plane（H1.1）--------------------------------------
+    _spec("execution.checkpoint.created", "execution", owner="runtime/control_plane",
+          summary="检查点已保存（预算/步数暂停前）"),
+    _spec("execution.paused_budget", "execution", owner="runtime/control_plane",
+          summary="预算或步数耗尽，Task 已暂停等待审批"),
+    _spec("execution.recovering", "execution", owner="runtime/control_plane",
+          summary="恢复中：新 Worker 依据检查点重建"),
+    _spec("execution.resumed", "execution", owner="runtime/control_plane",
+          summary="Task 已恢复执行"),
     # ---- Harness ----
     _spec("harness_index_started", "harness", owner="runtime/index_builder", summary="后台索引开始"),
     _spec("harness_index_progress", "harness", owner="runtime/index_builder", summary="后台索引进度（节流 1s）"),
