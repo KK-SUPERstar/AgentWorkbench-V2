@@ -1,5 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from './endpoints'
+import { translate } from '../lib/i18n'
+import { useAppStore } from '../stores/app'
 import type { GroupMessage, UnifiedMessage } from './types'
 
 export const qk = {
@@ -209,6 +211,68 @@ export function useEdges(collaborationId: string | null) {
     queryFn: () => api.collaborationEdges(collaborationId as string).then((r) => r.items),
     enabled: Boolean(collaborationId),
     staleTime: 5_000,
+  })
+}
+
+export function useSessionCollaborations(id: string | null) {
+  return useQuery({
+    queryKey: qk.sessionCollaborations(id ?? ''),
+    queryFn: () => api.sessionCollaborations(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
+export function useSessionMemorySpaces(id: string | null) {
+  return useQuery({
+    queryKey: ['session-memory-spaces', id ?? ''],
+    queryFn: async () => {
+      const rows: Array<{ title: string; spaceId: string; count: number }> = []
+      try {
+        const space = await api.ensureMemorySpace({ kind: 'session', owner_id: id })
+        const entries = await api.memoryEntries(space.id, { includeDeleted: false, limit: 200 })
+        rows.push({
+          title: translate(useAppStore.getState().prefs.language, 'topology.node.sessionSpace'),
+          spaceId: space.id,
+          count: entries.items.length,
+        })
+      } catch {
+        // Session space is created lazily; failures must not break the panel.
+      }
+      try {
+        const spaces = (await api.memorySpaces('workgroup')).items
+        for (const space of spaces) {
+          if (space.status && space.status !== 'active') continue
+          const members = await api.memoryMembers(space.id)
+          const isMember = members.items.some(
+            (member) => member.session_id === id && !member.removed_at,
+          )
+          if (!isMember) continue
+          const entries = await api.memoryEntries(space.id, { includeDeleted: false, limit: 200 })
+          rows.push({
+            title: space.name || translate(useAppStore.getState().prefs.language, 'topology.node.workgroupSpace'),
+            spaceId: space.id,
+            count: entries.items.length,
+          })
+        }
+      } catch {
+        // Workgroup listing is optional metadata for the panel.
+      }
+      try {
+        const space = await api.ensureMemorySpace({ kind: 'project' })
+        const entries = await api.memoryEntries(space.id, { includeDeleted: false, limit: 200 })
+        rows.push({
+          title: translate(useAppStore.getState().prefs.language, 'topology.node.projectSpace'),
+          spaceId: space.id,
+          count: entries.items.length,
+        })
+      } catch {
+        // Project space is always available, but degrade quietly if not.
+      }
+      return rows
+    },
+    enabled: Boolean(id),
+    staleTime: 10_000,
   })
 }
 

@@ -2,12 +2,12 @@ import {
   BrainCircuit,
   Eye,
   ListChecks,
-  Network,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { EmptyState } from '../../components/ui/empty-state'
 import { PageHeader } from '../../components/ui/page'
+export { TopologyPage } from '../topology/TopologyPage'
 
 function FeaturePlaceholder({
   icon: Icon,
@@ -31,17 +31,6 @@ function FeaturePlaceholder({
         />
       </div>
     </div>
-  )
-}
-
-export function TopologyPage() {
-  return (
-    <FeaturePlaceholder
-      icon={Network}
-      title="执行拓扑"
-      phase="S6"
-      detail="协作有向图、投递积压与实时拓扑。"
-    />
   )
 }
 

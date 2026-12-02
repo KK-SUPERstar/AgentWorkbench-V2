@@ -128,9 +128,27 @@
   - 群组事件提示（verdict/mention_return 等）目前由 dispatcher 直接生成中文文案，英文界面下仍显示中文；文案国际化随 S8 设置页统一处理。
   - JS 单包约 1.05 MB（gzip 319 kB），路由级拆包仍在 S6/S8 后统一处理。
 
-## S6 — 拓扑
+## S6 — 拓扑/协作（React Flow）（2026-12-02）
 
-（待填）
+- 分支：`feature/web-frontend`；全部走既有 REST/WS，无后端改动。
+- 页面能力：
+  - `/topology`：全部会话为节点，协作为有向边（优先 `GET /collaborations/{id}/edges`；旧协作无行时回退发起→配对，双向自动补反向边）；状态色徽标、选中协作 lime 高亮、running 边动画。
+  - 交互：React Flow 拖拽/缩放/Controls/MiniMap；连线模式（点源→点目标）或节点端口拖拽打开协作构建器并预填；自动布局为确定性圆环；布局经 `settings topology.layout` 防抖 700ms 持久化，刷新后按会话对比验证保留。
+  - 侧栏三态：节点详情（模型/工作区/出入度/相关协作/记忆空间计数/打开工作台/停止运行中会话）、协作详情（投递/任务/目标/结束原因；Pause/Resume/Stop/Finish，stop 与 finish 均二次确认）、协作列表。
+  - 创建协作：成员多选、发起/配对、relay/active、单向/双向（自动补反向边）、最大投递、四类预算、初始任务、手工增删边。
+  - 实时：`dispatcher` 在 `collaboration`/`session_*` 事件失效协作与边查询；节点状态徽标随真实轮次 `running → idle`。
+- 真实浏览器验收（端口 8901，独立数据目录，`artifacts/web/s6-topology.png`）：
+  - Playwright `e2e/topology.spec.ts`：1 passed（14.1s）。本地 fake 流式夹具驱动真实 runtime。
+  - 覆盖：3 节点渲染；连线模式点击两节点 → 构建器预填 → 启动真实协作（`POST /collaborations`）→ 侧栏协作详情且恰 1 条有向边；拖拽节点触发 `PUT /settings/topology.layout`（防抖），GET 回读含新坐标，刷新后拖拽节点相对其他节点的位移保留（排除纯平移）；真实轮次使节点徽标 `running → idle`；协作 Pause → Paused、Resume → Running、Stop（alertdialog 确认）→ Stopped。
+  - 断言 `apiFailures` 与 `consoleErrors` 为空；清理按“会话 → 隐式 Agent → 模型”。
+- 门禁（本地实测）：
+  - `npm run typecheck`、`npm run lint` 0 error / 0 warning。
+  - `npm run test`：8 个测试文件 / 46 个用例通过（新增 topology-utils 7 例：布局编解码与损坏回退、圆环布局确定性、边构建与回退、节点标签）。
+  - `npm run build` 通过。
+- 已知边界 / 风险：
+  - React Flow 外层 `.react-flow__node` 为容器，自定义节点根元素以 `[data-session-id]` 暴露会话；Controls/MiniMap/连线提示可能遮挡节点中心，验收自动挑选未被遮挡的节点中心。
+  - 布局为纯展示数据；保存失败静默降级，不影响画布。
+  - JS 单包约 1.05 MB（gzip 319 kB），路由级拆包仍在 S8 后统一处理。
 
 ## S7 — 任务/恢复/核验
 
