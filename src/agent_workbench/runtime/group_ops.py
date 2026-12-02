@@ -1044,7 +1044,7 @@ class GroupOpsMixin:
         )
         self._backfill_if_needed(group, exclude_turn_id=turn.id)
         relay_message_id: str | None = None
-        if str(output or "").strip():
+        if group.handoff != "message" and str(output or "").strip():
             message, _ = self._conversations.append(
                 conversation_id,
                 sender_id=turn.session_id,
