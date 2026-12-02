@@ -14,6 +14,7 @@ from agent_workbench.domain.entities import (
     ExecutionEvent,
     ExternalEffect,
     GroupMember,
+    GroupSession,
     Message,
     ModelConfig,
     RecoveryAction,
@@ -80,6 +81,11 @@ def _agent(row: sqlite3.Row) -> AgentProfile:
         name=row["name"],
         role=row["role"],
         description=row["description"],
+        avatar=row["avatar"] if "avatar" in row.keys() else "",
+        skill_ids=_loads(row["skill_ids_json"] if "skill_ids_json" in row.keys() else "[]", []),
+        default_budget_policy=_loads(
+            row["default_budget_policy_json"] if "default_budget_policy_json" in row.keys() else "{}", {},
+        ),
         model_config_id=row["model_config_id"],
         adapter_type=row["adapter_type"],
         system_prompt=row["system_prompt"],
@@ -102,6 +108,10 @@ def _session(row: sqlite3.Row) -> Session:
         model_config_id=row["model_config_id"],
         model_snapshot=_loads(row["model_snapshot_json"], {}),
         workspace_path=row["workspace_path"],
+        context_kind=row["context_kind"] if "context_kind" in keys else "task",
+        parent_group_session_id=(
+            row["parent_group_session_id"] if "parent_group_session_id" in keys else None
+        ),
         system_prompt=row["system_prompt"],
         permissions=_loads(row["permissions_json"], {}),
         memory_enabled=bool(row["memory_enabled"]),
@@ -479,8 +489,9 @@ class SessionRepository:
                     system_prompt, permissions_json, memory_enabled, status, archived,
                     adapter_type, agent_id, agent_snapshot_json, session_overrides_json,
                     tool_policy_json, memory_scope, connection_status, connection_detail,
-                    last_connected_at, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    last_connected_at, created_at, updated_at,
+                    context_kind, parent_group_session_id
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     session.id, session.name, session.model_config_id,
@@ -491,6 +502,7 @@ class SessionRepository:
                     _dumps(session.session_overrides), _dumps(session.tool_policy),
                     session.memory_scope, session.connection_state, session.connection_detail,
                     session.last_connected_at, now, now,
+                    session.context_kind, session.parent_group_session_id,
                 ),
             )
         session.created_at = now
@@ -2593,6 +2605,26 @@ class HarnessRepository:
         )
         return [_grant(r) for r in rows]
 
+    def record_manifest(self, manifest: dict[str, Any]) -> None:
+        import json as _json
+
+        self.db.execute(
+            """
+            INSERT INTO context_manifests(
+                id, turn_id, step, source_message_ids_json,
+                source_conversation_ids_json, native_session_id, adapter_id,
+                context_session_id, recorded_at
+            ) VALUES (?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                manifest["manifest_id"], manifest["turn_id"], int(manifest["step"]),
+                _json.dumps(manifest["source_message_ids"], ensure_ascii=False),
+                _json.dumps(manifest["source_conversation_ids"], ensure_ascii=False),
+                manifest["native_session_id"], manifest.get("adapter_id", "pydantic_ai"),
+                manifest["context_session_id"], manifest["recorded_at"],
+            ),
+        )
+
     def record_guard_event(
         self,
         *,
@@ -2863,6 +2895,72 @@ class AgentGroupRepository:
         group.updated_at = now
         return group
 
+    # ---- 群组会话成员快照 + 编排器状态（V3.4） --------------------------
+    def snapshot_group_session_members(self, group_session_id: str, rows: list[dict[str, Any]]) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM group_session_members WHERE group_session_id=?", (group_session_id,)
+            )
+            for row in rows:
+                conn.execute(
+                    """
+                    INSERT INTO group_session_members(
+                        group_session_id, agent_id, role, sequence, permission, context_id
+                    ) VALUES (?,?,?,?,?,?)
+                    """,
+                    (
+                        group_session_id, row["agent_id"], row["role"], int(row["sequence"]),
+                        row.get("permission", "{}"), row["context_id"],
+                    ),
+                )
+
+    def snapshot_members(self, group_session_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM group_session_members WHERE group_session_id=? ORDER BY sequence ASC",
+            (group_session_id,),
+        )
+        return [
+            {
+                "agent_id": r["agent_id"], "role": r["role"],
+                "sequence": int(r["sequence"]), "permission": r["permission"],
+                "context_id": r["context_id"],
+            }
+            for r in rows
+        ]
+
+    def set_run_state(
+        self, group_session_id: str, state: str, *, current_round: int = 0,
+        next_member: str | None = None, pending_turn_id: str | None = None,
+    ) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO group_run_state(
+                    group_session_id, state, current_round, next_member, pending_turn_id, version, updated_at
+                ) VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT(group_session_id) DO UPDATE SET state=excluded.state,
+                    current_round=excluded.current_round, next_member=excluded.next_member,
+                    pending_turn_id=excluded.pending_turn_id, version=group_run_state.version+1,
+                    updated_at=excluded.updated_at
+                """,
+                (group_session_id, state, max(0, int(current_round)), next_member,
+                 pending_turn_id, 1, utc_now()),
+            )
+
+    def get_run_state(self, group_session_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM group_run_state WHERE group_session_id=?", (group_session_id,)
+        )
+        if row is None:
+            return None
+        return {
+            "group_session_id": row["group_session_id"], "state": row["state"],
+            "current_round": int(row["current_round"]),
+            "next_member": row["next_member"], "pending_turn_id": row["pending_turn_id"],
+            "version": int(row["version"]),
+        }
+
+
     def get(self, group_id: str):
         row = self.db.query_one("SELECT * FROM agent_groups WHERE id=?", (group_id,))
         return _agent_group(row) if row else None
@@ -2904,17 +3002,52 @@ class AgentGroupRepository:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
             conn.execute("DELETE FROM agent_groups WHERE id=?", (group_id,))
 
-    def add_member(self, group_id: str, session_id: str, role: str, speak_order: int) -> None:
+    def add_member(
+        self, group_id: str, session_id: str, role: str, speak_order: int,
+        agent_id: str | None = None,
+    ) -> None:
         with self.db.transaction() as conn:
             conn.execute(
                 """
-                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at)
-                VALUES (?,?,?,?,?)
+                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at, agent_id)
+                VALUES (?,?,?,?,?,?)
                 ON CONFLICT(group_id, session_id) DO UPDATE SET role=excluded.role,
-                    speak_order=excluded.speak_order
+                    speak_order=excluded.speak_order, agent_id=COALESCE(excluded.agent_id, group_members.agent_id)
                 """,
-                (group_id, session_id, role, max(0, int(speak_order)), utc_now()),
+                (group_id, session_id, role, max(0, int(speak_order)), utc_now(), agent_id),
             )
+
+    # ---- 群组会话（V3：一次具体协作） --------------------------------------
+    def create_group_session(self, session: GroupSession) -> GroupSession:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO group_sessions(
+                    id, group_id, title, objective, workspace_path, status, round_no,
+                    max_rounds, budget_policy_id, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    session.id, session.group_id, session.title, session.objective,
+                    session.workspace_path, session.status, max(0, int(session.round_no)),
+                    max(0, int(session.max_rounds)), session.budget_policy_id, now, now,
+                ),
+            )
+        session.created_at = now
+        session.updated_at = now
+        return session
+
+    def get_group_session(self, group_session_id: str):
+        row = self.db.query_one("SELECT * FROM group_sessions WHERE id=?", (group_session_id,))
+        return _group_session(row) if row else None
+
+    def list_group_sessions(self, group_id: str) -> list:
+        rows = self.db.query(
+            "SELECT * FROM group_sessions WHERE group_id=? ORDER BY created_at DESC",
+            (group_id,),
+        )
+        return [_group_session(r) for r in rows]
 
     def remove_member(self, group_id: str, session_id: str) -> None:
         self.db.execute(
@@ -3021,9 +3154,58 @@ def _group_member(row):
     from agent_workbench.domain.entities import GroupMember
 
     return GroupMember(
-        group_id=row["group_id"], session_id=row["session_id"], role=row["role"] or "member",
+        group_id=row["group_id"],
+        agent_id=row["agent_id"] if "agent_id" in row.keys() and row["agent_id"] else None,
+        session_id=row["session_id"],
+        role=row["role"] or "member",
         speak_order=int(row["speak_order"] or 0), joined_at=row["joined_at"],
     )
+
+
+def _group_session(row: sqlite3.Row):
+    from agent_workbench.domain.entities import GroupSession
+
+    return GroupSession(
+        id=row["id"], group_id=row["group_id"], title=row["title"],
+        objective=row["objective"], workspace_path=row["workspace_path"],
+        status=row["status"], round_no=int(row["round_no"] or 0),
+        max_rounds=int(row["max_rounds"] or 0), budget_policy_id=row["budget_policy_id"],
+        created_at=row["created_at"], updated_at=row["updated_at"],
+    )
+
+
+class SdkBindingRepository:
+    """SDK 原生会话绑定（G07）：native id 按 context 隔离。"""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def bind(
+        self, context_id: str, session_id: str, adapter_id: str, native_session_id: str,
+    ) -> dict[str, Any]:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO sdk_bindings(id, context_id, session_id, adapter_id, native_session_id, created_at)
+                VALUES (?,?,?,?,?,?)
+                ON CONFLICT(context_id, adapter_id) DO UPDATE SET native_session_id=excluded.native_session_id
+                """,
+                (new_id("sdb"), context_id, session_id, adapter_id, native_session_id, utc_now()),
+            )
+        return self.get(context_id, adapter_id) or {}
+
+    def get(self, context_id: str, adapter_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM sdk_bindings WHERE context_id=? AND adapter_id=?",
+            (context_id, adapter_id),
+        )
+        if row is None:
+            return None
+        return {
+            "id": row["id"], "context_id": row["context_id"],
+            "session_id": row["session_id"], "adapter_id": row["adapter_id"],
+            "native_session_id": row["native_session_id"],
+        }
 
 
 class Repository:
@@ -3054,5 +3236,6 @@ class Repository:
         self.memory = MemoryRepository(db)
         self.turn_errors = TurnErrorRepository(db)
         self.harness = HarnessRepository(db)
+        self.sdk_bindings = SdkBindingRepository(db)
         self.session_deletions = SessionDeletionRepository(db)
 

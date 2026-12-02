@@ -35,6 +35,15 @@ class ConversationManager:
             conversation = Conversation(conversation_id=session_id)
         return conversation
 
+    async def load_bound(self, session_id: str, repo, adapter_id: str = "pydantic_ai"):
+        """加载会话并登记 SDK 原生绑定（G07：native id 按 context 隔离）。"""
+        conversation = await self.load(session_id)
+        repo.sdk_bindings.bind(
+            context_id=session_id, session_id=session_id,
+            adapter_id=adapter_id, native_session_id=session_id,
+        )
+        return conversation
+
     async def save(self, result) -> None:
         await self.store.save(result)
 

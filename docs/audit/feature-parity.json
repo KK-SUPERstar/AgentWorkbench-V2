@@ -1053,6 +1053,14 @@
    "path": "/sessions/{}/metrics",
    "kind": "status",
    "ui": "frontend/lib/core/app_store.dart"
+  },
+  {
+   "method": "POST",
+   "path": "/contexts/{}/cancel",
+   "kind": "internal",
+   "forced_kind_reason": "V3.5 scope 取消契约路由",
+   "owner": "backend",
+   "reason": "按执行上下文取消 API（G08），接入由 V3 契约文档承接；Flutter 页面按指令不改"
   }
  ],
  "exemptions": [],

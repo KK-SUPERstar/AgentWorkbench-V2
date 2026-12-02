@@ -14,6 +14,12 @@ from agent_workbench.domain.enums import CollaborationStatus
 class ControlPlaneMixin:
     """控制面暂停：步数/预算耗尽→检查点+Task paused_budget，不判失败。"""
 
+    def cancel_context(self, context_id: str) -> bool:
+        """按执行上下文取消（G08）：入参是 context_id，永远不按 agent_id 查找；
+        取消一个任务不会碰到同一 Agent 在其他会话/群组里的 turn。"""
+        worker = self.workers.get(context_id)
+        return bool(worker and worker.stop_current())
+
     def pause_for_control(self, task_id: str, reason: str, checkpoint_id: str = "") -> Task | None:
         task = self.repo.tasks.get(task_id)
         if task is None or task.status in ("completed", "cancelled"):
