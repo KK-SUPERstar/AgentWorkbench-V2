@@ -90,3 +90,16 @@
   越界/目录/run_command 一律拒绝，逐条审计。
 - 前端适配：无（增量；控制状态不破坏 Task.status 枚举）。
 - 测试：tests/test_execution_control_h11.py 5/5；全量 523 passed；门禁 PASS。
+
+## 12. Execution Control Plane H1.2（预算账本 + 进展评估）
+
+- BudgetManager【新增】：harness_budget_accounts 账户（Task 归属，7 维：tool_calls/input_tokens/output_tokens/
+  active_seconds/tool_runtime_ms/retry_count/concurrency）；原子预留事务化（并发不超额）；
+  结算；snapshot DTO（每维 unit/consumed/reserved/available，前端不推算）；申请/审批
+  （approve 扩容 hard_cap + extension_grant，reject 不扩容）。
+- ProgressEvaluator【新增】：证据化进展（工具成功率 + 工作区版本变化 + 测试失败模式）→
+  advancing/stalled/blocked/regressing/unknown；文件修改与调用次数不等同进展。
+- Migration 17：harness_budget_accounts / harness_budget_events / harness_budget_grants。
+- 前端适配：无（增量；snapshot 为增量 API，H4 提供 OpenAPI）。
+- 测试：tests/test_budget_accounts_h12.py 6/6（并发预留/结算/耗尽/审批扩容/进展评估）；
+  全量 529 passed；门禁 PASS（control_plane mixin 抽出后 manager 489 行）。

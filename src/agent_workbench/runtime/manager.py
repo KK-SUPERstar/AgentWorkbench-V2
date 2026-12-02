@@ -24,6 +24,7 @@ from agent_workbench.runtime.budget import (
     raise_budget_limits,
 )
 from agent_workbench.runtime.collaboration_ops import CollaborationOpsMixin
+from agent_workbench.runtime.control_plane import ControlPlaneMixin
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.group_ops import GroupOpsMixin
@@ -38,7 +39,9 @@ from agent_workbench.utils.redact import redact
 logger = logging.getLogger(__name__)
 
 
-class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
+class RuntimeManager(
+    CollaborationOpsMixin, GroupOpsMixin, ControlPlaneMixin,
+):
     """Owns session workers, the global inference limit and collaboration relay.
 
     协作编排（启动/暂停/恢复/结束/成员消息/视角查询）在
@@ -72,6 +75,10 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         self.usage_record_provider = usage_record_provider
         self.guard_settings_provider = guard_settings_provider
         self.budget = TaskBudgetService(repo)
+        from agent_workbench.runtime.budget_accounts import BudgetManager
+        from agent_workbench.runtime.progress import ProgressEvaluator
+        self.budget_accounts = BudgetManager(repo)
+        self.progress = ProgressEvaluator(repo)
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.deleting_sessions = {
             row["session_id"] for row in repo.db.query(
@@ -116,7 +123,7 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         for sub in self.repo.subscriptions.list(enabled_only=True):
             self.subscriptions.backfill(sub.id)
         await self.scan_pending()
-        # G4：active 群组若因进程中断停在半路，重建下一棒（幂等键写在 causation_id）。
+        # G4：active 群组进程中断后重建下一棒（幂等键在 causation_id）。
         try:
             recovered_groups = await self.recover_active_groups()
             if recovered_groups:
@@ -148,7 +155,7 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
                 woken.append(session.id)
             elif inbox_pending:
                 woken.append(session.id)
-        # Re-schedule wake subscriptions after a restart or lost asyncio wake.
+        # 重启或丢失 asyncio wake 后重置唤醒订阅。
         self.subscriptions.scan_pending()
         return woken
 
@@ -170,8 +177,7 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
                 self.event_bus.emit("error", None, message=f"空闲扫描失败：{redact(str(exc))}")
 
     def ensure_worker(self, session_id: str) -> SessionWorker:
-        # A worker brings in Pydantic AI + harness; only pay that import cost
-        # when a session actually needs to execute.
+        # worker 导入 Pydantic AI + harness，惰性加载。
         from agent_workbench.runtime.session_worker import SessionWorker
 
         session = self.repo.sessions.get(session_id)
@@ -403,23 +409,6 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
             note="用户解除该任务预算限制",
             event_status="budget_limits_removed",
         )
-
-    def pause_for_control(self, task_id: str, reason: str, checkpoint_id: str = "") -> Task | None:
-        """控制面暂停：步数/预算耗尽→保存检查点并暂停 Task（paused_budget），不判失败。"""
-        task = self.repo.tasks.get(task_id)
-        if task is None or task.status in ("completed", "cancelled"):
-            return None
-        for collab in self.repo.collaborations.by_task(task_id):
-            if collab.status == CollaborationStatus.RUNNING.value:
-                self.pause_collaboration(collab.id)
-        updated = self.repo.tasks.set_status(task_id, "paused", progress={
-            **task.progress,
-            "control_status": "paused_budget", "control_reason": reason,
-            "control_checkpoint": checkpoint_id, "control_at": utc_now(),
-        }) or task
-        self.event_bus.emit("execution.checkpoint.created", task_id, task_id=task_id, checkpoint_id=checkpoint_id, reason=reason)
-        self.event_bus.emit("execution.paused_budget", task_id, task_id=task_id, reason=reason, checkpoint_id=checkpoint_id)
-        return updated
 
     async def _resume_after_budget_action(
         self,

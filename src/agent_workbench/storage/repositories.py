@@ -896,6 +896,13 @@ class ToolCallRepository:
         )
         return [_tool_call(r) for r in reversed(rows)]
 
+    def list_by_task(self, task_id: str, limit: int = 500) -> list[ToolCall]:
+        rows = self.db.query(
+            "SELECT * FROM tool_calls WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [_tool_call(r) for r in reversed(rows)]
+
     def mark_running_as_cancelled(self, session_id: str) -> None:
         self.db.execute(
             "UPDATE tool_calls SET status='cancelled', finished_at=? WHERE session_id=? AND status='running'",
@@ -1527,6 +1534,162 @@ class BudgetRepository:
             )
             for r in rows
         ]
+
+    # -- Execution Control Plane：预算账户账本（H1.2） ----------------------
+    def open_account(
+        self, scope_type: str, scope_id: str, hard_cap: dict[str, float],
+        parent_account_id: str | None = None,
+    ) -> dict[str, Any]:
+        existing = self.get_account(scope_type, scope_id)
+        if existing is not None:
+            return existing
+        now = utc_now()
+        account_id = new_id("hba")
+        self.db.execute(
+            """
+            INSERT INTO harness_budget_accounts(
+                id, scope_type, scope_id, parent_account_id, policy_version,
+                initial_grant, extension_grant, consumed, reserved, hard_cap,
+                version, created_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                account_id, scope_type, scope_id, parent_account_id, 1,
+                _dumps({}), _dumps({}), _dumps({}), _dumps({}),
+                _dumps(hard_cap), 1, now, now,
+            ),
+        )
+        return self.get_account(scope_type, scope_id) or {}
+
+    def get_account(self, scope_type: str, scope_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM harness_budget_accounts WHERE scope_type=? AND scope_id=?",
+            (scope_type, scope_id),
+        )
+        if row is None:
+            return None
+        return {
+            "id": row["id"],
+            "scope_type": row["scope_type"],
+            "scope_id": row["scope_id"],
+            "parent_account_id": row["parent_account_id"],
+            "policy_version": int(row["policy_version"]),
+            "initial_grant": _loads(row["initial_grant"], {}),
+            "extension_grant": _loads(row["extension_grant"], {}),
+            "consumed": _loads(row["consumed"], {}),
+            "reserved": _loads(row["reserved"], {}),
+            "hard_cap": _loads(row["hard_cap"], {}),
+            "version": int(row["version"]),
+        }
+
+    def reserve(
+        self, account_id: str, dimension: str, amount: float,
+        *, event_idem: str | None = None,
+    ) -> bool:
+        """原子预留：consumed+reserved 超 hard_cap 即拒绝（事务化，并发安全）。"""
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "SELECT consumed, reserved, hard_cap FROM harness_budget_accounts WHERE id=?",
+                (account_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            consumed = _loads(row["consumed"], {})
+            reserved = _loads(row["reserved"], {})
+            hard_cap = _loads(row["hard_cap"], {})
+            cap = float(hard_cap.get(dimension, float("inf")))
+            if float(consumed.get(dimension, 0)) + float(reserved.get(dimension, 0)) + float(amount) > cap:
+                return False
+            reserved[dimension] = float(reserved.get(dimension, 0)) + float(amount)
+            conn.execute(
+                "UPDATE harness_budget_accounts SET reserved=?, version=version+1, updated_at=? WHERE id=?",
+                (_dumps(reserved), utc_now(), account_id),
+            )
+            if event_idem:
+                conn.execute(
+                    """
+                    INSERT INTO harness_budget_events(
+                        id, task_id, dimension, amount, source, measurement_status,
+                        idempotency_key, created_at
+                    ) VALUES (?,?,?,?,?,?,?,?)
+                    """,
+                    (new_id("hbe"), None, dimension, float(amount), "reserve",
+                     "estimated", event_idem, utc_now()),
+                )
+        return True
+
+    def settle(self, account_id: str, dimension: str, amount: float) -> bool:
+        """预留转结算：reserved 减、consumed 加（事务化）。"""
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "SELECT consumed, reserved FROM harness_budget_accounts WHERE id=?",
+                (account_id,),
+            ).fetchone()
+            if row is None:
+                return False
+            consumed = _loads(row["consumed"], {})
+            reserved = _loads(row["reserved"], {})
+            amount = float(amount)
+            reserved[dimension] = max(float(reserved.get(dimension, 0)) - amount, 0.0)
+            consumed[dimension] = float(consumed.get(dimension, 0)) + amount
+            conn.execute(
+                "UPDATE harness_budget_accounts SET consumed=?, reserved=?, version=version+1, updated_at=? WHERE id=?",
+                (_dumps(consumed), _dumps(reserved), utc_now(), account_id),
+            )
+        return True
+
+    def extend_account_grant(
+        self, account_id: str, extension_grant: dict[str, Any], hard_cap: dict[str, Any],
+    ) -> None:
+        """审批通过后扩容账户：extension_grant 合并 + hard_cap 累加（事务化）。"""
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE harness_budget_accounts SET extension_grant=?, hard_cap=?, version=version+1, updated_at=? WHERE id=?",
+                (
+                    json.dumps(extension_grant, ensure_ascii=False),
+                    json.dumps(hard_cap), utc_now(), account_id,
+                ),
+            )
+
+    def create_grant(
+        self, task_id: str, requested: dict[str, Any],
+        supervisor_run_id: str | None = None, evidence_refs: list[str] | None = None,
+    ) -> dict[str, Any]:
+        grant_id = new_id("hbg")
+        self.db.execute(
+            """
+            INSERT INTO harness_budget_grants(
+                id, task_id, supervisor_run_id, requested_budget, decision,
+                reason, evidence_refs, created_at
+            ) VALUES (?,?,?,?,?,?,?,?)
+            """,
+            (grant_id, task_id, supervisor_run_id, _dumps(requested), "pending",
+             "", _dumps(evidence_refs or []), utc_now()),
+        )
+        return self.get_grant(grant_id) or {}
+
+    def get_grant(self, grant_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM harness_budget_grants WHERE id=?", (grant_id,)
+        )
+        if row is None:
+            return None
+        return {
+            "id": row["id"], "task_id": row["task_id"],
+            "supervisor_run_id": row["supervisor_run_id"],
+            "requested_budget": _loads(row["requested_budget"], {}),
+            "approved_budget": _loads(row["approved_budget"], {}),
+            "decision": row["decision"], "reason": row["reason"],
+            "evidence_refs": _loads(row["evidence_refs"], []),
+            "created_at": row["created_at"], "decided_at": row["decided_at"],
+        }
+
+    def decide_grant(self, grant_id: str, decision: str, approved: dict[str, Any], reason: str) -> dict[str, Any] | None:
+        self.db.execute(
+            "UPDATE harness_budget_grants SET decision=?, approved_budget=?, reason=?, decided_at=? WHERE id=?",
+            (decision, _dumps(approved), reason, utc_now(), grant_id),
+        )
+        return self.get_grant(grant_id)
 
 
 class RecoveryRepository:
