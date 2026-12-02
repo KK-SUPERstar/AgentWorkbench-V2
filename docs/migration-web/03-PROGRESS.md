@@ -201,7 +201,20 @@
 - 真实浏览器验收（端口 8901，`artifacts/web/s8-supervision.png`）：Playwright 1 passed（4.0s）。覆盖：API 建模型+会话 → UI 创建监督器（真实 `POST /supervisors`）→ 列表行 → 选中后摘要含真实 Runtime 记录、本监督器告警空态、全局告警流；删除（alertdialog 确认）后列表行消失（会话保留，符合后端语义）。断言 `apiFailures`/`consoleErrors` 为空。
 - 门禁：`typecheck`/`lint` 0 问题；Vitest 55 用例；`build` 通过。
 
-### S8c — 记忆中心
+### S8c — 记忆中心（2026-12-02）
+
+- `/memory` 五页签：
+  - 空间：`GET /memory/spaces`（kind 过滤）、确保空间（会话空间带 owner，工作组/项目按 kind）、空间详情与条目数；条目列表（搜索 + kind 过滤）、新建/编辑条目（`POST /memory/entries`，会话空间自动带 `actor_session_id` 满足后端会话身份要求）、软删除、恢复。
+  - 授权：`GET /memory/grants`、新增授权（空间/会话/权限 read|write/模式 session|workspace）、撤销、prune。
+  - 审计：`GET /memory/audit` 分页记录。
+  - 文件：作用域列表（`GET /memory/scopes`）、`GET|PUT|DELETE /memory/files/{scope}` 读写 MEMORY.md。
+  - 设置：`GET /memory/settings` 只读展示。
+- 真实契约修正：会话空间条目标识 `include_deleted=true` 会 403（后端隐私规则），查询改为 `include_deleted=false`（与 Flutter 一致）；`POST /memory/entries` 必须带会话身份，UI 自动注入空间 owner。
+- 真实浏览器验收（端口 8901，`artifacts/web/s8-memory.png`）：Playwright 1 passed（5.6s）。覆盖：API 建模型+会话 → UI 确保会话空间（真实 `POST /memory/spaces`）→ 新建条目（真实 `POST /memory/entries`）并出现在列表；授权/审计页签真实空态。断言 `apiFailures`/`consoleErrors` 为空；清理“会话 → 模型”。
+- 门禁：`typecheck`/`lint` 0 问题；Vitest 55 用例；`build` 通过。
+- 已知边界：工作组/项目空间的条目写入无会话身份时会被后端拒绝（按契约展示错误）；归档/继承/成员管理页未在本轮展开（端点已登记，随 S9 按需补齐）。
+
+## S9 — 自动化验收
 
 （待填）
 

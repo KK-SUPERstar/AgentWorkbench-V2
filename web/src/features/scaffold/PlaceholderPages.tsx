@@ -1,46 +1,5 @@
-import {
-  BrainCircuit,
-  type LucideIcon,
-} from 'lucide-react'
-import { EmptyState } from '../../components/ui/empty-state'
-import { PageHeader } from '../../components/ui/page'
 export { TasksPage } from '../tasks/TasksPage'
 export { TopologyPage } from '../topology/TopologyPage'
 export { SettingsPage } from '../settings/SettingsPage'
 export { SupervisionPage } from '../supervision/SupervisionPage'
-
-function FeaturePlaceholder({
-  icon: Icon,
-  title,
-  phase,
-  detail,
-}: {
-  icon: LucideIcon
-  title: string
-  phase: string
-  detail: string
-}) {
-  return (
-    <div className="flex h-full flex-col">
-      <PageHeader title={title} description={detail} />
-      <div className="flex flex-1 items-center justify-center">
-        <EmptyState
-          icon={<Icon />}
-          title={`${title} · ${phase}`}
-          hint="该页面在迁移计划中按阶段接入真实 API，当前版本不提供模拟数据。"
-        />
-      </div>
-    </div>
-  )
-}
-
-export function MemoryPage() {
-  return (
-    <FeaturePlaceholder
-      icon={BrainCircuit}
-      title="记忆中心"
-      phase="S8"
-      detail="记忆空间、授权、审计与记忆文件。"
-    />
-  )
-}
+export { MemoryPage } from '../memory/MemoryPage'

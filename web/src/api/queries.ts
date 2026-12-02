@@ -427,7 +427,7 @@ export function useMemorySpaces(kind?: string) {
 export function useMemoryEntries(spaceId: string | null, query?: string) {
   return useQuery({
     queryKey: qk.memoryEntries(spaceId ?? '', query),
-    queryFn: () => api.memoryEntries(spaceId as string, { query, includeDeleted: true }).then((r) => r.items),
+    queryFn: () => api.memoryEntries(spaceId as string, { query, includeDeleted: false }).then((r) => r.items),
     enabled: Boolean(spaceId),
     staleTime: 4_000,
   })
