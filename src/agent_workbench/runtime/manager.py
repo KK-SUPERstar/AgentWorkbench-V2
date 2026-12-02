@@ -112,9 +112,7 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         self.mark_tasks_recovery_required()
         self.signals.start()
         self.subscriptions.start()
-        # Catch up durable events produced while the process was down. The
-        # subscription cursor is transactionally advanced with inbox writes,
-        # so already-processed events are not replayed.
+        # 回放宕机期间生产的持久事件；订阅游标随 inbox 写事务推进，不重放已处理事件。
         for sub in self.repo.subscriptions.list(enabled_only=True):
             self.subscriptions.backfill(sub.id)
         await self.scan_pending()
@@ -406,6 +404,23 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
             event_status="budget_limits_removed",
         )
 
+    def pause_for_control(self, task_id: str, reason: str, checkpoint_id: str = "") -> Task | None:
+        """控制面暂停：步数/预算耗尽→保存检查点并暂停 Task（paused_budget），不判失败。"""
+        task = self.repo.tasks.get(task_id)
+        if task is None or task.status in ("completed", "cancelled"):
+            return None
+        for collab in self.repo.collaborations.by_task(task_id):
+            if collab.status == CollaborationStatus.RUNNING.value:
+                self.pause_collaboration(collab.id)
+        updated = self.repo.tasks.set_status(task_id, "paused", progress={
+            **task.progress,
+            "control_status": "paused_budget", "control_reason": reason,
+            "control_checkpoint": checkpoint_id, "control_at": utc_now(),
+        }) or task
+        self.event_bus.emit("execution.checkpoint.created", task_id, task_id=task_id, checkpoint_id=checkpoint_id, reason=reason)
+        self.event_bus.emit("execution.paused_budget", task_id, task_id=task_id, reason=reason, checkpoint_id=checkpoint_id)
+        return updated
+
     async def _resume_after_budget_action(
         self,
         task: Task,
@@ -421,6 +436,7 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         for key in (
             "budget_blocked", "budget_blocked_at", "budget_block_reason",
             "budget_override", "budget_override_at", "budget_override_note",
+            "control_status", "control_reason", "control_checkpoint",
         ):
             progress.pop(key, None)
         progress["recovery_required"] = False

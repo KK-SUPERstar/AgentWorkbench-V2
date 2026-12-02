@@ -109,6 +109,7 @@ class SessionWorker:
         self._tool_fingerprints: dict[str, str] = {}
         self._guard_repeat_streak = 0
         self._guard_fatal: AgentError | None = None
+        self._control_paused = False
         self._current_api_key: str | None = None
         self._current_model_config: Any | None = None
         # R2.4: Turn / Session 状态的唯一写入者。

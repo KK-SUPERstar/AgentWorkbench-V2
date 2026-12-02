@@ -871,6 +871,17 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_group_interjections_pending
             ON group_interjections(group_id, status, created_at);
     """),
+    (16, """
+        -- Execution Control Plane（H1.1）：检查点扩展 + 控制状态。
+        -- 检查点必须能按 Task 归属与审计恢复；控制状态与既有 Task.status 分离，
+        -- 存 tasks.progress.control_status，避免破坏既有枚举与前端契约。
+        ALTER TABLE harness_checkpoints ADD COLUMN task_id TEXT;
+        ALTER TABLE harness_checkpoints ADD COLUMN policy_version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE harness_checkpoints ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+        ALTER TABLE harness_checkpoints ADD COLUMN checksum TEXT NOT NULL DEFAULT '';
+        CREATE INDEX IF NOT EXISTS idx_hcp_task_step
+            ON harness_checkpoints(task_id, step DESC);
+    """),
 ]
 
 

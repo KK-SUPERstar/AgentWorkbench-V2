@@ -77,3 +77,16 @@
 | close_codex 日志 | 新增 | 否 | 3/3 |
 | adapter e2e | 新增测试 | 否 | 12/12 |
 | WS auth 测试 | 新增测试 | 否 | 8/8 |
+
+## 11. Execution Control Plane H1.1（分支 task/execution-control-20261202）
+
+- step_limit 语义变更【修改】：步数上限不再判轮次失败——软拦截（fatal=False）→ 检查点保存 →
+  Task paused_budget（progress.control_status）→ 审批后 resume 清控制状态、新 Worker 续跑。
+  loop_blocked 仍为硬拦截；repeat_blocked 两次命中才硬。
+- 检查点扩展【新增】：harness_checkpoints + task_id/policy_version/reason/checksum（Migration 16）。
+- 事件【新增】：execution.checkpoint.created / execution.paused_budget /
+  execution.recovering / execution.resumed（已登记 events/catalog，WS 可订阅）。
+- Finalization Lane【新增】：TaskService.finalize_task——仅工作区内 delete_paths 白名单，
+  越界/目录/run_command 一律拒绝，逐条审计。
+- 前端适配：无（增量；控制状态不破坏 Task.status 枚举）。
+- 测试：tests/test_execution_control_h11.py 5/5；全量 523 passed；门禁 PASS。

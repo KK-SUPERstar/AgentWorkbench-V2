@@ -2371,6 +2371,35 @@ class HarnessRepository:
     def __init__(self, db: Database):
         self.db = db
 
+    def record_guard_event(
+        self,
+        *,
+        session_id: str | None,
+        kind: str,
+        tool_name: str | None = None,
+        fingerprint: str | None = None,
+        count: int = 1,
+        detail: dict[str, Any] | None = None,
+        at: str | None = None,
+    ) -> None:
+        """Insert one harness_guard_events row (application layer must not SQL)."""
+        from agent_workbench.domain.entities import utc_now
+
+        self.db.execute(
+            """
+            INSERT INTO harness_guard_events(
+                id, session_id, turn_id, kind, tool_name, fingerprint,
+                count, detail_json, at
+            ) VALUES (?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                new_id("hge"), session_id, None, kind, tool_name, fingerprint,
+                int(count), json.dumps(detail or {}, ensure_ascii=False,
+                                     separators=(",", ":")),
+                at or utc_now(),
+            ),
+        )
+
     def guard_events(
         self,
         session_id: str | None = None,
