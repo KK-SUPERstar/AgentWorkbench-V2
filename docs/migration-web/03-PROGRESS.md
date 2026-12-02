@@ -221,9 +221,15 @@
 - 门禁：`typecheck`/`lint` 0 问题；Vitest 10 文件 / 55 用例；`build` 通过。
 - 已知边界：真实供应商计费调用未在浏览器触发（fake 夹具驱动 runtime 全链路）；预算阻塞/uncertain 重投/verification 三态等故障路径由后端测试与单测覆盖；Flutter 前端保留待全量验收后处理。
 
-## S9 — 自动化验收（2026-12-02）
+## S10 — 后端独立服务生命周期适配（2026-12-02）
 
-- 全套 Playwright（9 个 spec，全新数据目录、本地 fake 流式夹具）：**9 passed（3.2m）**，覆盖 smoke/shell/timeline/groups/s5-groups/topology/tasks/supervision/memory/settings。
-- 套件稳定性修正：拓扑按会话名断言节点；设置页删除按钮以 `data-testid="delete-model"` 定位；拓扑布局用 Auto layout 按钮验证 PUT settings + 刷新后逻辑坐标一致（PUT/GET 间加 400ms 防竞态）；记忆查询 `include_deleted=false`。
-- 门禁：`typecheck`/`lint` 0 问题；Vitest 10 文件 / 55 用例；`build` 通过。
-- 已知边界：真实供应商计费调用未在浏览器触发（fake 夹具驱动 runtime 全链路）；预算阻塞/uncertain 重投/verification 三态等故障路径由后端测试与单测覆盖；Flutter 前端保留待全量验收后处理。
+- 依据后端 `docs/audit/PROCESS-LIFECYCLE-AUDIT.md` + `docs/contract/lifecycle.md`（分支 `task/lifecycle-decouple-20261202`）；适配说明 `04-LIFECYCLE.md`。
+- BackendConnectionManager（`web/src/app/connection.ts`）：5s 轮询 `/system/health`；状态机 starting→online→offline（连续 3 次失败）；恢复即触发 WS 立即重连；卸载只停轮询。
+- WS 细化：`ConnectionState` 增加 `reconnecting`（退避窗口显示「正在重连…」）；刷新/关浏览器只关客户端 socket，绝不 shutdown。
+- UI：状态栏/顶栏/侧栏区分「后端离线」「WS 重连中」「已连接」；后端真停显示离线而非 Agent 失败。
+- 真实 E2E（`e2e/lifecycle.spec.ts`，`AW_LIFECYCLE=1` 独立触发）：1 passed（50.7s）。证据：backendPid 28580、sessionId sess_20b4eb9560eadcf2、流中 running→刷新后仍 running→页面打开时完成；关浏览器后 3.8s 完成；重开恢复 4 条消息；WS 断连/恢复后完成；第二客户端一致；另一端关闭后仍可完成；shutdown 200 后 UI 离线；shutdown 前 API 失败 0。
+- 套件：全新数据目录 9 passed（2.9m）+ lifecycle 单独 1 passed；门禁全绿（Vitest 11 文件 / 60 用例）。
+- 未解决问题清单：
+  1. `owner`（`--owner web`）等 lifecycle 分支字段合入 main 后才可见；前端不依赖该字段。
+  2. 套件共享后端的跨 spec 残留（隐式 Agent/会话）会污染空态断言；已放宽 settings/smoke 断言、groups Stop 加 `data-testid`；彻底隔离需每 spec 独立后端。
+  3. shutdown drain（在途轮次跑完才退）随 lifecycle 分支合入；当前 main 的 shutdown 仍取消在途轮次，E2E 先完成再 shutdown 规避。

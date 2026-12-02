@@ -27,6 +27,7 @@ const zh: Dict = {
   'connection.disconnected': '已断开',
   'connection.reconnecting': '正在重连…',
   'connection.backendDown': '后端未就绪',
+  'connection.backendOffline': '后端离线',
   'connection.retry': '立即重连',
 
   'status.idle': '空闲',
@@ -771,6 +772,7 @@ const en: Dict = {
   'connection.disconnected': 'Disconnected',
   'connection.reconnecting': 'Reconnecting…',
   'connection.backendDown': 'Backend not ready',
+  'connection.backendOffline': 'Backend offline',
   'connection.retry': 'Reconnect now',
 
   'status.idle': 'Idle',

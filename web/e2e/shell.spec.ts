@@ -123,7 +123,10 @@ test('S3 shell: tabs, dialogs, resizable panels and WS resync', async ({ page, c
   // refetches snapshots instead of replaying events.
   const requestsBeforeOffline = sessionRequests
   await context.setOffline(true)
-  await expect(page.getByText(/Disconnected|已断开/).first()).toBeVisible({ timeout: 65_000 })
+  // 离线会同时阻断健康探测与 WS：状态栏最终显示「后端离线」，退避窗口内为「重连中」。
+  await expect(
+    page.getByText(/Disconnected|已断开|Reconnecting|正在重连|Backend offline|后端离线/).first(),
+  ).toBeVisible({ timeout: 65_000 })
   await context.setOffline(false)
   await expect(page.getByText(/Connected|已连接/).first()).toBeVisible({ timeout: 40_000 })
   await expect.poll(() => sessionRequests, { timeout: 20_000 }).toBeGreaterThan(requestsBeforeOffline)

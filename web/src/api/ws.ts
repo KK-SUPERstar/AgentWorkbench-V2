@@ -142,7 +142,8 @@ export class WsClient {
       // ignore
     }
     this.socket = null
-    this.setState('disconnected', reason)
+    // 首次失败后进入退避窗口：UI 应显示「重连中」而不是「已断开」。
+    this.setState(this.attempt > 0 ? 'reconnecting' : 'disconnected', reason)
     const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)]
     this.attempt += 1
     this.retryTimer = setTimeout(() => this.connect(), delay)

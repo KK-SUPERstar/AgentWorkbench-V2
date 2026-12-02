@@ -31,6 +31,7 @@ export function TopBar() {
   const openDialog = useAppStore((state) => state.openDialog)
   const pushToast = useAppStore((state) => state.pushToast)
   const connection = useAppStore((state) => state.connection)
+  const backendStatus = useAppStore((state) => state.backendStatus)
   const backend = useAppStore((state) => state.backend)
   const session = sessions.find((item) => item.id === selectedId) ?? null
   const contextQuery = useSessionContext(selectedId)
@@ -119,25 +120,29 @@ export function TopBar() {
           type="button"
           onClick={reconnect}
           className="hidden items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 py-1 text-[11px] text-fg-muted transition-colors hover:border-border-strong hover:text-fg sm:flex"
-          title={backend.error ?? undefined}
+          title={backendStatus === 'offline' ? t('connection.backendOffline') : undefined}
         >
           <span
             className={cn(
               'size-1.5 rounded-full',
-              connection === 'connected' && backend.healthy
-                ? 'bg-success'
-                : connection === 'connecting'
-                  ? 'bg-warning'
-                  : 'bg-danger',
+              backendStatus === 'offline'
+                ? 'bg-danger'
+                : connection === 'connected'
+                  ? 'bg-success'
+                  : connection === 'connecting' || connection === 'reconnecting'
+                    ? 'bg-warning'
+                    : 'bg-danger',
             )}
           />
-          {connection === 'connected'
-            ? backend.healthy
+          {backendStatus === 'offline'
+            ? t('connection.backendOffline')
+            : connection === 'connected'
               ? t('connection.connected')
-              : t('connection.backendDown')
-            : connection === 'connecting'
-              ? t('connection.connecting')
-              : t('connection.disconnected')}
+              : connection === 'reconnecting'
+                ? t('connection.reconnecting')
+                : connection === 'connecting'
+                  ? t('connection.connecting')
+                  : t('connection.disconnected')}
           {backend.latencyMs != null ? (
             <span className="tabular-nums text-fg-subtle">{backend.latencyMs}ms</span>
           ) : null}

@@ -81,7 +81,10 @@ test('S8 settings: model CRUD with write-only key, probe, agents and runtime sur
 
   // ---- Agent 与运行时页签：真实空态 ----------------------------------------
   await page.getByRole('tab', { name: /^Agents$|^Agent$/ }).click()
-  await expect(page.getByText(/No agent profiles|还没有 Agent 配置/)).toBeVisible({ timeout: 15_000 })
+  // 套件内其他 spec 的会话会留下隐式 Agent 配置；空态或既有行都证明页签渲染真实数据。
+  await expect(
+    page.getByText(/No agent profiles|还没有 Agent 配置/).or(page.getByRole('button', { name: /Edit agent|编辑 Agent/ })),
+  ).toBeVisible({ timeout: 15_000 })
   await page.getByRole('tab', { name: /^Runtime/ }).click()
   await expect(page.getByText(/Runtime settings|运行时设置/)).toBeVisible({ timeout: 15_000 })
   // 运行时设置来自真实 GET /settings；已配置的键（或空态）都来自后端。

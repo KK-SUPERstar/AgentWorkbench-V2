@@ -6,30 +6,38 @@ import { cn } from '../../lib/utils'
 export function StatusBar() {
   const t = useT()
   const connection = useAppStore((state) => state.connection)
+  const backendStatus = useAppStore((state) => state.backendStatus)
   const backend = useAppStore((state) => state.backend)
   const sessions = useAppStore((state) => state.sessions)
   const openDialog = useAppStore((state) => state.openDialog)
 
+  const offline = backendStatus === 'offline'
   return (
     <footer className="flex h-6 shrink-0 items-center gap-3 border-t border-border bg-surface-1 px-3 text-[10px] text-fg-subtle">
       <span className="flex items-center gap-1.5">
         <span
           className={cn(
             'size-1.5 rounded-full',
-            connection === 'connected' && backend.healthy
-              ? 'bg-success'
-              : connection === 'connecting'
-                ? 'bg-warning'
-                : 'bg-danger',
+            offline
+              ? 'bg-danger'
+              : connection === 'connected'
+                ? 'bg-success'
+                : connection === 'connecting'
+                  ? 'bg-warning'
+                  : connection === 'reconnecting'
+                    ? 'bg-warning'
+                    : 'bg-danger',
           )}
         />
-        {connection === 'connected'
-          ? backend.healthy
+        {offline
+          ? t('connection.backendOffline')
+          : connection === 'connected'
             ? t('connection.connected')
-            : t('connection.backendDown')
-          : connection === 'connecting'
-            ? t('connection.connecting')
-            : t('connection.disconnected')}
+            : connection === 'reconnecting'
+              ? t('connection.reconnecting')
+              : connection === 'connecting'
+                ? t('connection.connecting')
+                : t('connection.disconnected')}
       </span>
       <span>127.0.0.1</span>
       <span className="tabular-nums">{sessions.length} sessions</span>

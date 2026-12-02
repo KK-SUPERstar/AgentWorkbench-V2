@@ -235,21 +235,26 @@ export function Sidebar() {
 function ConnectionDot() {
   const t = useT()
   const connection = useAppStore((state) => state.connection)
-  const backend = useAppStore((state) => state.backend)
+  const backendStatus = useAppStore((state) => state.backendStatus)
+  const offline = backendStatus === 'offline'
   const tone =
-    connection === 'connected' && backend.healthy
-      ? 'bg-success'
-      : connection === 'connecting'
-        ? 'bg-warning'
-        : 'bg-danger'
+    offline
+      ? 'bg-danger'
+      : connection === 'connected'
+        ? 'bg-success'
+        : connection === 'connecting' || connection === 'reconnecting'
+          ? 'bg-warning'
+          : 'bg-danger'
   const label =
-    connection === 'connected'
-      ? backend.healthy
+    offline
+      ? t('connection.backendOffline')
+      : connection === 'connected'
         ? t('connection.connected')
-        : t('connection.backendDown')
-      : connection === 'connecting'
-        ? t('connection.connecting')
-        : t('connection.disconnected')
+        : connection === 'reconnecting'
+          ? t('connection.reconnecting')
+          : connection === 'connecting'
+            ? t('connection.connecting')
+            : t('connection.disconnected')
   return (
     <Tooltip content={label}>
       <span className="flex items-center gap-1.5 text-[10px] text-fg-subtle">

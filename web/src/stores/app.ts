@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type {
+  BackendStatus,
   ConnectionState,
   Json,
   LiveTool,
@@ -80,6 +81,7 @@ interface AppState {
   workspacePrompt: { sessionId: string; at: number } | null
   connection: ConnectionState
   backend: BackendState
+  backendStatus: BackendStatus
   prefs: Prefs
   dialog: OpenDialog | null
   toasts: Toast[]
@@ -108,7 +110,8 @@ interface AppState {
 
   setWorkspacePrompt: (sessionId: string | null) => void
   setConnection: (state: ConnectionState) => void
-  setBackend: (state: BackendState) => void
+  setBackend: (state: Partial<BackendState>) => void
+  setBackendStatus: (status: BackendStatus) => void
   setPref: <K extends keyof Prefs>(key: K, value: Prefs[K]) => void
 
   openDialog: (kind: DialogKind, payload?: Json) => void
@@ -156,6 +159,7 @@ export const useAppStore = create<AppState>()(
       workspacePrompt: null,
       connection: 'disconnected',
       backend: { healthy: false },
+      backendStatus: 'starting' as BackendStatus,
       prefs: defaultPrefs,
       dialog: null,
       toasts: [],
@@ -351,7 +355,9 @@ export const useAppStore = create<AppState>()(
         set({ workspacePrompt: sessionId ? { sessionId, at: Date.now() } : null }),
 
       setConnection: (state) => set({ connection: state }),
-      setBackend: (state) => set({ backend: state }),
+      setBackend: (state) =>
+        set((current) => ({ backend: { ...current.backend, ...state } })),
+      setBackendStatus: (status) => set({ backendStatus: status }),
       setPref: (key, value) =>
         set((state) => ({ prefs: { ...state.prefs, [key]: value } })),
 

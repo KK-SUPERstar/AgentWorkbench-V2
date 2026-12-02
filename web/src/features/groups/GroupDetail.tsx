@@ -251,7 +251,13 @@ export function GroupDetail({
               </Button>
             ) : null}
             {canStop(group) ? (
-              <Button size="sm" variant="outline" disabled={busyAction !== null} onClick={() => setConfirm('stop')}>
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="group-stop"
+                disabled={busyAction !== null}
+                onClick={() => setConfirm('stop')}
+              >
                 <Square className="fill-current" /> {t('group.action.stop')}
               </Button>
             ) : null}

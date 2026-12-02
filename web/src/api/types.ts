@@ -413,4 +413,10 @@ export interface LiveTurn {
   lastEvent?: string
 }
 
-export type ConnectionState = 'disconnected' | 'connecting' | 'connected'
+export type ConnectionState =
+  | 'disconnected'
+  | 'connecting'
+  | 'reconnecting'
+  | 'connected'
+
+export type BackendStatus = 'starting' | 'online' | 'offline'

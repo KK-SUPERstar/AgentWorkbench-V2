@@ -148,7 +148,7 @@ test('S5 groups: create, relay, interjection, pause/resume, interrupt, mention a
     await expect(page.getByText(/Current turn interrupted|已打断当前轮次/).first()).toBeVisible({ timeout: 15_000 })
 
     // 停止（终态）：时间线只读。
-    await page.getByRole('button', { name: /^Stop$|^停止$/ }).click()
+    await page.getByTestId('group-stop').click()
     const stopDialog = page.getByRole('alertdialog')
     await expect(stopDialog).toBeVisible()
     await stopDialog.getByRole('button', { name: /^Stop$|^停止$/ }).click()

@@ -24,7 +24,8 @@ test('real local shell loads, authenticates and connects its event stream', asyn
   expect(bootstrap?.mode).toBe('web')
 
   await expect(page.getByText(/Connected|已连接/).first()).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText(/Create a session|还没有会话|新建会话/).first()).toBeVisible()
+  // 套件内共享后端可能已有其他 spec 留下的会话；侧栏标题渲染即证明外壳工作。
+  await expect(page.getByText(/Sessions|会话/).first()).toBeVisible()
 
   await page.screenshot({ path: testInfo.outputPath('s2-shell.png'), fullPage: true })
   expect(apiFailures).toEqual([])
