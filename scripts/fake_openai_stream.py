@@ -10,6 +10,10 @@ Behaviour:
   real local tool), then the follow-up response streams a final answer.
 - If the last user message mentions ``probe_echo``, the first response is a tool
   call to ``probe_echo`` with value ``P0`` so the model-probe tool check passes.
+- ``VERDICT`` triggers a real ``report_verdict`` call (``VERDICT_REJECT`` for a
+  rejection); the runtime still enforces the last-speaker rule.
+- ``SLOW`` streams the final answer at ~0.35s per chunk so acceptance tests can
+  interject or pause while a real turn is still running.
 - Requests for ``__agent_workbench_invalid_model__`` return 404 so the probe
   error-return check sees a structured failure.
 """
@@ -70,13 +74,31 @@ async def completions(request: Request):
         role = message.get("role")
         if role == "user":
             last_user = str(message.get("content") or "")
+            # 多轮/群组接力里历史轮次的工具结果不代表"本轮已调过工具"，
+            # 只看最近一条 user 消息之后是否已有 tool 结果。
+            has_tool_result = False
         if role == "tool":
             has_tool_result = True
 
     wants_probe = "probe_echo" in last_user and not has_tool_result
-    wants_tool = ("TOOL" in last_user or wants_probe) and not has_tool_result
-    tool_name = "probe_echo" if wants_probe else "list_files"
-    tool_args = {"value": "P0"} if wants_probe else {"path": "."}
+    # Groups only expose report_verdict to their last speaker; the runtime
+    # still enforces that rule, so a non-last speaker gets a real denial.
+    wants_verdict = "VERDICT" in last_user and not has_tool_result
+    wants_tool = ("TOOL" in last_user or wants_probe or wants_verdict) and not has_tool_result
+    if wants_probe:
+        tool_name = "probe_echo"
+        tool_args = {"value": "P0"}
+    elif wants_verdict:
+        accepted = "VERDICT_REJECT" not in last_user
+        tool_name = "report_verdict"
+        tool_args = {
+            "accepted": accepted,
+            "reason": "验收：末位成员确认任务达标" if accepted else "验收：需要继续修复",
+        }
+    else:
+        tool_name = "list_files"
+        tool_args = {"path": "."}
+    slow_stream = "SLOW" in last_user
 
     if not stream:
         if wants_tool:
@@ -146,7 +168,9 @@ async def completions(request: Request):
             chunk = _base(model)
             chunk["choices"] = [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]
             yield _chunk(chunk)
-            await asyncio.sleep(0.08)
+            # SLOW gives acceptance tests a deterministic window for human
+            # interjections and pause/resume while a real turn is streaming.
+            await asyncio.sleep(0.35 if slow_stream else 0.08)
         end = _base(model)
         end["choices"] = [{"index": 0, "delta": {}, "finish_reason": "stop"}]
         end["usage"] = {"prompt_tokens": 12, "completion_tokens": len(pieces) * 2, "total_tokens": 12 + len(pieces) * 2}

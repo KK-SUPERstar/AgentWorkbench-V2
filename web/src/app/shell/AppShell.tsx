@@ -3,13 +3,13 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { useSessions } from '../../api/queries'
 import { useAppStore } from '../../stores/app'
 import {
-  GroupsPage,
   MemoryPage,
   SettingsPage,
   SupervisionPage,
   TasksPage,
   TopologyPage,
 } from '../../features/scaffold/PlaceholderPages'
+import { GroupsPage } from '../../features/groups/GroupsPage'
 import { WorkbenchPage } from '../../features/workbench/WorkbenchPage'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
@@ -70,6 +70,7 @@ export function AppShell() {
             <Route path="/workbench" element={<WorkbenchPage />} />
             <Route path="/workbench/:sessionId" element={<WorkbenchPage />} />
             <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/:groupId" element={<GroupsPage />} />
             <Route path="/topology" element={<TopologyPage />} />
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/supervision" element={<SupervisionPage />} />

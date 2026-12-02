@@ -105,6 +105,13 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
       interjection_deferred: '当前没有运行中的轮次，插话已排队到下一棒',
       relay_skipped: `接力被跳过：${asString(data.reason) ?? '未知原因'}`,
       mention: '点名插话：被 @ 的成员会补充一次发言',
+      mention_return: '点名补充发言结束，接力回到原位置',
+      retry_backoff: `执行失败，正在进行第 ${data.attempt ?? 1} 次重试`,
+      retry_skipped: `失败重试被跳过：${asString(data.reason) ?? '未知原因'}`,
+      verdict:
+        data.accepted === true
+          ? `验收通过：${asString(data.reason) ?? '末位成员判定任务完成'}`
+          : `验收驳回：${asString(data.reason) ?? '未说明原因'}`,
     }
     const text = notices[status]
     if (text) {

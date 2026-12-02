@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from './endpoints'
-import type { UnifiedMessage } from './types'
+import type { GroupMessage, UnifiedMessage } from './types'
 
 export const qk = {
   health: ['health'] as const,
@@ -183,6 +183,15 @@ export function useGroupProgress(id: string | null) {
     queryFn: () => api.groupProgress(id as string),
     enabled: Boolean(id),
     staleTime: 5_000,
+  })
+}
+
+export function useGroupMessages(id: string | null) {
+  return useQuery({
+    queryKey: qk.messages(id ? `group:${id}` : 'group:'),
+    queryFn: () => api.groupMessages(id as string).then((r) => r.items as GroupMessage[]),
+    enabled: Boolean(id),
+    staleTime: 2_000,
   })
 }
 

@@ -130,12 +130,37 @@ export interface GroupMember {
 }
 
 export interface GroupProgress {
-  round?: number
-  rounds?: number
-  deliveries?: number
-  max_rounds?: number
+  group_id?: string
   status?: string
-  verdict?: string | null
+  collaboration_status?: string | null
+  delivery_count?: number
+  turn_count?: number
+  max_rounds?: number
+  round_no?: number
+  verdict?: 'accepted' | 'rejected' | null
+  verdict_reason?: string | null
+  pending_interjections?: number
+  auto_relay?: boolean
+  current_speaker?: string | null
+  ended_reason?: string | null
+  budget?: Json | null
+  [key: string]: unknown
+}
+
+export interface GroupMessage {
+  id: string
+  message_id?: string
+  conversation_id?: string
+  sequence?: number
+  session_id?: string | null
+  sender?: string
+  role?: 'user' | 'agent' | string
+  kind?: 'group' | 'round' | 'verdict' | 'retry' | string
+  content: string
+  turn_id?: string | null
+  created_at?: string | null
+  status?: string
+  round_no?: number | null
   [key: string]: unknown
 }
 

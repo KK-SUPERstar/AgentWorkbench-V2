@@ -4,7 +4,6 @@ import {
   ListChecks,
   Network,
   Settings,
-  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -32,17 +31,6 @@ function FeaturePlaceholder({
         />
       </div>
     </div>
-  )
-}
-
-export function GroupsPage() {
-  return (
-    <FeaturePlaceholder
-      icon={UsersRound}
-      title="群组会话"
-      phase="S5"
-      detail="多 Agent 群组、接力轮次、验收与人工插话。"
-    />
   )
 }
 

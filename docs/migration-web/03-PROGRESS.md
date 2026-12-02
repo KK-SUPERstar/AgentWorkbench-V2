@@ -102,9 +102,31 @@
   - 后端启动时缓存 `web/dist/index.html`，重建前端后需重启后端（S3 已知，本轮实际再次遇到）。
   - 附件仍为前端引用（工作区/会话/URL/剪贴板文本），后端暂无文件上传 API。
 
-## S5 — 群组
+## S5 — 群组会话与多 Agent 接力（2026-12-02）
 
-（待填）
+- 分支：`feature/web-frontend`；群组 UI 全部走既有 REST/WS，无后端产品行为改动。
+- 页面能力：
+  - `/groups` 双栏布局：群组列表（搜索、状态徽章、成员数/轮次/自动接力摘要）与详情；创建、编辑目标/轮次/工作区、成员管理（用户席位 + 有序发言者、上下移动、移除/补齐）。
+  - 时间线按 `round/verdict/retry` 分隔条渲染；消息作者映射成员名；`Role user` 与 agent 消息区分；实时层扫描成员会话 live 状态生成“正在发言”气泡，不写库。
+  - Composer：Enter 发送；运行中默认“安全插话”，可切换“立即打断”；点名 chip 只补一次发言并提示“接力回到原位置”；终态自动禁用并保持时间线只读。
+  - 控制条：Pause/Resume/Stop（二次确认）/Archive；所有操作后失效 TanStack Query 缓存，由服务端状态驱动 UI。
+  - 事件接入：`message.created` 失效群组时间线；`group_*` 事件失效群组详情/列表；未读数与侧栏同步。
+- 后端缺陷修复（独立提交）：
+  - `build_collaboration` 对 relay 协作故意返回 `None` 以隐藏 `send_message`，导致群组轮次的 `report_verdict` 一并丢失，末位发言者提交验收被拒（`Unknown tool name`）。新增 `ExecutionPipeline.build_group_context` 按 `collaboration_id` 直接反查群组并计算末位发言者，群组轮次恢复验收回调；`tests/test_group_relay.py` 增加 relay 上下文回归用例（A 非末位 / B 末位 / 缺失 id）。
+- 真实浏览器验收（端口 8900，独立数据目录，`artifacts/web/s5-groups.png`、`s5-groups-verdict.png`）：
+  - Playwright `e2e/groups.spec.ts`：1 passed（46.4s）。本地 fake OpenAI 流式夹具驱动真实 Pydantic AI runtime / SessionWorker / SQLite / WS。
+  - 群组一（`SLOW`）：创建后首个成员按目标真实开跑 → 运行中安全插话入队（`POST /groups/{id}/messages`，提示“轮次边界处理”）→ 点名 B 补一次发言并回到原位 → 继续接力出现 `round` 分隔条与多条真实成员消息 → Pause 后消息数 2s 稳定、Resume → 立即打断出现 `Current turn interrupted` → Stop 后确认 `Stopped` 且 composer 禁用；断言 pause/resume/stop 真实请求。
+  - 群组二（`VERDICT`）：末位成员真实调用 `report_verdict`：出现 `verdict` 分隔条、`Verdict accepted:` 文案、`Accepted/Ended` 状态与结束原因。
+  - 断言 `apiFailures` 与 `consoleErrors` 为空；清理按“群组 → 会话 → 隐式 Agent → 模型”顺序。
+- 门禁（本地实测）：
+  - `npm run typecheck` 通过；`npm run lint` 0 error / 0 warning。
+  - `npm run test`：7 个测试文件 / 39 个用例通过（新增 group-utils 7 例：状态门控、成员排序、作者回退、分隔条判定）。
+  - `npm run build`：2,852 模块，JS 1,049.73 kB（gzip 319.23 kB）、CSS 53.04 kB（gzip 12.83 kB）。
+- 已知边界 / 风险：
+  - 创建群组时目标以 `trigger="user"` 入队给首位发言者；`_advance_group_relay` 只从真实的群组用户消息开始接力，因此“目标已开跑”不等于“接力已启动”，UI 以 Round/Deliveries 与时间线为准。
+  - `max_rounds=0` 为无限接力；无人工 Pause/Stop 时会持续消耗模型调用，验收用 `SLOW` 与显式停止收口。
+  - 群组事件提示（verdict/mention_return 等）目前由 dispatcher 直接生成中文文案，英文界面下仍显示中文；文案国际化随 S8 设置页统一处理。
+  - JS 单包约 1.05 MB（gzip 319 kB），路由级拆包仍在 S6/S8 后统一处理。
 
 ## S6 — 拓扑
 
