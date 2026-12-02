@@ -1,13 +1,13 @@
 import {
   BrainCircuit,
   Eye,
-  Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { EmptyState } from '../../components/ui/empty-state'
 import { PageHeader } from '../../components/ui/page'
 export { TasksPage } from '../tasks/TasksPage'
 export { TopologyPage } from '../topology/TopologyPage'
+export { SettingsPage } from '../settings/SettingsPage'
 
 function FeaturePlaceholder({
   icon: Icon,
@@ -52,17 +52,6 @@ export function MemoryPage() {
       title="记忆中心"
       phase="S8"
       detail="记忆空间、授权、审计与记忆文件。"
-    />
-  )
-}
-
-export function SettingsPage() {
-  return (
-    <FeaturePlaceholder
-      icon={Settings}
-      title="设置"
-      phase="S8"
-      detail="模型、Agent、账号、Harness 与权限。"
     />
   )
 }

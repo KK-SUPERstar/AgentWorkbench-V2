@@ -177,6 +177,25 @@
 
 ## S8 — 监督/记忆/设置/模型/账号/Agent
 
+### S8a — 设置页（模型/Agent/账号/运行时）（2026-12-02）
+
+- 分支：`feature/web-frontend`；全部走既有 REST，无后端改动。
+- `/settings` 四页签：
+  - 模型：列表（启用/停用徽标）、创建/编辑（显示名/供应商/Base URL/模型 ID/上下文/输出/超时；API Key 仅创建时提交一次，编辑留空保持不变，永不回显）、启用/停用、删除；探测走独立对话框（临时 Key 真实请求 `POST /models/probe`，不落库）。
+  - Agent：列表（归档徽标）、创建/编辑（名称/角色/默认模型/描述/系统提示/默认工作区）、归档/取消归档、删除。
+  - 账号：Web 账号列表与删除；Codex 账号列表与登录触发。
+  - 运行时与 Harness：`GET /settings` 键值（拓扑布局等已配置键实时展示）、Guard 策略、Guard 事件、Harness 工具登记；空态来自后端。
+- 真实浏览器验收（端口 8901，独立数据目录，`artifacts/web/s8-settings.png`）：
+  - Playwright `e2e/settings.spec.ts`：1 passed（5.8s）。
+  - 覆盖：对话框创建模型（真实 `POST /models`）→ 列表渲染；编辑对话框 Key 输入框为空且提示“留空保持不变”；探测对话框填临时 Key → `POST /models/probe` 真实打到 fake 夹具并显示“探测成功”；停用（徽标 Disabled）→ 删除（行消失，`DELETE /models/{id}`）；Agent 页签真实空态；运行时页签真实 `GET /settings`（拓扑布局键）。
+  - 断言 `apiFailures` 与 `consoleErrors` 为空。
+- 门禁（本地实测）：`typecheck`/`lint` 0 问题；Vitest 10 文件 / 55 用例（新增 settings-utils 3 例：运行时键标签、JSON 格式化与宽松解析）；`build` 通过。
+- 已知边界 / 风险：
+  - 探测需要临时 Key（后端不回读已存密钥），符合“密钥不落日志/不回显”纪律。
+  - S8b 监督页与 S8c 记忆中心按同节奏继续接入。
+
+### S8b / S8c — 监督 / 记忆中心
+
 （待填）
 
 ## S9 — 自动化验收

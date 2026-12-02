@@ -492,6 +492,14 @@ export function useAgents(includeArchived = false) {
   })
 }
 
+export function useCodexAccounts() {
+  return useQuery({
+    queryKey: qk.codexAccounts,
+    queryFn: () => api.codexAccounts(undefined, false).then((r) => r as unknown as Record<string, unknown>),
+    staleTime: 30_000,
+  })
+}
+
 export function useWebAccounts() {
   return useQuery({
     queryKey: qk.webAccounts,
