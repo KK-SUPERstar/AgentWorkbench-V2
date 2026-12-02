@@ -153,6 +153,23 @@ class ExecutionPipeline:
             finish=lambda reason: self.manager.finish_collaboration(collab.id, reason),
         )
 
+    def build_group_context(self, collaboration_id: str | None) -> tuple[Any | None, bool]:
+        """按协作反查群组并判定当前会话是否末位发言者。
+
+        与 ``build_collaboration`` 解耦：群组载体是 relay 协作，后者对 relay
+        返回 None 以便隐藏 send_message，但 report_verdict 仍须对群组轮次开放。
+        """
+        if not collaboration_id:
+            return None, False
+        group = self.manager._group_for_collaboration(collaboration_id)
+        if group is None:
+            return None, False
+        speakers = [
+            member.session_id for member in self.repo.groups.members(group.id)
+            if member.role != "user"
+        ]
+        return group, bool(speakers) and speakers[-1] == self.session_id
+
     async def notify_manager_completed(self, turn: Turn, output: str, result) -> None:
         try:
             await self.manager.on_turn_completed(self.host, turn, output, result)
@@ -225,18 +242,11 @@ class ExecutionPipeline:
             except Exception as exc:  # noqa: BLE001
                 self.event_bus.emit("error", self.session_id, message=f"记忆注入失败：{redact(str(exc))}")
         # G2：群组会话注入验收回调；单聊/普通协作保持 None，report_verdict 不暴露。
-        group = (
-            self.manager._group_for_collaboration(collaboration.collaboration_id)
-            if collaboration is not None else None
-        )
-        group_is_last_speaker = False
+        # 群组载体是 relay 协作，build_collaboration 会故意返回 None（避免暴露
+        # send_message），所以这里必须按 collaboration_id 直接反查群组。
+        group, group_is_last_speaker = self.build_group_context(request.collaboration_id)
         group_verdict = None
         if group is not None:
-            speakers = [
-                m.session_id for m in self.repo.groups.members(group.id) if m.role != "user"
-            ]
-            group_is_last_speaker = bool(speakers) and speakers[-1] == session.id
-
             async def _report(accepted: bool, reason: str) -> dict[str, Any]:
                 return self.manager.record_group_verdict(group.id, session.id, accepted, reason)
 
