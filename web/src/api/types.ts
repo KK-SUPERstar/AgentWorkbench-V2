@@ -134,6 +134,15 @@ export interface GroupMember {
   [key: string]: unknown
 }
 
+export interface GroupRoute {
+  id?: string
+  source_session_id: string
+  target_session_id: string
+  direction: 'one_way' | 'two_way'
+  header_text: string
+  footer_text: string
+}
+
 export interface GroupProgress {
   group_id?: string
   status?: string
@@ -198,6 +207,7 @@ export interface Group {
   task_id?: string | null
   ended_reason?: string | null
   members?: GroupMember[]
+  routes?: GroupRoute[]
   progress?: GroupProgress
   created_at?: string
   updated_at?: string

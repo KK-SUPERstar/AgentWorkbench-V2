@@ -41,7 +41,7 @@ def manager(repo):
 
 
 def test_migration_17_tables(repo):
-    assert max(v for v, _ in MIGRATIONS) == 21
+    assert any(version == 17 for version, _ in MIGRATIONS)
     for table in ("harness_budget_accounts", "harness_budget_events", "harness_budget_grants"):
         row = repo.db.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)

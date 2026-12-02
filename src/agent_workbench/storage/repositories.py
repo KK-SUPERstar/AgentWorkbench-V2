@@ -3002,6 +3002,75 @@ class AgentGroupRepository:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
             conn.execute("DELETE FROM agent_groups WHERE id=?", (group_id,))
 
+    def routes(self, group_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM group_routes WHERE group_id=? ORDER BY created_at ASC",
+            (group_id,),
+        )
+        return [
+            {
+                "id": row["id"],
+                "source_session_id": row["source_session_id"],
+                "target_session_id": row["target_session_id"],
+                "direction": row["direction"],
+                "header_text": row["header_text"],
+                "footer_text": row["footer_text"],
+            }
+            for row in rows
+        ]
+
+    def route_for_source(self, group_id: str, source_session_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            """
+            SELECT * FROM group_routes
+            WHERE group_id=? AND (
+                source_session_id=? OR (direction='two_way' AND target_session_id=?)
+            )
+            ORDER BY created_at ASC LIMIT 1
+            """,
+            (group_id, source_session_id, source_session_id),
+        )
+        if row is None:
+            return None
+        reverse = row["target_session_id"] == source_session_id
+        return {
+            "id": row["id"],
+            "source_session_id": source_session_id,
+            "target_session_id": row["source_session_id"] if reverse else row["target_session_id"],
+            "direction": row["direction"],
+            "header_text": row["header_text"],
+            "footer_text": row["footer_text"],
+        }
+
+    def replace_routes(self, group_id: str, routes: list[dict[str, Any]]) -> None:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute("DELETE FROM group_routes WHERE group_id=?", (group_id,))
+            for route in routes:
+                conn.execute(
+                    """
+                    INSERT INTO group_routes(
+                        id, group_id, source_session_id, target_session_id, direction,
+                        header_text, footer_text, created_at, updated_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        new_id("groute"), group_id, route["source_session_id"],
+                        route["target_session_id"], route["direction"],
+                        route.get("header_text", ""), route.get("footer_text", ""),
+                        now, now,
+                    ),
+                )
+
+    def remove_routes_for_member(self, group_id: str, session_id: str) -> None:
+        self.db.execute(
+            """
+            DELETE FROM group_routes
+            WHERE group_id=? AND (source_session_id=? OR target_session_id=?)
+            """,
+            (group_id, session_id, session_id),
+        )
+
     def add_member(
         self, group_id: str, session_id: str, role: str, speak_order: int,
         agent_id: str | None = None,

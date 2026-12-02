@@ -108,6 +108,8 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
       mention_return: '点名补充发言结束，接力回到原位置',
       retry_backoff: `执行失败，正在进行第 ${data.attempt ?? 1} 次重试`,
       retry_skipped: `失败重试被跳过：${asString(data.reason) ?? '未知原因'}`,
+      relay_waiting: `人工线路已到末端：${asString(data.reason) ?? '等待人工处理'}`,
+      routes_updated: '群组人工传递编排已更新',
     }
     const text = notices[status]
     if (text) {

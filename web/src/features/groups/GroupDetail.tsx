@@ -8,6 +8,7 @@ import {
   Square,
   Trash2,
   Users,
+  Waypoints,
   X,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -33,6 +34,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { EditGroupDialog } from './EditGroupDialog'
 import { GroupComposer } from './GroupComposer'
 import { GroupMemberStatusRail } from './GroupMemberStatusRail'
+import { GroupRoutingDialog } from './GroupRoutingDialog'
 import { GroupTimeline } from './GroupTimeline'
 import { MemberManagerDialog } from './MemberManagerDialog'
 import {
@@ -73,6 +75,7 @@ export function GroupDetail({
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [routingOpen, setRoutingOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const fallback = groupsQuery.data?.find((item) => item.id === groupId)
@@ -204,6 +207,11 @@ export function GroupDetail({
               <Badge variant="outline">
                 {group.auto_relay ? t('group.autoRelay') : t('group.manualRelay')}
               </Badge>
+              {Number(group.routes?.length ?? 0) > 0 ? (
+                <Badge variant="info">
+                  {t('group.routing.count', { count: group.routes?.length ?? 0 })}
+                </Badge>
+              ) : null}
             </div>
             <p className="mt-1 line-clamp-2 text-[var(--font-size-sm)] leading-relaxed text-fg-muted">
               {group.objective?.trim() || t('group.objectiveEmpty')}
@@ -272,6 +280,17 @@ export function GroupDetail({
                 onClick={() => setEditOpen(true)}
               >
                 <Pencil />
+              </Button>
+            ) : null}
+            {canManageMembers(group) ? (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('group.routing.action')}
+                title={t('group.routing.action')}
+                onClick={() => setRoutingOpen(true)}
+              >
+                <Waypoints />
               </Button>
             ) : null}
             {canManageMembers(group) ? (
@@ -375,6 +394,14 @@ export function GroupDetail({
           onOpenChange={(open) => {
             if (!open) setMembersOpen(false)
           }}
+        />
+      ) : null}
+
+      {routingOpen ? (
+        <GroupRoutingDialog
+          group={group}
+          open={routingOpen}
+          onOpenChange={(open) => setRoutingOpen(open)}
         />
       ) : null}
 

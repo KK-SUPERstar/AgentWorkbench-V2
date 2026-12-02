@@ -86,6 +86,11 @@ async def update_group(group_id: str, payload: GroupUpdatePayload, service: AppS
         max_rounds=payload.max_rounds,
         auto_relay=payload.auto_relay,
     )
+    if payload.routes is not None:
+        service.set_group_routes(
+            group_id,
+            [route.model_dump() for route in payload.routes],
+        )
     log.write("agent", "group_updated", group_id=group_id)
     return service.group_detail(group_id)
 

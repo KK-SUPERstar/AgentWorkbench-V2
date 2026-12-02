@@ -108,6 +108,7 @@ class GroupOpsMixin:
             **group.snapshot(),
             "members": members,
             "group_sessions": group_sessions,
+            "routes": self.repo.groups.routes(group_id),
             "progress": progress,
         }
 
@@ -140,7 +141,11 @@ class GroupOpsMixin:
 
             if group.status == "active" and group.auto_relay:
                 relay_from = current_speaker or self._last_completed_speaker(collab.id)
-                next_speaker = self._next_speaker(group_id, relay_from)
+                if self.repo.groups.routes(group_id):
+                    route = self.repo.groups.route_for_source(group_id, relay_from or "")
+                    next_speaker = route["target_session_id"] if route else None
+                else:
+                    next_speaker = self._next_speaker(group_id, relay_from)
         budget = None
         if group.task_id:
             task = self.repo.tasks.get(group.task_id)
@@ -569,6 +574,45 @@ class GroupOpsMixin:
         self.event_bus.emit("group", None, status="updated", group_id=group.id)
         return group
 
+    def set_group_routes(
+        self, group_id: str, routes: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        group = self.repo.groups.get(group_id)
+        if group is None:
+            raise KeyError("群组不存在")
+        if group.status == "archived":
+            raise ValueError("已归档群组不能修改传递编排")
+        member_ids = set(self.repo.groups.member_session_ids(group_id))
+        normalized: list[dict[str, Any]] = []
+        claimed_sources: set[str] = set()
+        for item in routes:
+            source = str(item.get("source_session_id") or "").strip()
+            target = str(item.get("target_session_id") or "").strip()
+            direction = str(item.get("direction") or "one_way").strip()
+            if source not in member_ids or target not in member_ids:
+                raise ValueError("传递线路两端必须都是当前群组成员")
+            if source == target:
+                raise ValueError("传递线路不能指向自己")
+            if direction not in ("one_way", "two_way"):
+                raise ValueError("传递方向必须是 one_way 或 two_way")
+            occupied = {source, target} if direction == "two_way" else {source}
+            if occupied.intersection(claimed_sources):
+                raise ValueError("同一来源成员只能指定一个接收方")
+            claimed_sources.update(occupied)
+            normalized.append({
+                "source_session_id": source,
+                "target_session_id": target,
+                "direction": direction,
+                "header_text": str(item.get("header_text") or "").strip()[:2000],
+                "footer_text": str(item.get("footer_text") or "").strip()[:2000],
+            })
+        self.repo.groups.replace_routes(group_id, normalized)
+        self.event_bus.emit(
+            "group", None, status="routes_updated", group_id=group_id,
+            route_count=len(normalized),
+        )
+        return self.repo.groups.routes(group_id)
+
     def archive_group(self, group_id: str, reason: str = "用户归档群组") -> None:
         group = self.repo.groups.get(group_id)
         if group is None:
@@ -672,6 +716,7 @@ class GroupOpsMixin:
             if turn is not None and (turn.collaboration_id == group.collaboration_id):
                 raise ValueError("该成员正在执行群组轮次，不能移除")
         self.repo.groups.remove_member(group_id, session_id)
+        self.repo.groups.remove_routes_for_member(group_id, session_id)
         pending = self.repo.deliveries.cancel_pending_for_recipients(
             [session_id], "成员已移出群组，待执行投递取消"
         )
@@ -1011,8 +1056,22 @@ class GroupOpsMixin:
             return
         delivered.add(key)
 
-        target = self._next_speaker(group.id, turn.session_id)
+        manual_routes = self.repo.groups.routes(group.id)
+        active_route = (
+            self.repo.groups.route_for_source(group.id, turn.session_id)
+            if manual_routes else None
+        )
+        target = (
+            active_route["target_session_id"] if active_route is not None else None
+        ) if manual_routes else self._next_speaker(group.id, turn.session_id)
         if target is None:
+            if manual_routes:
+                self._append_unrouted_output(group, turn, output)
+                self.event_bus.emit(
+                    "group", None, status="relay_waiting", group_id=group.id,
+                    from_session_id=turn.session_id, reason="当前成员没有人工传递线路",
+                )
+                return
             self._finish_group(group, "single_speaker")
             return
 
@@ -1026,6 +1085,7 @@ class GroupOpsMixin:
         resume_target = self._mention_resume_target(group, turn, current=turn.session_id)
         if resume_target is not None:
             target = resume_target
+            active_route = None
             self.event_bus.emit(
                 "group", None, status="mention_return", group_id=group.id,
                 speaker_session_id=turn.session_id, resume_session_id=resume_target,
@@ -1086,6 +1146,8 @@ class GroupOpsMixin:
         pending_text, pending_items = self._drain_interjections(group)
         if pending_text:
             body += "\n\n" + pending_text
+        if active_route is not None:
+            body = self._apply_route_text(body, active_route)
 
         # handoff=message：会话式传递——消息注入目标成员会话（聊天流），
         # 成员下一轮像"收到消息"一样自然回复（不强制任务工具轮）。
@@ -1233,6 +1295,38 @@ class GroupOpsMixin:
             message_id=message.id, sequence=message.sequence, sender_type="agent",
             turn_id=turn.id,
         )
+
+    def _append_unrouted_output(self, group: AgentGroup, turn: Any, output: str) -> None:
+        """人工单向线路的末端输出只进时间线，群组保持 active 等待用户编排。"""
+        conversation_id = self._conversations.ensure_conversation(
+            "group", group.id, title=group.name
+        )
+        message, _ = self._conversations.append(
+            conversation_id,
+            sender_id=turn.session_id,
+            sender_type="agent",
+            content=output,
+            source_session_id=turn.session_id,
+            source_turn_id=turn.id,
+            status="created",
+            metadata={"manual_route_terminal": True},
+        )
+        self.event_bus.emit(
+            "message.created", None, conversation_id=conversation_id,
+            message_id=message.id, sequence=message.sequence, sender_type="agent",
+            turn_id=turn.id,
+        )
+
+    @staticmethod
+    def _apply_route_text(body: str, route: dict[str, Any]) -> str:
+        """把人工文字放在真正投递正文的最前/最后；不污染群组公开时间线。"""
+        header = str(route.get("header_text") or "").strip()
+        footer = str(route.get("footer_text") or "").strip()
+        if header:
+            body = f"{header}\n\n{body}"
+        if footer:
+            body = f"{body}\n\n{footer}"
+        return body
 
     def _relay_context_header(self, group: AgentGroup, turn: Any, output: str) -> str:
         sender = self.repo.sessions.get(turn.session_id)

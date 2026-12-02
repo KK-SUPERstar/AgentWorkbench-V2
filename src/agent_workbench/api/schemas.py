@@ -153,12 +153,21 @@ class GroupCreatePayload(BaseModel):
     budget: dict[str, Any] | None = None
 
 
+class GroupRoutePayload(BaseModel):
+    source_session_id: str
+    target_session_id: str
+    direction: str = "one_way"
+    header_text: str = Field(default="", max_length=2000)
+    footer_text: str = Field(default="", max_length=2000)
+
+
 class GroupUpdatePayload(BaseModel):
     name: str | None = None
     objective: str | None = None
     speak_policy: str | None = None
     max_rounds: int | None = None
     auto_relay: bool | None = None
+    routes: list[GroupRoutePayload] | None = None
 
 
 class GroupMemberPayload(BaseModel):

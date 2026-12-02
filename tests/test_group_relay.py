@@ -149,6 +149,120 @@ async def test_group_create_and_deterministic_relay(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_manual_one_way_route_adds_affixes_and_waits_at_endpoint(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    calls: list[tuple[str, str, str | None]] = []
+
+    class _ChatWorker:
+        def __init__(self, session_id: str):
+            self.session_id = session_id
+
+        def enqueue_user(self, text: str, *, collaboration_id: str | None = None):
+            calls.append((self.session_id, text, collaboration_id))
+
+    try:
+        group = await _make_group(repo, manager, handoff="message")
+        manager.ensure_worker = lambda session_id: _ChatWorker(session_id)  # type: ignore[method-assign]
+        routes = manager.set_group_routes(group.id, [{
+            "source_session_id": "s_a",
+            "target_session_id": "s_b",
+            "direction": "one_way",
+            "header_text": "【人工补充头】只检查用户体验",
+            "footer_text": "【人工补充尾】完成后先等待",
+        }])
+        assert len(routes) == 1
+        assert manager.group_detail(group.id)["routes"][0]["direction"] == "one_way"
+
+        turn_a = await _completed_turn(
+            repo, "s_a", group.collaboration_id, group.task_id, "turn_route_a",
+        )
+        await manager.on_turn_completed(None, turn_a, "A 的公开输出", None)
+
+        assert calls and calls[-1][0] == "s_b"
+        delivered_body = calls[-1][1]
+        assert delivered_body.startswith("【人工补充头】只检查用户体验\n\n")
+        assert "A 的公开输出" in delivered_body
+        assert delivered_body.endswith("\n\n【人工补充尾】完成后先等待")
+        timeline = manager.group_messages(group.id)
+        public_a = next(row for row in timeline if row["turn_id"] == turn_a.id)
+        assert public_a["content"] == "A 的公开输出"
+        assert "人工补充头" not in public_a["content"]
+
+        before = len(calls)
+        turn_b = await _completed_turn(
+            repo, "s_b", group.collaboration_id, group.task_id, "turn_route_b",
+        )
+        await manager.on_turn_completed(None, turn_b, "B 的末端输出", None)
+
+        assert len(calls) == before, "单向线路末端不能回退到成员顺序继续派发"
+        assert repo.groups.get(group.id).status == "active"
+        assert manager.group_progress(group.id)["next_speaker"] is None
+        timeline = manager.group_messages(group.id)
+        assert sum(row["turn_id"] == turn_b.id for row in timeline) == 1
+        assert next(row for row in timeline if row["turn_id"] == turn_b.id)["content"] == "B 的末端输出"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_manual_two_way_route_returns_to_sender(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        manager.set_group_routes(group.id, [{
+            "source_session_id": "s_a",
+            "target_session_id": "s_b",
+            "direction": "two_way",
+            "header_text": "人工头",
+            "footer_text": "人工尾",
+        }])
+
+        turn_b = await _completed_turn(
+            repo, "s_b", group.collaboration_id, group.task_id, "turn_route_back",
+        )
+        await manager.on_turn_completed(None, turn_b, "B 返回给 A", None)
+
+        delivery = _deliveries(repo, group)[-1]
+        assert delivery.sender_session_id == "s_b"
+        assert delivery.recipient_session_id == "s_a"
+        assert delivery.body.startswith("人工头\n\n")
+        assert delivery.body.endswith("\n\n人工尾")
+        assert manager.group_progress(group.id)["next_speaker"] == "s_a"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_manual_routes_reject_duplicate_or_nonmember_sources(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo, ids=("s_user", "s_a", "s_b", "s_c"))
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        with pytest.raises(ValueError, match="当前群组成员"):
+            manager.set_group_routes(group.id, [{
+                "source_session_id": "s_a", "target_session_id": "s_c",
+            }])
+        with pytest.raises(ValueError, match="只能指定一个接收方"):
+            manager.set_group_routes(group.id, [
+                {
+                    "source_session_id": "s_a", "target_session_id": "s_b",
+                    "direction": "two_way",
+                },
+                {
+                    "source_session_id": "s_b", "target_session_id": "s_a",
+                    "direction": "one_way",
+                },
+            ])
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_group_relay_is_idempotent_and_never_self_triggers(tmp_path):
     repo = _repo(tmp_path)
     _sessions(repo)

@@ -242,6 +242,9 @@ class CollaborationService(ServiceBase):
     def group_detail(self, group_id: str):
         return self.runtime.group_detail(group_id)
 
+    def set_group_routes(self, group_id: str, routes: list[dict[str, Any]]):
+        return self.runtime.set_group_routes(group_id, routes)
+
     def group_messages(self, group_id: str, *, limit: int = 500):
         return self.runtime.group_messages(group_id, limit=limit)
 

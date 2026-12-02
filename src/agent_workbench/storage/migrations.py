@@ -1019,6 +1019,23 @@ MIGRATIONS: list[tuple[int, str]] = [
         -- 传递流程 knob：task（消息当任务轮跑工具）/ message（会话式收消息自然回复）。
         ALTER TABLE agent_groups ADD COLUMN handoff TEXT NOT NULL DEFAULT 'task';
     """),
+    (23, """
+        -- 群组人工传递编排：每个来源成员最多指定一个接收方；双向线路反向复用同一头尾文本。
+        CREATE TABLE IF NOT EXISTS group_routes (
+            id TEXT PRIMARY KEY,
+            group_id TEXT NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
+            source_session_id TEXT NOT NULL,
+            target_session_id TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'one_way',
+            header_text TEXT NOT NULL DEFAULT '',
+            footer_text TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(group_id, source_session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_group_routes_target
+            ON group_routes(group_id, target_session_id);
+    """),
 ]
 
 

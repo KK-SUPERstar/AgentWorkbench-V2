@@ -48,7 +48,7 @@ def runtime(repo):
 
 
 def test_migration_21_tables(repo):
-    assert max(v for v, _ in MIGRATIONS) == 21
+    assert any(version == 21 for version, _ in MIGRATIONS)
     for table in ("group_session_members", "group_run_state"):
         row = repo.db.query_one(
             "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)
