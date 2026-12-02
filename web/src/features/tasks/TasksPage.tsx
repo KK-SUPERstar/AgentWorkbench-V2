@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ClipboardList, Play } from 'lucide-react'
+import { ClipboardList, Pause, Play, Square } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/endpoints'
 import {
@@ -242,6 +242,10 @@ function TasksTab() {
             deliveries={deliveries.data ?? []}
             budgetEvents={budgetEvents.data ?? []}
             participants={taskSessions.data ?? []}
+            busy={busy}
+            onPause={() => void act('pause')}
+            onResume={() => effectiveSelectedId && void resumeTask(effectiveSelectedId)}
+            onResumeBudget={() => setBudgetId(effectiveSelectedId)}
             onCancel={() => setConfirmAction('cancel')}
             controlStatus={executionControl.data ?? undefined}
             budgetRequests={budgetRequests.data ?? []}
@@ -293,9 +297,14 @@ function TaskDetail({
   participants,
   controlStatus,
   budgetRequests,
+  busy,
+  onPause,
+  onResume,
+  onResumeBudget,
   onResumeControl,
   onApprove,
   onReject,
+  onCancel,
 }: {
   task: Task
   ownerName: string
@@ -305,6 +314,10 @@ function TaskDetail({
   deliveries: Array<Record<string, unknown>>
   budgetEvents: Array<Record<string, unknown>>
   participants: string[]
+  busy: boolean
+  onPause: () => void
+  onResume: () => void
+  onResumeBudget: () => void
   onCancel: () => void
   controlStatus: ExecutionControlStatus | null | undefined
   budgetRequests: BudgetRequest[]
@@ -313,6 +326,8 @@ function TaskDetail({
   onReject: (req: BudgetRequest) => void
 }) {
   const t = useT()
+  const paused = task.status === 'paused'
+  const terminal = task.status === 'completed' || task.status === 'cancelled'
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -458,6 +473,25 @@ function TaskDetail({
           ))
         )}
       </Section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" disabled={busy || paused} onClick={onPause}>
+          <Pause size={13} /> {t('tasks.action.pause')}
+        </Button>
+        <Button
+          disabled={busy || terminal}
+          onClick={budget?.budget_status === 'exhausted' ? onResumeBudget : onResume}
+        >
+          <Play size={13} /> {t('tasks.action.resume')}
+        </Button>
+        <Button
+          variant="danger-ghost"
+          disabled={busy || task.status === 'cancelled'}
+          onClick={onCancel}
+        >
+          <Square size={13} /> {t('tasks.action.cancel')}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -465,7 +499,8 @@ function TaskDetail({
 function BudgetRows({ budget }: { budget: TaskBudgetSnapshot | null | undefined }) {
   const t = useT()
   if (!budget) return <Muted>{t('tasks.budget.unavailable')}</Muted>
-  const dims = Object.entries(budget.dimensions)
+  // 新 DTO（dimensions）或旧 DTO（limits/usage）均兼容
+  const dims = Object.entries(budget.dimensions ?? {})
   if (dims.length === 0) return <Muted>{t('tasks.budget.none')}</Muted>
   const statusTone = budget.budget_status === 'exhausted' ? 'danger' : budget.budget_status === 'warning' ? 'warning' : 'success'
   return (
