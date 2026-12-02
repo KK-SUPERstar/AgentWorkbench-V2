@@ -45,10 +45,11 @@ async def create_group(payload: GroupCreatePayload, service: AppService = Depend
             roles=payload.roles,
             workspace_path=payload.workspace_path,
             max_rounds=payload.max_rounds,
+            handoff=payload.handoff,
             budget=payload.budget,
         )
         log.write("agent", "group_created", group_id=result["group"].id,
-                 member_agent_ids=payload.member_agent_ids)
+                 member_agent_ids=payload.member_agent_ids, handoff=payload.handoff)
         return result
     if not payload.member_session_ids:
         raise ValueError("必须提供 member_agent_ids（V3）或 member_session_ids（legacy）")

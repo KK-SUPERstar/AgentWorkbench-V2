@@ -2875,14 +2875,14 @@ class AgentGroupRepository:
             conn.execute(
                 """
                 INSERT INTO agent_groups(
-                    id, name, objective, status, workspace_path, speak_policy, max_rounds,
+                    id, name, objective, status, workspace_path, speak_policy, handoff, max_rounds,
                     auto_relay, collaboration_id, task_id, ended_reason, created_at, updated_at,
                     round_no, verdict, verdict_reason, retry_limit, retry_count
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     group.id, group.name, group.objective, group.status, group.workspace_path,
-                    group.speak_policy, max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
+                    group.speak_policy, group.handoff, max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
                     group.collaboration_id, group.task_id, group.ended_reason, now, now,
                     max(0, int(getattr(group, "round_no", 0) or 0)),
                     getattr(group, "verdict", None),
@@ -2978,13 +2978,13 @@ class AgentGroupRepository:
         self.db.execute(
             """
             UPDATE agent_groups SET name=?, objective=?, status=?, workspace_path=?, speak_policy=?,
-                max_rounds=?, auto_relay=?, collaboration_id=?, task_id=?, ended_reason=?,
+                handoff=?, max_rounds=?, auto_relay=?, collaboration_id=?, task_id=?, ended_reason=?,
                 round_no=?, verdict=?, verdict_reason=?, retry_limit=?, retry_count=?, updated_at=?
             WHERE id=?
             """,
             (
                 group.name, group.objective, group.status, group.workspace_path, group.speak_policy,
-                max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
+                group.handoff, max(0, int(group.max_rounds)), 1 if group.auto_relay else 0,
                 group.collaboration_id, group.task_id, group.ended_reason,
                 max(0, int(getattr(group, "round_no", 0) or 0)),
                 getattr(group, "verdict", None),
@@ -3115,6 +3115,7 @@ def _agent_group(row):
     return AgentGroup(
         id=row["id"], name=row["name"], objective=row["objective"] or "", status=row["status"],
         workspace_path=row["workspace_path"], speak_policy=row["speak_policy"],
+        handoff=row["handoff"] if "handoff" in row.keys() else "task",
         max_rounds=int(row["max_rounds"] or 0), auto_relay=bool(row["auto_relay"]),
         collaboration_id=row["collaboration_id"], task_id=row["task_id"],
         ended_reason=row["ended_reason"], created_at=row["created_at"], updated_at=row["updated_at"],

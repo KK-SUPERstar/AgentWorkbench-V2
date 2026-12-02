@@ -379,11 +379,13 @@ class GroupOpsMixin:
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
+        handoff: str = "task",
         budget: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """V3 群组创建：成员锚定 Agent 身份（G02），每个成员获得**群组会话专属
         执行上下文**（G05/G06/G07：模型历史按上下文隔离，绝不污染成员任务会话）。
 
+        handoff：task（消息当任务轮跑工具）/ message（会话式收消息自然回复）。
         与 create_group（legacy：成员=任务会话）并存；旧路径保留兼容。
         """
         from agent_workbench.domain.entities import GroupSession, Session
@@ -418,6 +420,7 @@ class GroupOpsMixin:
             status="active",
             workspace_path=workspace_path,
             speak_policy="round_robin",
+            handoff=handoff if handoff in ("task", "message") else "task",
             max_rounds=max(0, int(max_rounds)),
             auto_relay=True,
         )
@@ -1025,6 +1028,55 @@ class GroupOpsMixin:
         pending_text, pending_items = self._drain_interjections(group)
         if pending_text:
             body += "\n\n" + pending_text
+
+        # handoff=message：会话式传递——消息注入目标成员会话（聊天流），
+        # 成员下一轮像"收到消息"一样自然回复（不强制任务工具轮）。
+        # 发言者的输出同时进群组时间线（全员可见），再注入下一棒。
+        if group.handoff == "message":
+            group_conversation = self._conversations.ensure_conversation(
+                "group", group.id, title=group.name,
+            )
+            self._backfill_if_needed(group, exclude_turn_id=turn.id)
+            timeline_msg, _ = self._conversations.append(
+                group_conversation,
+                sender_id=turn.session_id,
+                sender_type="agent",
+                content=output,
+                source_session_id=turn.session_id,
+                source_turn_id=turn.id,
+                target_session_id=target,
+                status="created",
+                metadata={"relay": True, "handoff": "message"},
+            )
+            self.event_bus.emit(
+                "message.created", None, conversation_id=group_conversation,
+                message_id=timeline_msg.id, sequence=timeline_msg.sequence,
+                sender_type="agent", turn_id=turn.id,
+            )
+            self._conversations.ensure_conversation(
+                "task", target, title=f"群组接力 · {group.name}",
+            )
+            self._conversations.append(
+                "task:" + target,
+                sender_id=turn.session_id,
+                sender_type="relay",
+                content=body,
+                source_session_id=turn.session_id,
+                source_turn_id=turn.id,
+                status="created",
+                metadata={"group_relay": group.id, "handoff": "message"},
+            )
+            self.ensure_worker(target).enqueue_user(
+                body, collaboration_id=group.collaboration_id,
+            )
+            self.event_bus.emit(
+                "group", None, status="relay_message", group_id=group.id,
+                from_session_id=turn.session_id, to_session_id=target,
+                message_id=timeline_msg.id,
+            )
+            self._mark_interjections_handled(pending_items)
+            return
+
         delivery, reason = await self.bus.enqueue(
             collaboration_id=collab.id,
             sender_session_id=turn.session_id,

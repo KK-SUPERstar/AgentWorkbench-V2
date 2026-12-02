@@ -1015,6 +1015,10 @@ MIGRATIONS: list[tuple[int, str]] = [
             updated_at TEXT NOT NULL
         );
     """),
+    (22, """
+        -- 传递流程 knob：task（消息当任务轮跑工具）/ message（会话式收消息自然回复）。
+        ALTER TABLE agent_groups ADD COLUMN handoff TEXT NOT NULL DEFAULT 'task';
+    """),
 ]
 
 

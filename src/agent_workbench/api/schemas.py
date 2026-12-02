@@ -148,6 +148,7 @@ class GroupCreatePayload(BaseModel):
     roles: dict[str, str] = Field(default_factory=dict)
     workspace_path: str | None = None
     max_rounds: int = 0
+    handoff: str = "task"  # task（消息当任务轮）| message（会话式收消息自然回复）
     budget: dict[str, Any] | None = None
 
 

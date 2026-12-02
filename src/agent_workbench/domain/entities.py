@@ -385,6 +385,7 @@ class AgentGroup:
     status: str = "active"  # active | paused | stopped | ended | archived（运行态四态 + 归档标记）
     workspace_path: str | None = None
     speak_policy: str = "round_robin"
+    handoff: str = "task"  # task（消息当任务轮跑工具）| message（会话式收消息自然回复）
     max_rounds: int = 0  # 0 = 不限
     auto_relay: bool = True
     collaboration_id: str | None = None

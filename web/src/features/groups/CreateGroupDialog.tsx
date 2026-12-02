@@ -37,6 +37,7 @@ export function CreateGroupDialog({
   const [objective, setObjective] = useState('')
   const [workspace, setWorkspace] = useState('')
   const [maxRounds, setMaxRounds] = useState('0')
+  const [handoff, setHandoff] = useState<'task' | 'message'>('task')
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -51,6 +52,7 @@ export function CreateGroupDialog({
     setObjective('')
     setWorkspace('')
     setMaxRounds('0')
+    setHandoff('task')
     setSelected([])
     setError(null)
   }
@@ -80,6 +82,7 @@ export function CreateGroupDialog({
         roles,
         workspace_path: workspace.trim() || null,
         max_rounds: Math.max(0, Number.parseInt(maxRounds, 10) || 0),
+        handoff,
       })
       await queryClient.invalidateQueries({ queryKey: qk.groups })
       pushToast({ kind: 'success', title: t('group.toast.created') })
@@ -125,6 +128,19 @@ export function CreateGroupDialog({
                 value={maxRounds}
                 onChange={(event) => setMaxRounds(event.target.value)}
               />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-fg-muted">{t('group.dialog.handoff')}</span>
+              <select
+                value={handoff}
+                onChange={(event) =>
+                  setHandoff(event.target.value === 'message' ? 'message' : 'task')
+                }
+                className="h-8 rounded-lg border border-border bg-surface-2 px-2 text-[var(--font-size-base)] text-fg focus:border-[var(--border-focus)] focus:outline-none"
+              >
+                <option value="task">{t('group.dialog.handoffTask')}</option>
+                <option value="message">{t('group.dialog.handoffMessage')}</option>
+              </select>
             </label>
           </div>
           <label className="flex flex-col gap-1.5">
