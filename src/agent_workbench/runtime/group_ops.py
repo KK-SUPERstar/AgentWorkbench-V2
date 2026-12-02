@@ -453,6 +453,22 @@ class GroupOpsMixin:
                 "agent_id": agent_id, "agent_name": agent.name,
                 "role": role, "context_session_id": session.id,
             })
+        # V3.4：会话开始时快照成员名单；之后改 Group 成员只影响新会话（G12 同理）。
+        # 必须在 start_collaboration 之前完成，避免与协作唤醒的 DB 争用。
+        self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
+        self.repo.groups.snapshot_group_session_members(
+            group_session.id,
+            [
+                {
+                    "agent_id": m["agent_id"], "role": m["role"],
+                    "sequence": index, "permission": "{}",
+                    "context_id": m["context_session_id"],
+                }
+                for index, m in enumerate(member_rows)
+                if m["agent_id"]
+            ],
+        )
+        self.repo.groups.set_run_state(group_session.id, "running")
         speakers = [c for c, r in zip(contexts, member_rows) if r["role"] != "user" and r["agent_id"]]
         if not speakers:
             raise ValueError("群组至少需要一个可执行的 Agent 成员")
@@ -485,7 +501,6 @@ class GroupOpsMixin:
         for index, member in enumerate(ordered):
             if member.session_id and index + 1 < len(ordered) and ordered[index + 1].session_id:
                 self.repo.collab_edges.add(collab.id, member.session_id, ordered[index + 1].session_id)
-        self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
         self.event_bus.emit(
             "group", None, status="created", group_id=group.id, name=group.name,
             collaboration_id=collab.id, member_agent_ids=members,
@@ -539,6 +554,47 @@ class GroupOpsMixin:
         group.ended_reason = reason
         self.repo.groups.update(group)
         self.event_bus.emit("group", None, status="archived", group_id=group_id, reason=reason)
+
+    # ---- 编排器状态机（V3.4：只调度不执行） ------------------------------
+    def orchestrator_advance(self, group_session_id: str, *, next_member: str | None = None) -> dict[str, Any]:
+        """轮次推进：选下一位发言者并持久化运行状态（幂等键=群组会话+轮次+成员）。"""
+        state = self.repo.groups.get_run_state(group_session_id)
+        if state is None:
+            raise KeyError("群组会话不存在")
+        member = next_member or state["next_member"]
+        if member is None:
+            members = self.repo.groups.snapshot_members(group_session_id)
+            speakers = [m["agent_id"] for m in members if m.get("role") != "user"]
+            member = speakers[0] if speakers else None
+        round_no = int(state["current_round"]) + 1
+        self.repo.groups.set_run_state(
+            group_session_id, "running", current_round=round_no, next_member=member,
+        )
+        self.event_bus.emit(
+            "group.round_advanced", None, group_session_id=group_session_id,
+            round_no=round_no, next_member=member,
+        )
+        return {"state": "running", "current_round": round_no, "next_member": member}
+
+    def orchestrator_pause(self, group_session_id: str, reason: str = "人工暂停") -> dict[str, Any]:
+        state = self.repo.groups.get_run_state(group_session_id)
+        if state is None:
+            raise KeyError("群组会话不存在")
+        self.repo.groups.set_run_state(group_session_id, "paused")
+        self.event_bus.emit(
+            "group.paused", None, group_session_id=group_session_id, reason=reason,
+        )
+        return {"state": "paused"}
+
+    def orchestrator_complete(self, group_session_id: str, verdict: str = "pass") -> dict[str, Any]:
+        state = self.repo.groups.get_run_state(group_session_id)
+        if state is None:
+            raise KeyError("群组会话不存在")
+        self.repo.groups.set_run_state(group_session_id, "completed")
+        self.event_bus.emit(
+            "group.task_completed", None, group_session_id=group_session_id, verdict=verdict,
+        )
+        return {"state": "completed", "verdict": verdict}
 
     def delete_group(self, group_id: str) -> None:
         group = self.repo.groups.get(group_id)

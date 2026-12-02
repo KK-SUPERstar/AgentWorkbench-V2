@@ -176,6 +176,13 @@ _SPECS: tuple[EventSpec, ...] = (
           summary="恢复中：新 Worker 依据检查点重建"),
     _spec("execution.resumed", "execution", owner="runtime/control_plane",
           summary="Task 已恢复执行"),
+    # ---- 群组编排器（V3.4）----------------------------------------------
+    _spec("group.round_advanced", "collaboration", owner="runtime/group_ops",
+          summary="编排器推进轮次并选定下一发言成员"),
+    _spec("group.paused", "collaboration", owner="runtime/group_ops",
+          summary="群组会话暂停（人工或策略）"),
+    _spec("group.task_completed", "collaboration", owner="runtime/group_ops",
+          summary="群组任务终态（验收通过/停止/失败）"),
     # ---- Harness ----
     _spec("harness_index_started", "harness", owner="runtime/index_builder", summary="后台索引开始"),
     _spec("harness_index_progress", "harness", owner="runtime/index_builder", summary="后台索引进度（节流 1s）"),

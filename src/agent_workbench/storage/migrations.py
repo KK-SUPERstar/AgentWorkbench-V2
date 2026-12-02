@@ -994,6 +994,27 @@ MIGRATIONS: list[tuple[int, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_cmf_turn ON context_manifests(turn_id, step);
     """),
+    (21, """
+        -- V3.4：群组会话成员快照（会话开始时从 group_members 冻结）+ 编排器运行状态。
+        CREATE TABLE IF NOT EXISTS group_session_members (
+            group_session_id TEXT NOT NULL REFERENCES group_sessions(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            permission TEXT NOT NULL DEFAULT '{}',
+            context_id TEXT NOT NULL,
+            PRIMARY KEY (group_session_id, agent_id)
+        );
+        CREATE TABLE IF NOT EXISTS group_run_state (
+            group_session_id TEXT PRIMARY KEY REFERENCES group_sessions(id) ON DELETE CASCADE,
+            state TEXT NOT NULL DEFAULT 'created',
+            current_round INTEGER NOT NULL DEFAULT 0,
+            next_member TEXT,
+            pending_turn_id TEXT,
+            version INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+    """),
 ]
 
 

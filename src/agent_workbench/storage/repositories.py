@@ -2895,6 +2895,72 @@ class AgentGroupRepository:
         group.updated_at = now
         return group
 
+    # ---- 群组会话成员快照 + 编排器状态（V3.4） --------------------------
+    def snapshot_group_session_members(self, group_session_id: str, rows: list[dict[str, Any]]) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM group_session_members WHERE group_session_id=?", (group_session_id,)
+            )
+            for row in rows:
+                conn.execute(
+                    """
+                    INSERT INTO group_session_members(
+                        group_session_id, agent_id, role, sequence, permission, context_id
+                    ) VALUES (?,?,?,?,?,?)
+                    """,
+                    (
+                        group_session_id, row["agent_id"], row["role"], int(row["sequence"]),
+                        row.get("permission", "{}"), row["context_id"],
+                    ),
+                )
+
+    def snapshot_members(self, group_session_id: str) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM group_session_members WHERE group_session_id=? ORDER BY sequence ASC",
+            (group_session_id,),
+        )
+        return [
+            {
+                "agent_id": r["agent_id"], "role": r["role"],
+                "sequence": int(r["sequence"]), "permission": r["permission"],
+                "context_id": r["context_id"],
+            }
+            for r in rows
+        ]
+
+    def set_run_state(
+        self, group_session_id: str, state: str, *, current_round: int = 0,
+        next_member: str | None = None, pending_turn_id: str | None = None,
+    ) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO group_run_state(
+                    group_session_id, state, current_round, next_member, pending_turn_id, version, updated_at
+                ) VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT(group_session_id) DO UPDATE SET state=excluded.state,
+                    current_round=excluded.current_round, next_member=excluded.next_member,
+                    pending_turn_id=excluded.pending_turn_id, version=group_run_state.version+1,
+                    updated_at=excluded.updated_at
+                """,
+                (group_session_id, state, max(0, int(current_round)), next_member,
+                 pending_turn_id, 1, utc_now()),
+            )
+
+    def get_run_state(self, group_session_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM group_run_state WHERE group_session_id=?", (group_session_id,)
+        )
+        if row is None:
+            return None
+        return {
+            "group_session_id": row["group_session_id"], "state": row["state"],
+            "current_round": int(row["current_round"]),
+            "next_member": row["next_member"], "pending_turn_id": row["pending_turn_id"],
+            "version": int(row["version"]),
+        }
+
+
     def get(self, group_id: str):
         row = self.db.query_one("SELECT * FROM agent_groups WHERE id=?", (group_id,))
         return _agent_group(row) if row else None
