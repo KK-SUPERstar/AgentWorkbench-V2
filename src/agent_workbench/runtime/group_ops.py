@@ -969,11 +969,8 @@ class GroupOpsMixin:
             # 真人用户的会话轮次不是接力的一棒（其消息只落时间线，不跑模型轮次）。
             return
 
-        # 验收通过是终态：即使末位成员这一轮没有产出可公开的正文（空输出），
-        # 也必须立刻收尾，否则群组会停在 verdict=accepted 却继续挂着 active。
-        if group.verdict == "accepted":
-            self._finish_accepted(group)
-            return
+        # 用户不要成员自验终止循环：accepted 不再结束接力——
+        # 循环只由用户停止 / max_rounds / 重试耗尽结束。
         if not output.strip():
             return
         # 插话点名的"额外一棒"是旁支：正常下一棒在同一时刻已经派出去了，
@@ -1012,11 +1009,7 @@ class GroupOpsMixin:
                 "group", None, status="mention_return", group_id=group.id,
                 speaker_session_id=turn.session_id, resume_session_id=resume_target,
             )
-        elif group.verdict == "accepted":
-            # G2：末位成员已提交"验收通过"→ 终止整组，不再把输出转给下一棒。
-            self._finish_accepted(group)
-            return
-
+        # 用户不要成员自验终止：accepted 不结束循环，继续传给下一棒。
         if group.max_rounds > 0 and int(group.round_no or 0) >= group.max_rounds:
             # max_rounds 的语义是"轮次"，delivery_count 是"每跳投递数"，
             # 用后者比会把 3 人组的两跳（≈0.67 轮）当成两轮直接掐断。
