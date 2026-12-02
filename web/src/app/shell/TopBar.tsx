@@ -12,6 +12,7 @@ import { Tooltip } from '../../components/ui/tooltip'
 import { Kbd } from '../../components/ui/page'
 
 const routeTitles: Record<string, string> = {
+  '/console': 'nav.workbench',
   '/workbench': 'nav.workbench',
   '/groups': 'nav.groups',
   '/topology': 'nav.topology',

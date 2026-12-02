@@ -11,6 +11,8 @@ import {
 } from '../../features/scaffold/PlaceholderPages'
 import { GroupsPage } from '../../features/groups/GroupsPage'
 import { WorkbenchPage } from '../../features/workbench/WorkbenchPage'
+import { ConsolePage } from '../../features/console/ConsolePage'
+import { TaskDetailPage } from '../../features/tasks/TaskDetailPage'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 import { TabBar } from './TabBar'
@@ -66,17 +68,19 @@ export function AppShell() {
         {workbench ? <TabBar /> : null}
         <main className={workbench ? 'dot-grid relative min-h-0 flex-1 overflow-hidden' : 'relative min-h-0 flex-1 overflow-hidden'}>
           <Routes>
-            <Route path="/" element={<Navigate to="/workbench" replace />} />
-            <Route path="/workbench" element={<WorkbenchPage />} />
+            <Route path="/" element={<Navigate to="/console" replace />} />
+            <Route path="/console" element={<ConsolePage />} />
+            <Route path="/workbench" element={<Navigate to="/console" replace />} />
             <Route path="/workbench/:sessionId" element={<WorkbenchPage />} />
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/groups/:groupId" element={<GroupsPage />} />
             <Route path="/topology" element={<TopologyPage />} />
             <Route path="/tasks" element={<TasksPage />} />
+            <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
             <Route path="/supervision" element={<SupervisionPage />} />
             <Route path="/memory" element={<MemoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/workbench" replace />} />
+            <Route path="*" element={<Navigate to="/console" replace />} />
           </Routes>
         </main>
         <StatusBar />
