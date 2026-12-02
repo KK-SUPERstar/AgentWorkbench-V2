@@ -164,7 +164,7 @@ export function GroupComposer({
                       className={cn(
                         'flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors',
                         mode === 'interrupt'
-                          ? 'bg-danger text-white'
+                          ? 'bg-danger text-[#1a0500]'
                           : 'text-fg-muted hover:text-fg',
                       )}
                     >

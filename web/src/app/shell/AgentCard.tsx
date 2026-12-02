@@ -7,12 +7,12 @@ import { useT } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 
 const AVATAR_COLORS = [
-  'bg-green-500/20 text-green-400',
-  'bg-blue-500/20 text-blue-400',
-  'bg-purple-500/20 text-purple-400',
-  'bg-orange-500/20 text-orange-400',
-  'bg-pink-500/20 text-pink-400',
-  'bg-cyan-500/20 text-cyan-400',
+  'bg-green-500/30 text-green-300',
+  'bg-blue-500/30 text-blue-300',
+  'bg-purple-500/30 text-purple-300',
+  'bg-orange-500/30 text-orange-300',
+  'bg-pink-500/30 text-pink-300',
+  'bg-cyan-500/30 text-cyan-300',
 ]
 
 function avatarColor(name: string): string {
