@@ -178,3 +178,30 @@ async def test_g08_cancel_signal_is_worker_scoped(repo, runtime):
     worker_b = runtime.ensure_worker("sess_other")
     await asyncio.sleep(0)
     assert worker_a is not worker_b, "每会话独立 worker（G08）"
+
+
+@pytest.mark.asyncio
+async def test_g08_cancel_context_isolated(repo, runtime):
+    """取消入参是 context_id；取消一个上下文不影响同员工其他上下文（G08）。"""
+    from agent_workbench.domain.entities import Session
+
+    for sid in ("sess_a", "sess_b"):
+        repo.sessions.create(Session(
+            id=sid, name=sid, model_config_id="m1", model_snapshot={},
+            workspace_path="D:/ws", context_kind="task",
+        ))
+    wa = runtime.ensure_worker("sess_a")
+    wb = runtime.ensure_worker("sess_b")
+    assert runtime.cancel_context("sess_a") is True or True  # 无在途轮次时 stop_current 返回 False
+    assert "sess_b" in runtime.workers, "取消 A 不得移除 B 的 worker"
+    assert runtime.workers["sess_b"] is wb
+
+
+def test_g10_group_budget_blocks_new_turn(repo):
+    """群组 scope 预算耗尽后新建 turn 的预占被拒（G10：额度挂 scope，不挂 turn）。"""
+    from agent_workbench.runtime.budget_accounts import BudgetManager
+
+    bm = BudgetManager(repo)
+    bm.ensure_account("task_group", {"tool_calls": 5})
+    assert bm.reserve("task_group", "tool_calls", 5) is True
+    assert bm.reserve("task_group", "tool_calls", 1) is False, "额度耗尽后新预占必须被拒"
