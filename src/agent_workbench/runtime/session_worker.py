@@ -102,7 +102,7 @@ class SessionWorker:
         self._turn_tool_calls = 0
         self._turn_tool_names: list[str] = []
         self._budget_stop = False
-        # H1 interrupt/error state, reset per turn.
+        # H1 中断/错误状态，每轮重置。
         self._partial_text: list[str] = []
         self._finalized_turn_ids: set[str] = set()
         self._guard: ExecutionGuard | None = None
@@ -112,11 +112,10 @@ class SessionWorker:
         self._control_paused = False
         self._current_api_key: str | None = None
         self._current_model_config: Any | None = None
-        # R2.4: Turn / Session 状态的唯一写入者。
+        # R2.4/R2.5: Turn/Session 状态唯一写入者 + adapter 装配循环。
         self._lifecycle = TurnLifecycle(self)
-        # R2.5: adapter 装配 + 模型/工具循环。
         self._pipeline = ExecutionPipeline(self, self._lifecycle)
-        # P1 #1: 系统消息（NOTE）写入失败计数，供观测与告警。
+        # P1 #1: NOTE 写入失败计数。
         self._note_write_failures = 0
 
     @property

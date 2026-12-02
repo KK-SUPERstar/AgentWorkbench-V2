@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Any
 
 from agent_workbench.application.service_base import ServiceBase
-from agent_workbench.domain.entities import Task, utc_now
+from agent_workbench.domain.entities import BudgetEvent, Task, utc_now
 from agent_workbench.utils.ids import new_id
+
+
 
 
 class TaskService(ServiceBase):
@@ -63,6 +65,54 @@ class TaskService(ServiceBase):
 
     def task_budget_events(self, task_id: str):
         return self.repo.budget.list(task_id)
+
+    # -- Execution Control Plane API（H4） ------------------------------------
+    def task_budget_snapshot(self, task_id: str):
+        """预算账户 DTO（前端不得自行推算余额）。"""
+        return self.runtime.budget_accounts.snapshot(task_id)
+
+    def task_execution_control(self, task_id: str):
+        """执行控制状态：控制状态 + 最新检查点 + 可恢复性。"""
+        task = self.get_task(task_id)
+        if task is None:
+            return None
+        base = self.repo.harness.execution_control(task)
+        base.update({
+            "supervisor_status": "available" if self.runtime.supervisor.assess is not None else "unavailable",
+            "resumable": task.status == "paused",
+            "updated_at": task.updated_at,
+        })
+        return base
+
+    def task_checkpoints(self, task_id: str, limit: int = 20):
+        return self.repo.harness.checkpoints(task_id, limit)
+
+    def create_budget_request(self, task_id: str, requested: dict[str, float], reason: str = "") -> dict:
+        """Supervisor 提交预算申请（不自批；决策由 PolicyDecisionEngine）。"""
+        return self.runtime.supervisor.request_budget(task_id, requested)
+
+    def list_budget_requests(self, task_id: str, limit: int = 20):
+        return self.repo.harness.budget_requests(task_id, limit)
+
+    def decide_budget_request(
+        self, task_id: str, request_id: str, decision: str, reason: str,
+    ) -> dict:
+        """人工/控制器审批（权限与 Supervisor 自动申请区分：actor=user）。"""
+        task = self.get_task(task_id)
+        if task is None:
+            raise KeyError("任务不存在")
+        grant = self.runtime.budget_accounts.decide_grant(
+            request_id, decision, {}, reason,
+        )
+        if grant is None:
+            raise KeyError("预算申请不存在")
+        self.repo.budget.add(
+            BudgetEvent(
+                id=new_id("bev"), task_id=task_id, kind=f"grant_{decision}",
+                limit_value=-1, observed_value=-1, action=decision, note=reason,
+            )
+        )
+        return grant
 
     def tasks_needing_recovery(self):
         return [

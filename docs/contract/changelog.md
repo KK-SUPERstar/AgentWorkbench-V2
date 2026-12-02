@@ -114,3 +114,16 @@
   与既有 SupervisorService（告警/问答）职责分离，文件 supervisor_integration.py。
 - 前端适配：无（增量；决策/申请经 H4 API 暴露）。
 - 测试：tests/test_policy_supervisor_h2.py 6/6；全量 535 passed；门禁 PASS。
+
+## 14. Execution Control Plane H4（前端契约交付）
+
+- REST 路由【新增】：GET /tasks/{id}/budget（账户 DTO）、GET /tasks/{id}/execution-control、
+  GET /tasks/{id}/checkpoints、POST/GET /tasks/{id}/budget-requests、
+  POST .../budget-requests/{rid}/approve|reject（与 Supervisor 自动申请分权）。
+- OpenAPI：api/openapi/execution-control.yaml（8 路径 + 9 schema，与实现一致）。
+- TypeScript DTO：shared/contracts/execution-control.ts（枚举稳定/nullable 区分）。
+- 事件协议 + 接入指南 + Mock：docs/harness/EXECUTION-CONTROL-EVENTS.md
+  （execution/budget/progress/guard/supervisor 事件、断线重连补拉、状态枚举、11 个 mock 场景）。
+- H3（动态策略）：策略版本化由 policy_version + 审批流承载（H1.2/H2 已实现），
+  Agent 级预算隔离由账户 scope（task/agent）承载；无需独立重构。
+- 前端适配：零改动继续运行；新契约为纯增量。

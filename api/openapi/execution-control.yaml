@@ -1,0 +1,217 @@
+openapi: 3.0.3
+info:
+  title: AgentWorkbench Execution Control Plane API
+  version: 1.0.0
+  description: 执行控制平面契约（Execution Control Plane）。预算/检查点/恢复/Supervisor 审批。
+servers:
+  - url: /api
+    variables:
+      token: {default: "Bearer {{API_TOKEN}}"}
+security:
+  - bearerAuth: []
+paths:
+  /harness/execution-control/policy:
+    get:
+      summary: 读取执行控制策略（enabled/policy_version/thresholds/hard_limits/loop_detection）
+      responses:
+        "200": {description: 策略快照}
+        "422": {$ref: "#/components/responses/Validation"}
+  /tasks/{task_id}/budget:
+    get:
+      summary: Task 预算账户 DTO（单位/已用/预留/可用；前端不得推算）
+      parameters:
+        - {name: task_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: 预算快照
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaskBudgetSnapshot"}
+        "404": {description: 无账户}
+  /tasks/{task_id}/execution-control:
+    get:
+      summary: 执行控制状态（control_status/最新检查点/可恢复性）
+      parameters:
+        - {name: task_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: 控制状态
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ExecutionControlStatus"}
+  /tasks/{task_id}/checkpoints:
+    get:
+      summary: 检查点列表（不含内部快照内容）
+      parameters:
+        - {name: task_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: 检查点列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/ExecutionCheckpoint"}
+  /tasks/{task_id}/budget-requests:
+    post:
+      summary: Supervisor 提交预算申请（带证据；不自批）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requested]
+              properties:
+                requested:
+                  type: object
+                  description: {type: string, description: "{dimension: amount}"}
+                reason: {type: string}
+      responses:
+        "200":
+          description: 申请 + 控制器决策
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetDecisionEnvelope"}
+    get:
+      summary: 预算申请历史
+      parameters:
+        - {name: task_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: 申请列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/BudgetRequest"}
+  /tasks/{task_id}/budget-requests/{request_id}/approve:
+    post:
+      summary: 人工批准（权限与 Supervisor 自动申请区分）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {reason: {type: string}}
+      responses:
+        "200": {description: 批准后的申请}
+  /tasks/{task_id}/budget-requests/{request_id}/reject:
+    post:
+      summary: 人工拒绝
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {reason: {type: string}}
+      responses:
+        "200": {description: 拒绝后的申请}
+  /tasks/{task_id}/resume:
+    post:
+      summary: 恢复任务（幂等；原 Task ID 不变，新 Worker 续跑）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                budget_action: {type: string, description: "extend|remove|cancel"}
+                budget_percent: {type: integer, minimum: 1, maximum: 200}
+                checkpoint_id: {type: string}
+                resume_reason: {type: string}
+      responses:
+        "200": {description: 恢复后的 Task}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  responses:
+    Validation:
+      description: 参数校验失败（422 {"detail": [...]})
+  schemas:
+    BudgetDimension:
+      type: object
+      properties:
+        unit: {type: string, description: "count|tokens|seconds|ms|slots"}
+        hard_cap: {type: number}
+        consumed: {type: number}
+        reserved: {type: number}
+        available: {type: number}
+    TaskBudgetSnapshot:
+      type: object
+      properties:
+        task_id: {type: string}
+        budget_status: {type: string, enum: [healthy, warning, exhausted]}
+        policy_version: {type: integer}
+        dimensions:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/BudgetDimension"}
+        initial_grant: {type: object}
+        extension_grant: {type: object}
+        hard_cap: {type: object}
+    ExecutionCheckpoint:
+      type: object
+      properties:
+        checkpoint_id: {type: string}
+        task_id: {type: string}
+        created_at: {type: string, format: date-time}
+        reason: {type: string}
+        restorable: {type: boolean}
+        checksum: {type: string}
+        policy_version: {type: integer}
+        recovery_status: {type: string, enum: [pending, restoring, restored, failed]}
+    ExecutionControlStatus:
+      type: object
+      properties:
+        task_id: {type: string}
+        execution_status: {type: string, description: "既有 Task.status（draft/running/paused/...）"}
+        control_status: {type: string, nullable, enum: [paused_budget, paused_review, running, null]}
+        pause_reason: {type: string, nullable}
+        latest_checkpoint_id: {type: string, nullable}
+        supervisor_status: {type: string, enum: [available, unavailable]}
+        resumable: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    BudgetRequest:
+      type: object
+      properties:
+        id: {type: string}
+        task_id: {type: string}
+        requested_budget: {type: object}
+        approved_budget: {type: object}
+        decision: {type: string, enum: [pending, approve, partial_approve, reject, deny]}
+        reason: {type: string}
+        evidence_refs: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        decided_at: {type: string, format: date-time, nullable}
+    BudgetDecisionEnvelope:
+      type: object
+      properties:
+        progress: {$ref: "#/components/schemas/ProgressSnapshot"}
+        grant: {$ref: "#/components/schemas/BudgetRequest"}
+        decision:
+          type: object
+          properties:
+            decision: {type: string, enum: [allow, warn, review, approve, partial_approve, reject, checkpoint_pause, deny]}
+            reason: {type: string}
+            evidence_refs: {type: array, items: {type: string}}
+        reason: {type: string}
+    ProgressSnapshot:
+      type: object
+      properties:
+        task_id: {type: string}
+        status: {type: string, enum: [advancing, stalled, blocked, regressing, unknown]}
+        reason: {type: string}
+        evidence:
+          type: object
+          properties:
+            tool_calls: {type: integer}
+            tool_success: {type: integer}
+            test_failures: {type: integer}
+            test_passes: {type: integer}
+            workspace_changed: {type: boolean}

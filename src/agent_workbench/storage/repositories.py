@@ -30,6 +30,18 @@ from agent_workbench.utils.ids import new_id
 from agent_workbench.utils.redact import redact_obj
 
 
+
+
+def _grant(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"], "task_id": row["task_id"],
+        "requested_budget": _loads(row["requested_budget"], {}),
+        "approved_budget": _loads(row["approved_budget"], {}),
+        "decision": row["decision"], "reason": row["reason"],
+        "evidence_refs": _loads(row["evidence_refs"], []),
+        "created_at": row["created_at"], "decided_at": row["decided_at"],
+    }
+
 def _loads(value: str | None, default: Any) -> Any:
     if not value:
         return default
@@ -2533,6 +2545,53 @@ class HarnessRepository:
 
     def __init__(self, db: Database):
         self.db = db
+
+    def execution_control(self, task: Task) -> dict[str, Any] | None:
+        """控制状态 + 最新检查点（不泄内部快照内容）。"""
+        cp_id = (task.progress or {}).get("control_checkpoint")
+        checkpoint = None
+        if cp_id:
+            row = self.db.query_one(
+                "SELECT id, reason, at FROM harness_checkpoints WHERE id=?",
+                (cp_id,),
+            )
+            if row is not None:
+                checkpoint = {
+                    "checkpoint_id": row["id"], "created_at": row["at"],
+                    "reason": row["reason"] or "", "restorable": True,
+                    "checksum": "", "policy_version": 1, "recovery_status": "pending",
+                }
+        return {
+            "task_id": task.id,
+            "execution_status": task.status,
+            "control_status": (task.progress or {}).get("control_status"),
+            "pause_reason": (task.progress or {}).get("control_reason"),
+            "latest_checkpoint_id": cp_id or None,
+            "checkpoint": checkpoint,
+        }
+
+    def checkpoints(self, task_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT id, reason, at FROM harness_checkpoints "
+            "WHERE task_id=? ORDER BY rowid DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [
+            {
+                "checkpoint_id": r["id"], "task_id": task_id,
+                "created_at": r["at"], "reason": r["reason"] or "",
+                "restorable": True, "checksum": "", "policy_version": 1,
+                "recovery_status": "pending",
+            }
+            for r in rows
+        ]
+
+    def budget_requests(self, task_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.db.query(
+            "SELECT * FROM harness_budget_grants WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
+            (task_id, max(1, int(limit))),
+        )
+        return [_grant(r) for r in rows]
 
     def record_guard_event(
         self,
