@@ -103,3 +103,14 @@
 - 前端适配：无（增量；snapshot 为增量 API，H4 提供 OpenAPI）。
 - 测试：tests/test_budget_accounts_h12.py 6/6（并发预留/结算/耗尽/审批扩容/进展评估）；
   全量 529 passed；门禁 PASS（control_plane mixin 抽出后 manager 489 行）。
+
+## 13. Execution Control Plane H2（Supervisor 接入 + PolicyDecisionEngine）
+
+- PolicyDecisionEngine【新增】：统一决策 allow/warn/review/approve/partial_approve/reject/
+  checkpoint_pause/deny；每条决策带原因/Task/Agent/账户/策略版本/决策时间/证据引用；
+  硬上限不可绕（越界申请一律 deny；partial_approve 按头寸缩减）。
+- SupervisorIntegration【新增】：只评估+申请（不自批不自改硬上限）；assessor 可注入
+  （None=不可用 → 抛 SupervisorUnavailableError，绝不默认批准）；自身成本计入监督账本。
+  与既有 SupervisorService（告警/问答）职责分离，文件 supervisor_integration.py。
+- 前端适配：无（增量；决策/申请经 H4 API 暴露）。
+- 测试：tests/test_policy_supervisor_h2.py 6/6；全量 535 passed；门禁 PASS。

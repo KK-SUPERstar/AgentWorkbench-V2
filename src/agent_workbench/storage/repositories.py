@@ -1584,7 +1584,7 @@ class BudgetRepository:
 
     def reserve(
         self, account_id: str, dimension: str, amount: float,
-        *, event_idem: str | None = None,
+        *, event_idem: str | None = None, task_id: str | None = None,
     ) -> bool:
         """原子预留：consumed+reserved 超 hard_cap 即拒绝（事务化，并发安全）。"""
         with self.db.transaction() as conn:
@@ -1613,7 +1613,7 @@ class BudgetRepository:
                         idempotency_key, created_at
                     ) VALUES (?,?,?,?,?,?,?,?)
                     """,
-                    (new_id("hbe"), None, dimension, float(amount), "reserve",
+                    (new_id("hbe"), task_id, dimension, float(amount), "reserve",
                      "estimated", event_idem, utc_now()),
                 )
         return True

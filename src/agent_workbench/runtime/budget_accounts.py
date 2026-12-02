@@ -31,10 +31,12 @@ class BudgetManager:
         cap = {**DEFAULT_DIMENSIONS, **(hard_cap or {})}
         return self.repo.budget.open_account("task", task_id, cap)
 
-    def reserve(self, task_id: str, dimension: str, amount: float) -> bool:
+    def reserve(self, task_id: str, dimension: str, amount: float, *, event_idem: str | None = None) -> bool:
         """原子预留：账户不存在先开立；超额返回 False（调用方停接新工作）。"""
         account = self.ensure_account(task_id)
-        return self.repo.budget.reserve(account["id"], dimension, float(amount))
+        return self.repo.budget.reserve(
+            account["id"], dimension, float(amount), event_idem=event_idem, task_id=task_id,
+        )
 
     def settle(self, task_id: str, dimension: str, amount: float) -> bool:
         account = self.get_account(task_id)

@@ -79,6 +79,12 @@ class RuntimeManager(
         from agent_workbench.runtime.progress import ProgressEvaluator
         self.budget_accounts = BudgetManager(repo)
         self.progress = ProgressEvaluator(repo)
+        from agent_workbench.runtime.policy_engine import PolicyDecisionEngine
+        from agent_workbench.runtime.supervisor_integration import SupervisorIntegration
+        self.policy_engine = PolicyDecisionEngine()
+        self.supervisor = SupervisorIntegration(
+            repo, self.budget_accounts, self.progress, self.policy_engine,
+        )
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.deleting_sessions = {
             row["session_id"] for row in repo.db.query(
