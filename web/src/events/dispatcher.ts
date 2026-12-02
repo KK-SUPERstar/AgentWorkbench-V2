@@ -161,6 +161,7 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
           stdout: asString(tool.stdout) ?? null,
         }
         if (liveTool.callId) store().upsertLiveTool(sessionId, liveTool)
+        invalidate(qk.events(sessionId), 150)
         break
       }
       case 'turn_finished': {

@@ -1,41 +1,100 @@
-import { Send, Square } from 'lucide-react'
-import { useRef, useState } from 'react'
+import {
+  ClipboardPaste,
+  FileText,
+  FolderOpen,
+  History,
+  Link2,
+  Paperclip,
+  Send,
+  Square,
+  X,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../api/client'
 import { api } from '../../api/endpoints'
 import { useT } from '../../lib/i18n'
+import { shortId, truncate } from '../../lib/utils'
 import { useAppStore } from '../../stores/app'
 import { Button } from '../../components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/menu'
 import { Textarea } from '../../components/ui/input'
+import { ComposerReferenceDialog, type ReferenceDialogMode } from './ComposerReferenceDialog'
+import { composeMessage, referenceId, type ComposerReference, type ReferenceKind } from './composer-refs'
+
+const MAX_HEIGHT = 168
+const MIN_HEIGHT = 44
+
+function ReferenceIcon({ kind }: { kind: ReferenceKind }) {
+  if (kind === 'workspace') return <FileText size={12} />
+  if (kind === 'session') return <History size={12} />
+  if (kind === 'url') return <Link2 size={12} />
+  return <ClipboardPaste size={12} />
+}
 
 export function Composer({ sessionId, running }: { sessionId: string; running: boolean }) {
   const t = useT()
   const queryClient = useQueryClient()
   const pushToast = useAppStore((state) => state.pushToast)
   const workspaceRequired = useAppStore((state) => state.workspacePrompt?.sessionId === sessionId)
+  const session = useAppStore((state) => state.sessions.find((item) => item.id === sessionId))
   const [text, setText] = useState('')
+  const [references, setReferences] = useState<ComposerReference[]>([])
+  const [picker, setPicker] = useState<ReferenceDialogMode | null>(null)
   const [sending, setSending] = useState(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    const element = areaRef.current
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${Math.min(Math.max(element.scrollHeight, MIN_HEIGHT), MAX_HEIGHT)}px`
+  }, [text])
+
+  const addReference = (reference: ComposerReference) => {
+    setReferences((current) =>
+      current.some((item) => item.id === reference.id) ? current : [...current, reference],
+    )
+  }
+
+  const addClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.readText) throw new Error('unavailable')
+      const clipboard = (await navigator.clipboard.readText()).trim()
+      if (!clipboard) {
+        pushToast({ kind: 'info', title: t('composer.clipboard.empty') })
+        return
+      }
+      const value = clipboard.slice(0, 4_000)
+      addReference({
+        id: referenceId('clipboard', value),
+        kind: 'clipboard',
+        label: truncate(clipboard.replace(/\s+/g, ' '), 42),
+        value,
+        detail: t('composer.clipboard.chars', { count: clipboard.length }),
+      })
+    } catch {
+      pushToast({ kind: 'error', title: t('composer.clipboard.denied') })
+    }
+  }
 
   const send = async () => {
     const content = text.trim()
     if (!content || sending) return
     setSending(true)
     try {
-      try {
-        await api.sendConversationMessage(`direct:${sessionId}`, { content })
-      } catch (error) {
-        // Older backends only expose the legacy session message route.
-        if (
-          error instanceof ApiError &&
-          (error.status === 404 || error.status === 405 || error.status === 501)
-        ) {
-          await api.sendMessage(sessionId, content)
-        } else {
-          throw error
-        }
-      }
+      const payload = composeMessage(content, references, t)
+      // Direct sessions deliver through the session route; the unified
+      // conversation route is reserved for group conversations.
+      await api.sendMessage(sessionId, payload)
       setText('')
+      setReferences([])
       await queryClient.invalidateQueries({ queryKey: ['messages', `direct:${sessionId}`] })
       await queryClient.invalidateQueries({ queryKey: ['context', sessionId] })
       await queryClient.invalidateQueries({ queryKey: ['sessions'] })
@@ -63,12 +122,41 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
   return (
     <div className="shrink-0 border-t border-border bg-[var(--canvas)] px-4 py-3">
       <div className="mx-auto max-w-[880px]">
+        {references.length > 0 ? (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {references.map((reference) => (
+              <span
+                key={reference.id}
+                className="flex max-w-[280px] items-center gap-1.5 rounded-md border border-border bg-surface-2 py-1 pl-2 pr-1 text-[11px] text-fg-muted"
+              >
+                <span className="shrink-0 text-fg-subtle">
+                  <ReferenceIcon kind={reference.kind} />
+                </span>
+                <span className="min-w-0 truncate" title={reference.value}>
+                  {reference.label}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${t('composer.refRemove')} ${reference.label}`}
+                  onClick={() =>
+                    setReferences((current) => current.filter((item) => item.id !== reference.id))
+                  }
+                  className="flex size-4 shrink-0 items-center justify-center rounded text-fg-subtle hover:bg-surface-3 hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--border-focus)]"
+                >
+                  <X size={10} />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
         <div className="rounded-xl border border-border bg-surface-1 p-2 shadow-[var(--shadow-1)] focus-within:border-[var(--border-focus)]/60">
           <Textarea
             ref={areaRef}
             value={text}
-            rows={2}
+            rows={1}
             placeholder={workspaceRequired ? t('composer.hint.workspace') : t('composer.placeholder')}
+            aria-label={t('composer.placeholder')}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -76,14 +164,45 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
                 void send()
               }
             }}
-            className="max-h-[168px] min-h-[44px] resize-none border-0 bg-transparent px-1.5 py-1 focus:ring-0"
+            style={{ height: MIN_HEIGHT }}
+            className="resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1 text-[var(--font-size-base)] leading-relaxed focus:ring-0"
             disabled={sending}
           />
           <div className="flex items-center justify-between gap-2 px-1 pb-0.5 pt-1">
-            <div className="min-w-0 truncate text-[10px] text-fg-subtle">
-              {running ? t('composer.hint.running') : `${sessionId} · ${t('app.tagline')}`}
+            <div className="flex min-w-0 items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t('composer.attach')}
+                    title={t('composer.attach')}
+                  >
+                    <Paperclip />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-[220px]">
+                  <DropdownMenuLabel>{t('composer.attach.menu')}</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => setPicker('workspace')}>
+                    <FolderOpen /> {t('composer.attach.workspace')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setPicker('session')}>
+                    <History /> {t('composer.attach.session')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setPicker('url')}>
+                    <Link2 /> {t('composer.attach.url')}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void addClipboard()}>
+                    <ClipboardPaste /> {t('composer.attach.clipboard')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <span className="min-w-0 truncate text-[10px] text-fg-subtle">
+                {running ? t('composer.hint.running') : `${shortId(sessionId, 12)} · ${t('app.tagline')}`}
+              </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               {running ? (
                 <Button size="sm" variant="outline" onClick={() => void stop()}>
                   <Square className="fill-current" /> {t('composer.stop')}
@@ -96,6 +215,19 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
           </div>
         </div>
       </div>
+
+      {picker ? (
+        <ComposerReferenceDialog
+          key={picker}
+          mode={picker}
+          open
+          workspacePath={session?.workspace_path}
+          onOpenChange={(open) => {
+            if (!open) setPicker(null)
+          }}
+          onCreate={addReference}
+        />
+      ) : null}
     </div>
   )
 }

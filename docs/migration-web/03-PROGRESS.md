@@ -74,9 +74,33 @@
   - 全新数据目录没有模型配置时，后端按契约拒绝创建会话；当前由对话框原样展示后端错误，模型管理 UI 在 S8 补齐前需先通过 API/设置配置模型。
   - 诊断日志分类为固定下拉（comm/process/agent/tool/perf/audit/crash），暂不支持自定义类别。
 
-## S4 — 工作台
+## S4 — 工作台会话流（2026-12-02）
 
-（待填）
+- 分支：`feature/web-frontend`；无后端改动，全部走既有 REST/WS。
+- 会话流：
+  - `MessageTimeline` 基于 TanStack Virtual 动态测高；粘底阈值 80px，向上滚动到 120px 触发游标分页（`limit=60&before=`），前插旧页时按 `scrollHeight` 差值保持阅读锚点；流式增量与页面高度变化时不打断回读。
+  - 离开底部后显示“回到最新/有新消息”，点击恢复粘底；显式跳转时取消待恢复的旧页锚点，旧页返回若已在底部则继续跟随尾部（修复下方记录的竞态）。
+  - 实时层 `buildTimeline` 合并持久化消息、执行事件与 WS 流式文本：`tool_call/tool_result` 按 `call_id` 合并为可折叠工具卡；`command/file_change/test_result` 生成命令、差异与测试结果卡；live 文本与已落库助手消息按内容去重。
+  - Markdown 使用 react-markdown + GFM + highlight.js，外链 `target=_blank`，代码块提供真实剪贴板复制；消息详情对话框读取 `GET /messages/{id}`，展示发送方/序号/状态/投递记录/元数据，失败或 uncertain 可 `POST /messages/{id}/retry`。
+  - Composer 自适应高度（44–168px）、Enter 发送 / Shift+Enter 换行、运行中停止；支持工作区目录、会话、URL、剪贴板四类引用（工作区浏览走 `GET /system/fs/dirs`，仅目录只读）。
+  - 直聊发送固定走 `POST /sessions/{id}/messages`（与 Flutter 语义一致），统一会话路由保留给群组。
+- 真实浏览器验收（端口 8899，独立数据目录，`artifacts/web/s4-timeline.png`）：
+  - Playwright `e2e/timeline.spec.ts`：1 passed（59.2s）。使用本地 fake OpenAI 流式夹具（真实 Pydantic AI runtime / SessionWorker / WS / SQLite，不访问外部供应商；真实供应商调用在 S9）。
+  - 覆盖：真实流式增量出现 → 最终文本落库；`list_files` 工具卡展开参数/结果；消息详情无投递记录；Markdown 粗体与代码高亮、复制写入剪贴板；API 连发 31 轮后消息数 ≥66；刷新后历史由 REST 重建；滚动顶部发出 `before=` 游标请求；回到最新后最新消息可见；再次回顶仍可读到最早消息。
+  - 断言 `apiFailures` 与 `consoleErrors` 均为空（含 WS 排除项外的全部控制台错误）。
+  - 清理按“会话 → 隐式 Agent → 模型”顺序执行。
+- 门禁（本地实测）：
+  - `npm run typecheck` 通过；`npm run lint` 0 error / 0 warning。
+  - `npm run test`：6 个测试文件 / 32 个用例通过（新增 timeline 合并 10 例、composer 引用 3 例）。
+  - `npm run build`：JS 1,000.94 kB（gzip 308.28 kB）、CSS 51.14 kB（gzip 12.58 kB）。
+- 修复记录：
+  - 刷新后选中路由指向已删除会话时，首屏在会话列表返回前请求 `direct:*` 会话导致 404 爆发；`conversationId` 改为仅在会话列表命中后生成。
+  - 点击“回到最新”与在途旧页返回竞争：锚点恢复把 `scrollTop` 拉回旧位置（实测 718px），而按钮已隐藏；跳转时清空锚点，旧页前插时若 `atBottom` 为真则继续贴底。
+  - 直聊首条消息先打统一会话路由得到 404 再回退 legacy，产生无谓失败请求；改为直聊固定走 legacy 会话路由。
+- 已知边界 / 风险：
+  - JS 单包约 1.0 MB（gzip 308 kB），Markdown/高亮依赖占主要增量；路由级拆包留到 S6/S8 页面齐备后统一处理。
+  - 后端启动时缓存 `web/dist/index.html`，重建前端后需重启后端（S3 已知，本轮实际再次遇到）。
+  - 附件仍为前端引用（工作区/会话/URL/剪贴板文本），后端暂无文件上传 API。
 
 ## S5 — 群组
 

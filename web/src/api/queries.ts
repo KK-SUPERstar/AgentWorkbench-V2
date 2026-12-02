@@ -13,6 +13,7 @@ export const qk = {
   session: (id: string) => ['session', id] as const,
   context: (id: string) => ['context', id] as const,
   messages: (conversationId: string) => ['messages', conversationId] as const,
+  messageDetail: (messageId: string) => ['message-detail', messageId] as const,
   metrics: (id: string) => ['metrics', id] as const,
   index: (id: string) => ['index', id] as const,
   errors: (id: string) => ['errors', id] as const,
