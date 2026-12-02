@@ -965,6 +965,35 @@ MIGRATIONS: list[tuple[int, str]] = [
         ALTER TABLE agents ADD COLUMN skill_ids_json TEXT NOT NULL DEFAULT '[]';
         ALTER TABLE agents ADD COLUMN default_budget_policy_json TEXT NOT NULL DEFAULT '{}';
     """),
+    (19, """
+        -- V3.3：SDK 原生会话绑定（G07）——native id 按 context 隔离，不跨 context 复用。
+        CREATE TABLE IF NOT EXISTS sdk_bindings (
+            id TEXT PRIMARY KEY,
+            context_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            adapter_id TEXT NOT NULL,
+            native_session_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (context_id, adapter_id),
+            UNIQUE (adapter_id, native_session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sdk_context ON sdk_bindings(context_id);
+    """),
+    (20, """
+        -- V3.3：Context Manifest——每次模型请求落库，运行时断言隔离（G06）。
+        CREATE TABLE IF NOT EXISTS context_manifests (
+            id TEXT PRIMARY KEY,
+            turn_id TEXT NOT NULL,
+            step INTEGER NOT NULL,
+            source_message_ids_json TEXT NOT NULL DEFAULT '[]',
+            source_conversation_ids_json TEXT NOT NULL DEFAULT '[]',
+            native_session_id TEXT NOT NULL,
+            adapter_id TEXT NOT NULL DEFAULT 'pydantic_ai',
+            context_session_id TEXT NOT NULL,
+            recorded_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_cmf_turn ON context_manifests(turn_id, step);
+    """),
 ]
 
 

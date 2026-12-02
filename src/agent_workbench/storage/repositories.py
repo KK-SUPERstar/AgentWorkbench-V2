@@ -2605,6 +2605,26 @@ class HarnessRepository:
         )
         return [_grant(r) for r in rows]
 
+    def record_manifest(self, manifest: dict[str, Any]) -> None:
+        import json as _json
+
+        self.db.execute(
+            """
+            INSERT INTO context_manifests(
+                id, turn_id, step, source_message_ids_json,
+                source_conversation_ids_json, native_session_id, adapter_id,
+                context_session_id, recorded_at
+            ) VALUES (?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                manifest["manifest_id"], manifest["turn_id"], int(manifest["step"]),
+                _json.dumps(manifest["source_message_ids"], ensure_ascii=False),
+                _json.dumps(manifest["source_conversation_ids"], ensure_ascii=False),
+                manifest["native_session_id"], manifest.get("adapter_id", "pydantic_ai"),
+                manifest["context_session_id"], manifest["recorded_at"],
+            ),
+        )
+
     def record_guard_event(
         self,
         *,
@@ -3088,6 +3108,40 @@ def _group_session(row: sqlite3.Row):
     )
 
 
+class SdkBindingRepository:
+    """SDK 原生会话绑定（G07）：native id 按 context 隔离。"""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def bind(
+        self, context_id: str, session_id: str, adapter_id: str, native_session_id: str,
+    ) -> dict[str, Any]:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO sdk_bindings(id, context_id, session_id, adapter_id, native_session_id, created_at)
+                VALUES (?,?,?,?,?,?)
+                ON CONFLICT(context_id, adapter_id) DO UPDATE SET native_session_id=excluded.native_session_id
+                """,
+                (new_id("sdb"), context_id, session_id, adapter_id, native_session_id, utc_now()),
+            )
+        return self.get(context_id, adapter_id) or {}
+
+    def get(self, context_id: str, adapter_id: str) -> dict[str, Any] | None:
+        row = self.db.query_one(
+            "SELECT * FROM sdk_bindings WHERE context_id=? AND adapter_id=?",
+            (context_id, adapter_id),
+        )
+        if row is None:
+            return None
+        return {
+            "id": row["id"], "context_id": row["context_id"],
+            "session_id": row["session_id"], "adapter_id": row["adapter_id"],
+            "native_session_id": row["native_session_id"],
+        }
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -3116,5 +3170,6 @@ class Repository:
         self.memory = MemoryRepository(db)
         self.turn_errors = TurnErrorRepository(db)
         self.harness = HarnessRepository(db)
+        self.sdk_bindings = SdkBindingRepository(db)
         self.session_deletions = SessionDeletionRepository(db)
 
