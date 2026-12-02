@@ -222,7 +222,7 @@ class CollaborationService(ServiceBase):
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
-        handoff: str = "task",
+        handoff: str = "message",
         budget: dict[str, Any] | None = None,
     ):
         return await self.runtime.create_group(

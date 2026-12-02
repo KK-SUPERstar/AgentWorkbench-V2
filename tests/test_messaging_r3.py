@@ -78,7 +78,7 @@ class _FakeWorker:
 async def _group(manager: RuntimeManager, members=("s0", "s1")):
     return await manager.create_group(
         name="MSG 群", objective="x", member_session_ids=list(members),
-        roles={"s0": "user"},
+        roles={"s0": "user"}, handoff="task",
     )
 
 

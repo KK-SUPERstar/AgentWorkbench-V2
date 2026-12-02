@@ -78,6 +78,24 @@ def _deliveries(repo, group):
 
 
 @pytest.mark.asyncio
+async def test_new_group_defaults_to_conversational_handoff(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await manager.create_group(
+            name="默认聊天群",
+            objective="",
+            member_session_ids=["s_user", "s_a", "s_b"],
+            roles={"s_user": "user"},
+        )
+        assert group.handoff == "message"
+        assert _deliveries(repo, group) == [], "聊天群创建后应等待用户首条消息"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_group_create_and_deterministic_relay(tmp_path):
     repo = _repo(tmp_path)
     _sessions(repo)

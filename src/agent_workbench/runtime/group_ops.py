@@ -298,7 +298,7 @@ class GroupOpsMixin:
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
-        handoff: str = "task",
+        handoff: str = "message",
         budget: dict[str, Any] | None = None,
     ) -> AgentGroup:
         members = list(dict.fromkeys(member_session_ids))
@@ -382,7 +382,7 @@ class GroupOpsMixin:
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
-        handoff: str = "task",
+        handoff: str = "message",
         budget: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """V3 群组创建：成员锚定 Agent 身份（G02），每个成员获得**群组会话专属

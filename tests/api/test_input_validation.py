@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from agent_workbench.api.deps import get_service
 from agent_workbench.api.routers import memory as memory_router
-from agent_workbench.api.schemas import WebAccountPayload
+from agent_workbench.api.schemas import GroupCreatePayload, WebAccountPayload
 
 
 def _memory_app() -> FastAPI:
@@ -38,3 +38,8 @@ def test_web_account_url_requires_http_scheme():
         WebAccountPayload(label="wb", url="ftp://openwebui.example.com")
     payload = WebAccountPayload(label="wb", url="https://openwebui.example.com")
     assert payload.url == "https://openwebui.example.com"
+
+
+def test_new_group_defaults_to_message_handoff():
+    payload = GroupCreatePayload(name="chat", member_agent_ids=["a", "b"])
+    assert payload.handoff == "message"

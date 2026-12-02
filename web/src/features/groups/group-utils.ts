@@ -1,6 +1,8 @@
 import type { Group, GroupMember, GroupMessage, GroupProgress } from '../../api/types'
 import type { Tone } from '../../components/ui/badge'
 
+export const DEFAULT_GROUP_HANDOFF = 'message' as const
+
 export function groupStatusTone(status?: string | null): Tone {
   switch (status) {
     case 'active':

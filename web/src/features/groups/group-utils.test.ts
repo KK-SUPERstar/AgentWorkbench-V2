@@ -5,6 +5,7 @@ import {
   canResume,
   canSpeak,
   canStop,
+  DEFAULT_GROUP_HANDOFF,
   dividerTone,
   groupStatusTone,
   isDivider,
@@ -38,6 +39,10 @@ const message = (kind: string, content = ''): GroupMessage => ({
 })
 
 describe('group status gating', () => {
+  it('defaults new groups to conversational message handoff', () => {
+    expect(DEFAULT_GROUP_HANDOFF).toBe('message')
+  })
+
   it('maps statuses to badge tones', () => {
     expect(groupStatusTone('active')).toBe('accent')
     expect(groupStatusTone('paused')).toBe('warning')

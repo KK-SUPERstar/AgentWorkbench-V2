@@ -59,7 +59,7 @@ def _manager(tmp_path, repo: Repository) -> RuntimeManager:
 async def _group(repo, manager, *, members=("s0", "s1", "s2"), max_rounds=0, budget=None):
     return await manager.create_group(
         name="R3A5 群", objective="x", member_session_ids=list(members),
-        roles={"s0": "user"}, max_rounds=max_rounds, budget=budget,
+        roles={"s0": "user"}, max_rounds=max_rounds, budget=budget, handoff="task",
     )
 
 

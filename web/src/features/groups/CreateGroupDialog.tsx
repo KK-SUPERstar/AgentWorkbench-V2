@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
+import { DEFAULT_GROUP_HANDOFF } from './group-utils'
 
 export function CreateGroupDialog({
   open,
@@ -37,7 +38,7 @@ export function CreateGroupDialog({
   const [objective, setObjective] = useState('')
   const [workspace, setWorkspace] = useState('')
   const [maxRounds, setMaxRounds] = useState('0')
-  const [handoff, setHandoff] = useState<'task' | 'message'>('task')
+  const [handoff, setHandoff] = useState<'task' | 'message'>(DEFAULT_GROUP_HANDOFF)
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -52,7 +53,7 @@ export function CreateGroupDialog({
     setObjective('')
     setWorkspace('')
     setMaxRounds('0')
-    setHandoff('task')
+    setHandoff(DEFAULT_GROUP_HANDOFF)
     setSelected([])
     setError(null)
   }
@@ -138,8 +139,8 @@ export function CreateGroupDialog({
                 }
                 className="h-8 rounded-lg border border-border bg-surface-2 px-2 text-[var(--font-size-base)] text-fg focus:border-[var(--border-focus)] focus:outline-none"
               >
-                <option value="task">{t('group.dialog.handoffTask')}</option>
                 <option value="message">{t('group.dialog.handoffMessage')}</option>
+                <option value="task">{t('group.dialog.handoffTask')}</option>
               </select>
             </label>
           </div>
