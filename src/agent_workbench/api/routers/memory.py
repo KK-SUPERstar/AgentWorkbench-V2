@@ -110,7 +110,7 @@ async def restore_entry(entry_id: str, service: AppService = Depends(get_service
 
 
 @router.get("/search")
-async def search(q: str = Query(..., max_length=200), space_kind: str | None = Query(default=None), service: AppService = Depends(get_service)) -> dict:
+async def search(q: str = Query(...), space_kind: str | None = Query(default=None), service: AppService = Depends(get_service)) -> dict:
     return items(service.search_memory(q, space_kind=space_kind))
 
 

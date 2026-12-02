@@ -14,7 +14,6 @@ from agent_workbench.domain.entities import (
     ExecutionEvent,
     ExternalEffect,
     GroupMember,
-    GroupSession,
     Message,
     ModelConfig,
     RecoveryAction,
@@ -30,18 +29,6 @@ from agent_workbench.storage.subscriptions import InboxRepository, SubscriptionR
 from agent_workbench.utils.ids import new_id
 from agent_workbench.utils.redact import redact_obj
 
-
-
-
-def _grant(row: sqlite3.Row) -> dict[str, Any]:
-    return {
-        "id": row["id"], "task_id": row["task_id"],
-        "requested_budget": _loads(row["requested_budget"], {}),
-        "approved_budget": _loads(row["approved_budget"], {}),
-        "decision": row["decision"], "reason": row["reason"],
-        "evidence_refs": _loads(row["evidence_refs"], []),
-        "created_at": row["created_at"], "decided_at": row["decided_at"],
-    }
 
 def _loads(value: str | None, default: Any) -> Any:
     if not value:
@@ -81,11 +68,6 @@ def _agent(row: sqlite3.Row) -> AgentProfile:
         name=row["name"],
         role=row["role"],
         description=row["description"],
-        avatar=row["avatar"] if "avatar" in row.keys() else "",
-        skill_ids=_loads(row["skill_ids_json"] if "skill_ids_json" in row.keys() else "[]", []),
-        default_budget_policy=_loads(
-            row["default_budget_policy_json"] if "default_budget_policy_json" in row.keys() else "{}", {},
-        ),
         model_config_id=row["model_config_id"],
         adapter_type=row["adapter_type"],
         system_prompt=row["system_prompt"],
@@ -108,10 +90,6 @@ def _session(row: sqlite3.Row) -> Session:
         model_config_id=row["model_config_id"],
         model_snapshot=_loads(row["model_snapshot_json"], {}),
         workspace_path=row["workspace_path"],
-        context_kind=row["context_kind"] if "context_kind" in keys else "task",
-        parent_group_session_id=(
-            row["parent_group_session_id"] if "parent_group_session_id" in keys else None
-        ),
         system_prompt=row["system_prompt"],
         permissions=_loads(row["permissions_json"], {}),
         memory_enabled=bool(row["memory_enabled"]),
@@ -489,9 +467,8 @@ class SessionRepository:
                     system_prompt, permissions_json, memory_enabled, status, archived,
                     adapter_type, agent_id, agent_snapshot_json, session_overrides_json,
                     tool_policy_json, memory_scope, connection_status, connection_detail,
-                    last_connected_at, created_at, updated_at,
-                    context_kind, parent_group_session_id
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    last_connected_at, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     session.id, session.name, session.model_config_id,
@@ -502,7 +479,6 @@ class SessionRepository:
                     _dumps(session.session_overrides), _dumps(session.tool_policy),
                     session.memory_scope, session.connection_state, session.connection_detail,
                     session.last_connected_at, now, now,
-                    session.context_kind, session.parent_group_session_id,
                 ),
             )
         session.created_at = now
@@ -917,13 +893,6 @@ class ToolCallRepository:
         rows = self.db.query(
             "SELECT * FROM tool_calls WHERE session_id=? ORDER BY created_at DESC LIMIT ?",
             (session_id, limit),
-        )
-        return [_tool_call(r) for r in reversed(rows)]
-
-    def list_by_task(self, task_id: str, limit: int = 500) -> list[ToolCall]:
-        rows = self.db.query(
-            "SELECT * FROM tool_calls WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
-            (task_id, max(1, int(limit))),
         )
         return [_tool_call(r) for r in reversed(rows)]
 
@@ -1558,162 +1527,6 @@ class BudgetRepository:
             )
             for r in rows
         ]
-
-    # -- Execution Control Plane：预算账户账本（H1.2） ----------------------
-    def open_account(
-        self, scope_type: str, scope_id: str, hard_cap: dict[str, float],
-        parent_account_id: str | None = None,
-    ) -> dict[str, Any]:
-        existing = self.get_account(scope_type, scope_id)
-        if existing is not None:
-            return existing
-        now = utc_now()
-        account_id = new_id("hba")
-        self.db.execute(
-            """
-            INSERT INTO harness_budget_accounts(
-                id, scope_type, scope_id, parent_account_id, policy_version,
-                initial_grant, extension_grant, consumed, reserved, hard_cap,
-                version, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                account_id, scope_type, scope_id, parent_account_id, 1,
-                _dumps({}), _dumps({}), _dumps({}), _dumps({}),
-                _dumps(hard_cap), 1, now, now,
-            ),
-        )
-        return self.get_account(scope_type, scope_id) or {}
-
-    def get_account(self, scope_type: str, scope_id: str) -> dict[str, Any] | None:
-        row = self.db.query_one(
-            "SELECT * FROM harness_budget_accounts WHERE scope_type=? AND scope_id=?",
-            (scope_type, scope_id),
-        )
-        if row is None:
-            return None
-        return {
-            "id": row["id"],
-            "scope_type": row["scope_type"],
-            "scope_id": row["scope_id"],
-            "parent_account_id": row["parent_account_id"],
-            "policy_version": int(row["policy_version"]),
-            "initial_grant": _loads(row["initial_grant"], {}),
-            "extension_grant": _loads(row["extension_grant"], {}),
-            "consumed": _loads(row["consumed"], {}),
-            "reserved": _loads(row["reserved"], {}),
-            "hard_cap": _loads(row["hard_cap"], {}),
-            "version": int(row["version"]),
-        }
-
-    def reserve(
-        self, account_id: str, dimension: str, amount: float,
-        *, event_idem: str | None = None, task_id: str | None = None,
-    ) -> bool:
-        """原子预留：consumed+reserved 超 hard_cap 即拒绝（事务化，并发安全）。"""
-        with self.db.transaction() as conn:
-            row = conn.execute(
-                "SELECT consumed, reserved, hard_cap FROM harness_budget_accounts WHERE id=?",
-                (account_id,),
-            ).fetchone()
-            if row is None:
-                return False
-            consumed = _loads(row["consumed"], {})
-            reserved = _loads(row["reserved"], {})
-            hard_cap = _loads(row["hard_cap"], {})
-            cap = float(hard_cap.get(dimension, float("inf")))
-            if float(consumed.get(dimension, 0)) + float(reserved.get(dimension, 0)) + float(amount) > cap:
-                return False
-            reserved[dimension] = float(reserved.get(dimension, 0)) + float(amount)
-            conn.execute(
-                "UPDATE harness_budget_accounts SET reserved=?, version=version+1, updated_at=? WHERE id=?",
-                (_dumps(reserved), utc_now(), account_id),
-            )
-            if event_idem:
-                conn.execute(
-                    """
-                    INSERT INTO harness_budget_events(
-                        id, task_id, dimension, amount, source, measurement_status,
-                        idempotency_key, created_at
-                    ) VALUES (?,?,?,?,?,?,?,?)
-                    """,
-                    (new_id("hbe"), task_id, dimension, float(amount), "reserve",
-                     "estimated", event_idem, utc_now()),
-                )
-        return True
-
-    def settle(self, account_id: str, dimension: str, amount: float) -> bool:
-        """预留转结算：reserved 减、consumed 加（事务化）。"""
-        with self.db.transaction() as conn:
-            row = conn.execute(
-                "SELECT consumed, reserved FROM harness_budget_accounts WHERE id=?",
-                (account_id,),
-            ).fetchone()
-            if row is None:
-                return False
-            consumed = _loads(row["consumed"], {})
-            reserved = _loads(row["reserved"], {})
-            amount = float(amount)
-            reserved[dimension] = max(float(reserved.get(dimension, 0)) - amount, 0.0)
-            consumed[dimension] = float(consumed.get(dimension, 0)) + amount
-            conn.execute(
-                "UPDATE harness_budget_accounts SET consumed=?, reserved=?, version=version+1, updated_at=? WHERE id=?",
-                (_dumps(consumed), _dumps(reserved), utc_now(), account_id),
-            )
-        return True
-
-    def extend_account_grant(
-        self, account_id: str, extension_grant: dict[str, Any], hard_cap: dict[str, Any],
-    ) -> None:
-        """审批通过后扩容账户：extension_grant 合并 + hard_cap 累加（事务化）。"""
-        with self.db.transaction() as conn:
-            conn.execute(
-                "UPDATE harness_budget_accounts SET extension_grant=?, hard_cap=?, version=version+1, updated_at=? WHERE id=?",
-                (
-                    json.dumps(extension_grant, ensure_ascii=False),
-                    json.dumps(hard_cap), utc_now(), account_id,
-                ),
-            )
-
-    def create_grant(
-        self, task_id: str, requested: dict[str, Any],
-        supervisor_run_id: str | None = None, evidence_refs: list[str] | None = None,
-    ) -> dict[str, Any]:
-        grant_id = new_id("hbg")
-        self.db.execute(
-            """
-            INSERT INTO harness_budget_grants(
-                id, task_id, supervisor_run_id, requested_budget, decision,
-                reason, evidence_refs, created_at
-            ) VALUES (?,?,?,?,?,?,?,?)
-            """,
-            (grant_id, task_id, supervisor_run_id, _dumps(requested), "pending",
-             "", _dumps(evidence_refs or []), utc_now()),
-        )
-        return self.get_grant(grant_id) or {}
-
-    def get_grant(self, grant_id: str) -> dict[str, Any] | None:
-        row = self.db.query_one(
-            "SELECT * FROM harness_budget_grants WHERE id=?", (grant_id,)
-        )
-        if row is None:
-            return None
-        return {
-            "id": row["id"], "task_id": row["task_id"],
-            "supervisor_run_id": row["supervisor_run_id"],
-            "requested_budget": _loads(row["requested_budget"], {}),
-            "approved_budget": _loads(row["approved_budget"], {}),
-            "decision": row["decision"], "reason": row["reason"],
-            "evidence_refs": _loads(row["evidence_refs"], []),
-            "created_at": row["created_at"], "decided_at": row["decided_at"],
-        }
-
-    def decide_grant(self, grant_id: str, decision: str, approved: dict[str, Any], reason: str) -> dict[str, Any] | None:
-        self.db.execute(
-            "UPDATE harness_budget_grants SET decision=?, approved_budget=?, reason=?, decided_at=? WHERE id=?",
-            (decision, _dumps(approved), reason, utc_now(), grant_id),
-        )
-        return self.get_grant(grant_id)
 
 
 class RecoveryRepository:
@@ -2558,102 +2371,6 @@ class HarnessRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def execution_control(self, task: Task) -> dict[str, Any] | None:
-        """控制状态 + 最新检查点（不泄内部快照内容）。"""
-        cp_id = (task.progress or {}).get("control_checkpoint")
-        checkpoint = None
-        if cp_id:
-            row = self.db.query_one(
-                "SELECT id, reason, at FROM harness_checkpoints WHERE id=?",
-                (cp_id,),
-            )
-            if row is not None:
-                checkpoint = {
-                    "checkpoint_id": row["id"], "created_at": row["at"],
-                    "reason": row["reason"] or "", "restorable": True,
-                    "checksum": "", "policy_version": 1, "recovery_status": "pending",
-                }
-        return {
-            "task_id": task.id,
-            "execution_status": task.status,
-            "control_status": (task.progress or {}).get("control_status"),
-            "pause_reason": (task.progress or {}).get("control_reason"),
-            "latest_checkpoint_id": cp_id or None,
-            "checkpoint": checkpoint,
-        }
-
-    def checkpoints(self, task_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        rows = self.db.query(
-            "SELECT id, reason, at FROM harness_checkpoints "
-            "WHERE task_id=? ORDER BY rowid DESC LIMIT ?",
-            (task_id, max(1, int(limit))),
-        )
-        return [
-            {
-                "checkpoint_id": r["id"], "task_id": task_id,
-                "created_at": r["at"], "reason": r["reason"] or "",
-                "restorable": True, "checksum": "", "policy_version": 1,
-                "recovery_status": "pending",
-            }
-            for r in rows
-        ]
-
-    def budget_requests(self, task_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        rows = self.db.query(
-            "SELECT * FROM harness_budget_grants WHERE task_id=? ORDER BY created_at DESC LIMIT ?",
-            (task_id, max(1, int(limit))),
-        )
-        return [_grant(r) for r in rows]
-
-    def record_manifest(self, manifest: dict[str, Any]) -> None:
-        import json as _json
-
-        self.db.execute(
-            """
-            INSERT INTO context_manifests(
-                id, turn_id, step, source_message_ids_json,
-                source_conversation_ids_json, native_session_id, adapter_id,
-                context_session_id, recorded_at
-            ) VALUES (?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                manifest["manifest_id"], manifest["turn_id"], int(manifest["step"]),
-                _json.dumps(manifest["source_message_ids"], ensure_ascii=False),
-                _json.dumps(manifest["source_conversation_ids"], ensure_ascii=False),
-                manifest["native_session_id"], manifest.get("adapter_id", "pydantic_ai"),
-                manifest["context_session_id"], manifest["recorded_at"],
-            ),
-        )
-
-    def record_guard_event(
-        self,
-        *,
-        session_id: str | None,
-        kind: str,
-        tool_name: str | None = None,
-        fingerprint: str | None = None,
-        count: int = 1,
-        detail: dict[str, Any] | None = None,
-        at: str | None = None,
-    ) -> None:
-        """Insert one harness_guard_events row (application layer must not SQL)."""
-        from agent_workbench.domain.entities import utc_now
-
-        self.db.execute(
-            """
-            INSERT INTO harness_guard_events(
-                id, session_id, turn_id, kind, tool_name, fingerprint,
-                count, detail_json, at
-            ) VALUES (?,?,?,?,?,?,?,?,?)
-            """,
-            (
-                new_id("hge"), session_id, None, kind, tool_name, fingerprint,
-                int(count), json.dumps(detail or {}, ensure_ascii=False,
-                                     separators=(",", ":")),
-                at or utc_now(),
-            ),
-        )
-
     def guard_events(
         self,
         session_id: str | None = None,
@@ -2895,72 +2612,6 @@ class AgentGroupRepository:
         group.updated_at = now
         return group
 
-    # ---- 群组会话成员快照 + 编排器状态（V3.4） --------------------------
-    def snapshot_group_session_members(self, group_session_id: str, rows: list[dict[str, Any]]) -> None:
-        with self.db.transaction() as conn:
-            conn.execute(
-                "DELETE FROM group_session_members WHERE group_session_id=?", (group_session_id,)
-            )
-            for row in rows:
-                conn.execute(
-                    """
-                    INSERT INTO group_session_members(
-                        group_session_id, agent_id, role, sequence, permission, context_id
-                    ) VALUES (?,?,?,?,?,?)
-                    """,
-                    (
-                        group_session_id, row["agent_id"], row["role"], int(row["sequence"]),
-                        row.get("permission", "{}"), row["context_id"],
-                    ),
-                )
-
-    def snapshot_members(self, group_session_id: str) -> list[dict[str, Any]]:
-        rows = self.db.query(
-            "SELECT * FROM group_session_members WHERE group_session_id=? ORDER BY sequence ASC",
-            (group_session_id,),
-        )
-        return [
-            {
-                "agent_id": r["agent_id"], "role": r["role"],
-                "sequence": int(r["sequence"]), "permission": r["permission"],
-                "context_id": r["context_id"],
-            }
-            for r in rows
-        ]
-
-    def set_run_state(
-        self, group_session_id: str, state: str, *, current_round: int = 0,
-        next_member: str | None = None, pending_turn_id: str | None = None,
-    ) -> None:
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO group_run_state(
-                    group_session_id, state, current_round, next_member, pending_turn_id, version, updated_at
-                ) VALUES (?,?,?,?,?,?,?)
-                ON CONFLICT(group_session_id) DO UPDATE SET state=excluded.state,
-                    current_round=excluded.current_round, next_member=excluded.next_member,
-                    pending_turn_id=excluded.pending_turn_id, version=group_run_state.version+1,
-                    updated_at=excluded.updated_at
-                """,
-                (group_session_id, state, max(0, int(current_round)), next_member,
-                 pending_turn_id, 1, utc_now()),
-            )
-
-    def get_run_state(self, group_session_id: str) -> dict[str, Any] | None:
-        row = self.db.query_one(
-            "SELECT * FROM group_run_state WHERE group_session_id=?", (group_session_id,)
-        )
-        if row is None:
-            return None
-        return {
-            "group_session_id": row["group_session_id"], "state": row["state"],
-            "current_round": int(row["current_round"]),
-            "next_member": row["next_member"], "pending_turn_id": row["pending_turn_id"],
-            "version": int(row["version"]),
-        }
-
-
     def get(self, group_id: str):
         row = self.db.query_one("SELECT * FROM agent_groups WHERE id=?", (group_id,))
         return _agent_group(row) if row else None
@@ -3002,52 +2653,17 @@ class AgentGroupRepository:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
             conn.execute("DELETE FROM agent_groups WHERE id=?", (group_id,))
 
-    def add_member(
-        self, group_id: str, session_id: str, role: str, speak_order: int,
-        agent_id: str | None = None,
-    ) -> None:
+    def add_member(self, group_id: str, session_id: str, role: str, speak_order: int) -> None:
         with self.db.transaction() as conn:
             conn.execute(
                 """
-                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at, agent_id)
-                VALUES (?,?,?,?,?,?)
+                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at)
+                VALUES (?,?,?,?,?)
                 ON CONFLICT(group_id, session_id) DO UPDATE SET role=excluded.role,
-                    speak_order=excluded.speak_order, agent_id=COALESCE(excluded.agent_id, group_members.agent_id)
+                    speak_order=excluded.speak_order
                 """,
-                (group_id, session_id, role, max(0, int(speak_order)), utc_now(), agent_id),
+                (group_id, session_id, role, max(0, int(speak_order)), utc_now()),
             )
-
-    # ---- 群组会话（V3：一次具体协作） --------------------------------------
-    def create_group_session(self, session: GroupSession) -> GroupSession:
-        now = utc_now()
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO group_sessions(
-                    id, group_id, title, objective, workspace_path, status, round_no,
-                    max_rounds, budget_policy_id, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    session.id, session.group_id, session.title, session.objective,
-                    session.workspace_path, session.status, max(0, int(session.round_no)),
-                    max(0, int(session.max_rounds)), session.budget_policy_id, now, now,
-                ),
-            )
-        session.created_at = now
-        session.updated_at = now
-        return session
-
-    def get_group_session(self, group_session_id: str):
-        row = self.db.query_one("SELECT * FROM group_sessions WHERE id=?", (group_session_id,))
-        return _group_session(row) if row else None
-
-    def list_group_sessions(self, group_id: str) -> list:
-        rows = self.db.query(
-            "SELECT * FROM group_sessions WHERE group_id=? ORDER BY created_at DESC",
-            (group_id,),
-        )
-        return [_group_session(r) for r in rows]
 
     def remove_member(self, group_id: str, session_id: str) -> None:
         self.db.execute(
@@ -3154,58 +2770,9 @@ def _group_member(row):
     from agent_workbench.domain.entities import GroupMember
 
     return GroupMember(
-        group_id=row["group_id"],
-        agent_id=row["agent_id"] if "agent_id" in row.keys() and row["agent_id"] else None,
-        session_id=row["session_id"],
-        role=row["role"] or "member",
+        group_id=row["group_id"], session_id=row["session_id"], role=row["role"] or "member",
         speak_order=int(row["speak_order"] or 0), joined_at=row["joined_at"],
     )
-
-
-def _group_session(row: sqlite3.Row):
-    from agent_workbench.domain.entities import GroupSession
-
-    return GroupSession(
-        id=row["id"], group_id=row["group_id"], title=row["title"],
-        objective=row["objective"], workspace_path=row["workspace_path"],
-        status=row["status"], round_no=int(row["round_no"] or 0),
-        max_rounds=int(row["max_rounds"] or 0), budget_policy_id=row["budget_policy_id"],
-        created_at=row["created_at"], updated_at=row["updated_at"],
-    )
-
-
-class SdkBindingRepository:
-    """SDK 原生会话绑定（G07）：native id 按 context 隔离。"""
-
-    def __init__(self, db: Database):
-        self.db = db
-
-    def bind(
-        self, context_id: str, session_id: str, adapter_id: str, native_session_id: str,
-    ) -> dict[str, Any]:
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO sdk_bindings(id, context_id, session_id, adapter_id, native_session_id, created_at)
-                VALUES (?,?,?,?,?,?)
-                ON CONFLICT(context_id, adapter_id) DO UPDATE SET native_session_id=excluded.native_session_id
-                """,
-                (new_id("sdb"), context_id, session_id, adapter_id, native_session_id, utc_now()),
-            )
-        return self.get(context_id, adapter_id) or {}
-
-    def get(self, context_id: str, adapter_id: str) -> dict[str, Any] | None:
-        row = self.db.query_one(
-            "SELECT * FROM sdk_bindings WHERE context_id=? AND adapter_id=?",
-            (context_id, adapter_id),
-        )
-        if row is None:
-            return None
-        return {
-            "id": row["id"], "context_id": row["context_id"],
-            "session_id": row["session_id"], "adapter_id": row["adapter_id"],
-            "native_session_id": row["native_session_id"],
-        }
 
 
 class Repository:
@@ -3236,6 +2803,5 @@ class Repository:
         self.memory = MemoryRepository(db)
         self.turn_errors = TurnErrorRepository(db)
         self.harness = HarnessRepository(db)
-        self.sdk_bindings = SdkBindingRepository(db)
         self.session_deletions = SessionDeletionRepository(db)
 

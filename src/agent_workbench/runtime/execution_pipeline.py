@@ -327,13 +327,6 @@ class ExecutionPipeline:
             raise
         finally:
             host._adapter = None
-        if getattr(host, "_control_paused", False):
-            # 控制面暂停：轮次以取消语义收尾（投递回队列、消息退回 delivered），
-            # Task 已 paused_budget；恢复时创建新轮次/新 Worker。
-            host._control_paused = False
-            request = host._current_request
-            self.lifecycle.finalize_cancelled(turn, request)
-            return
         if host._guard_fatal is not None:
             raise GuardBlockedError(host._guard_fatal)
 
@@ -525,32 +518,7 @@ class ExecutionPipeline:
             outcome="denied",
         )
 
-        # H1.1：软拦截（步数上限）→ 保存检查点 + 暂停 Task（paused_budget），
-        # 审批后新 Worker 续跑；不再把整个 Task 判失败。
-        if not getattr(decision, "fatal", True):
-            host._control_paused = True
-            host._guard_repeat_streak = 0
-            checkpoint_state = {
-                "step": decision.count,
-                "tool": tool_name,
-                "partial_text": "".join(host._partial_text),
-                "tool_calls": list(host._turn_tool_names),
-            }
-            checkpoint_id = ""
-            if host._guard is not None:
-                checkpoint_id = host._guard.write_checkpoint(
-                    self.session_id, turn.id, decision.count, checkpoint_state,
-                )
-            if turn.task_id:
-                self.manager.pause_for_control(
-                    turn.task_id, decision.message_zh, checkpoint_id=checkpoint_id,
-                )
-            adapter = host._adapter
-            if adapter is not None:
-                asyncio.create_task(adapter.cancel())
-            return
-
-        fatal = decision.kind == "loop_blocked"
+        fatal = decision.kind in {"loop_blocked", "step_limit"}
         if decision.kind == "repeat_blocked":
             host._guard_repeat_streak += 1
             if host._guard_repeat_streak >= 2:

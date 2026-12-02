@@ -14,7 +14,6 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from agent_workbench.api.logging_setup import LogHub
-from agent_workbench.events.catalog import CATALOG
 from agent_workbench.runtime.events import EventBus, RuntimeEvent
 
 # Runtime events mirrored into the `agent` / `tool` JSONL categories so the
@@ -22,12 +21,6 @@ from agent_workbench.runtime.events import EventBus, RuntimeEvent
 # on purpose: they are per-token noise and already visible over WS.
 AGENT_EVENT_KINDS = ("turn_started", "assistant_done", "turn_finished", "turn_error", "session_status")
 TOOL_EVENT_KINDS = ("tool_call", "tool_result")
-
-# 契约注册表：EventBus 可产出的全部事件类型（= events.catalog 登记的全部
-# kind，AST 测试保证 emit 调用点全覆盖）。WS /events?kinds= 与运行时 subscribe
-# 消息的枚举校验基准；adapter 内部 _emit 的名字（status/text_delta 等）不
-# 上 Wire，不在此列。
-EVENT_KINDS: frozenset[str] = frozenset(CATALOG)
 
 
 class _Client:
@@ -214,14 +207,7 @@ class EventHub:
                 elif message.get("type") == "subscribe":
                     client.session_id = message.get("session_id") or None
                     kinds_raw = message.get("kinds")
-                    if kinds_raw is not None:
-                        requested = {k.strip() for k in kinds_raw if str(k).strip()}
-                        unknown = sorted(requested - EVENT_KINDS)
-                        if unknown:
-                            self._log.write(
-                                "comm", "ws_subscribe_unknown_kinds", level="warn", kinds=unknown,
-                            )
-                        client.kinds = requested & EVENT_KINDS or None
+                    client.kinds = set(kinds_raw) if kinds_raw else None
 
         async def sender() -> None:
             nonlocal last_pong

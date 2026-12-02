@@ -24,13 +24,16 @@ class RuntimeState:
     started_at: float = field(default_factory=time.time)
     port: int = 0
     parent_pid: int | None = None
-    owner: str = "manual"
     data_dir: Path | None = None
     log_dir: Path | None = None
     ready: bool = False
     shutting_down: bool = False
     shutdown_event: asyncio.Event = field(default_factory=asyncio.Event)
     version: str = "0.1.0"
+    # Web mode only: static dist path and the local Host/Origin allowlist.
+    web_mode: bool = False
+    web_dist: str | None = None
+    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]")
     last_trace_id: str | None = None
     # Last trace id seen per session, so runtime-emitted events (which are born
     # outside an HTTP request) can still be joined to a frontend span.
@@ -63,7 +66,6 @@ class RuntimeState:
             "data_dir": str(self.data_dir) if self.data_dir else None,
             "log_dir": str(self.log_dir) if self.log_dir else None,
             "parent_pid": self.parent_pid,
-            "owner": self.owner,
             "ready": self.ready,
             "ws_clients": self.hub.client_count,
             "db_version": self._db_version(),

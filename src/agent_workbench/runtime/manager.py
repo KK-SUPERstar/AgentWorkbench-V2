@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 import asyncio
-import logging
 
 from agent_workbench.config import (
     DEFAULT_IDLE_SCAN_INTERVAL,
@@ -24,7 +23,6 @@ from agent_workbench.runtime.budget import (
     raise_budget_limits,
 )
 from agent_workbench.runtime.collaboration_ops import CollaborationOpsMixin
-from agent_workbench.runtime.control_plane import ControlPlaneMixin
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.group_ops import GroupOpsMixin
@@ -36,12 +34,8 @@ from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.utils.redact import redact
 
-logger = logging.getLogger(__name__)
 
-
-class RuntimeManager(
-    CollaborationOpsMixin, GroupOpsMixin, ControlPlaneMixin,
-):
+class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
     """Owns session workers, the global inference limit and collaboration relay.
 
     协作编排（启动/暂停/恢复/结束/成员消息/视角查询）在
@@ -75,16 +69,6 @@ class RuntimeManager(
         self.usage_record_provider = usage_record_provider
         self.guard_settings_provider = guard_settings_provider
         self.budget = TaskBudgetService(repo)
-        from agent_workbench.runtime.budget_accounts import BudgetManager
-        from agent_workbench.runtime.progress import ProgressEvaluator
-        self.budget_accounts = BudgetManager(repo)
-        self.progress = ProgressEvaluator(repo)
-        from agent_workbench.runtime.policy_engine import PolicyDecisionEngine
-        from agent_workbench.runtime.supervisor_integration import SupervisorIntegration
-        self.policy_engine = PolicyDecisionEngine()
-        self.supervisor = SupervisorIntegration(
-            repo, self.budget_accounts, self.progress, self.policy_engine,
-        )
         self.semaphore = asyncio.Semaphore(max(1, max_concurrent_inference))
         self.deleting_sessions = {
             row["session_id"] for row in repo.db.query(
@@ -125,11 +109,13 @@ class RuntimeManager(
         self.mark_tasks_recovery_required()
         self.signals.start()
         self.subscriptions.start()
-        # 回放宕机期间生产的持久事件；订阅游标随 inbox 写事务推进，不重放已处理事件。
+        # Catch up durable events produced while the process was down. The
+        # subscription cursor is transactionally advanced with inbox writes,
+        # so already-processed events are not replayed.
         for sub in self.repo.subscriptions.list(enabled_only=True):
             self.subscriptions.backfill(sub.id)
         await self.scan_pending()
-        # G4：active 群组进程中断后重建下一棒（幂等键在 causation_id）。
+        # G4：active 群组若因进程中断停在半路，重建下一棒（幂等键写在 causation_id）。
         try:
             recovered_groups = await self.recover_active_groups()
             if recovered_groups:
@@ -161,7 +147,7 @@ class RuntimeManager(
                 woken.append(session.id)
             elif inbox_pending:
                 woken.append(session.id)
-        # 重启或丢失 asyncio wake 后重置唤醒订阅。
+        # Re-schedule wake subscriptions after a restart or lost asyncio wake.
         self.subscriptions.scan_pending()
         return woken
 
@@ -183,7 +169,8 @@ class RuntimeManager(
                 self.event_bus.emit("error", None, message=f"空闲扫描失败：{redact(str(exc))}")
 
     def ensure_worker(self, session_id: str) -> SessionWorker:
-        # worker 导入 Pydantic AI + harness，惰性加载。
+        # A worker brings in Pydantic AI + harness; only pay that import cost
+        # when a session actually needs to execute.
         from agent_workbench.runtime.session_worker import SessionWorker
 
         session = self.repo.sessions.get(session_id)
@@ -431,7 +418,6 @@ class RuntimeManager(
         for key in (
             "budget_blocked", "budget_blocked_at", "budget_block_reason",
             "budget_override", "budget_override_at", "budget_override_note",
-            "control_status", "control_reason", "control_checkpoint",
         ):
             progress.pop(key, None)
         progress["recovery_required"] = False
@@ -451,15 +437,12 @@ class RuntimeManager(
         )
         return updated
 
-    async def shutdown(self, drain_timeout: float = 30.0) -> None:
-        """Graceful drain: stop intake, let in-flight turns finish within
-        ``drain_timeout`` (per worker), then close resource pools.
-
-        Explicit shutdown requests and parent-process loss both land here;
-        neither may silently kill a running Agent turn (legacy immediate
-        cancel is only used when drain_timeout <= 0).
-        """
+    async def shutdown(self) -> None:
         self._started = False
+        try:
+            await self.index_builder.close()
+        except Exception:  # noqa: BLE001
+            pass
         self.subscriptions.stop()
         self.signals.stop()
         if self._watchdog_task is not None:
@@ -470,33 +453,29 @@ class RuntimeManager(
                 pass
             self._watchdog_task = None
         for worker in list(self.workers.values()):
-            await worker.shutdown(drain_timeout=drain_timeout)
+            await worker.shutdown()
         self.workers.clear()
-        try:
-            await self.index_builder.close()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("shutdown: index_builder.close 失败: %s", redact(str(exc)))
         # Codex app-server processes outlive individual turns; close them here
         # so quitting the app never leaves a 400MB child behind.
         try:
             from agent_workbench.adapters.codex_app_server import POOL
 
             await POOL.close_all()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("shutdown: Codex app-server POOL.close_all 失败: %s", redact(str(exc)))
+        except Exception:
+            pass
         # Web sessions keep a Chromium per account; close them so quitting does
         # not leave headless browsers behind.
         try:
             from agent_workbench.adapters.web_agent import POOL as WEB_POOL
 
             await WEB_POOL.close_all()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("shutdown: Web POOL.close_all 失败: %s", redact(str(exc)))
+        except Exception:
+            pass
         # Index handles live for the process; release them so a restart or an
         # in-process test run leaves no locked WAL behind.
         try:
             from agent_workbench.tools.file_index import close_all as close_indexes
 
             close_indexes()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("shutdown: file_index.close_all 失败: %s", redact(str(exc)))
+        except Exception:  # noqa: BLE001
+            pass

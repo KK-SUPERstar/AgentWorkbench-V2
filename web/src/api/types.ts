@@ -1,0 +1,527 @@
+export type Json = Record<string, unknown>
+
+export interface Session {
+  id: string
+  name: string
+  status: string
+  context_kind?: 'direct' | 'task' | 'group_member' | string
+  adapter_type: string
+  workspace_path?: string | null
+  model_snapshot?: { display_name?: string; model_id?: string } | null
+  model_config_id?: string | null
+  agent_id?: string | null
+  permissions?: Record<string, boolean>
+  memory_enabled?: boolean
+  memory_scope?: string
+  archived?: boolean
+  session_overrides?: Json
+  tool_policy?: Json | null
+  system_prompt?: string
+  web_account_id?: string | null
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface ModelConfig {
+  id: string
+  display_name: string
+  provider: string
+  base_url?: string
+  model_id: string
+  context_limit?: number
+  max_output?: number
+  timeout_s?: number
+  params?: Json
+  capabilities?: Json
+  enabled: boolean
+  [key: string]: unknown
+}
+
+export interface AgentProfile {
+  id: string
+  name: string
+  model_config_id?: string
+  role?: string
+  description?: string
+  system_prompt?: string
+  avatar?: string
+  skill_ids?: string[]
+  default_budget_policy?: Json
+  tool_policy?: Json | null
+  permissions?: Record<string, boolean> | null
+  default_workspace?: string | null
+  adapter_type?: string
+  memory_scope?: string
+  archived?: boolean
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface Message {
+  id: string
+  role: string
+  kind?: string
+  content: string
+  turn_id?: string | null
+  created_at?: string | null
+  metadata?: Json
+  [key: string]: unknown
+}
+
+export interface UnifiedMessage {
+  message_id: string
+  conversation_id: string
+  conversation_type?: 'direct' | 'group' | string
+  sequence?: number
+  sender_id?: string | null
+  sender_type?: 'user' | 'agent' | string | null
+  content?: string
+  source_session_id?: string | null
+  source_turn_id?: string | null
+  delivery_id?: string | null
+  target_session_id?: string | null
+  causation_id?: string | null
+  client_message_id?: string | null
+  status?: string
+  metadata?: Json
+  created_at?: string | null
+  occurred_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Delivery {
+  delivery_id: string
+  message_id?: string | null
+  target_session_id: string
+  sender_session_id?: string | null
+  status: string
+  stage?: string
+  attempts?: number
+  last_error?: string | null
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface ToolCall {
+  id?: string
+  call_id: string
+  tool_name: string
+  status: string
+  args?: Json
+  stdout?: string | null
+  stderr?: string | null
+  result_text?: string | null
+  error?: string | null
+  exit_code?: number | null
+  duration_ms?: number | null
+  created_at?: string | null
+  finished_at?: string | null
+  [key: string]: unknown
+}
+
+export interface GroupMember {
+  session_id: string
+  role: string
+  speak_order: number
+  name?: string
+  status?: string
+  model_display_name?: string
+  workspace_path?: string | null
+  [key: string]: unknown
+}
+
+export interface GroupProgress {
+  group_id?: string
+  status?: string
+  collaboration_status?: string | null
+  delivery_count?: number
+  turn_count?: number
+  max_rounds?: number
+  round_no?: number
+  verdict?: 'accepted' | 'rejected' | null
+  verdict_reason?: string | null
+  pending_interjections?: number
+  auto_relay?: boolean
+  current_speaker?: string | null
+  ended_reason?: string | null
+  budget?: Json | null
+  [key: string]: unknown
+}
+
+export interface GroupMessage {
+  id: string
+  message_id?: string
+  conversation_id?: string
+  sequence?: number
+  session_id?: string | null
+  sender?: string
+  role?: 'user' | 'agent' | string
+  kind?: 'group' | 'round' | 'verdict' | 'retry' | string
+  content: string
+  turn_id?: string | null
+  created_at?: string | null
+  status?: string
+  round_no?: number | null
+  [key: string]: unknown
+}
+
+export interface GroupSession {
+  id: string
+  group_id: string
+  title?: string
+  objective?: string
+  workspace_id?: string | null
+  status?: string
+  current_round?: number
+  max_rounds?: number
+  budget_policy_id?: string | null
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface Group {
+  id: string
+  name: string
+  objective?: string
+  status: string
+  workspace_path?: string | null
+  speak_policy?: string
+  max_rounds?: number
+  auto_relay?: boolean
+  collaboration_id?: string | null
+  task_id?: string | null
+  ended_reason?: string | null
+  members?: GroupMember[]
+  progress?: GroupProgress
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface Task {
+  id: string
+  title: string
+  status: string
+  goal?: string
+  owner_session_id?: string | null
+  progress?: Json
+  budget?: Json
+  constraints?: Json
+  acceptance?: Json
+  created_at?: string
+  updated_at?: string
+  started_at?: string | null
+  ended_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Collaboration {
+  id: string
+  mode?: string
+  direction?: string
+  status?: string
+  initiator_session_id?: string
+  partner_session_id?: string
+  member_session_ids?: string[]
+  objective?: string
+  max_deliveries?: number
+  deliveries?: number
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface CollabEdge {
+  source: string
+  target: string
+  mode?: string | null
+}
+
+export interface Subscription {
+  id: string
+  subscriber_session_id?: string
+  collaboration_id?: string
+  source_session_ids?: string[] | null
+  event_kinds?: string[] | null
+  trigger_mode?: string
+  enabled?: boolean
+  wake_authorized?: boolean
+  priority?: number
+  expires_at?: string | null
+  [key: string]: unknown
+}
+
+export interface Supervisor {
+  id: string
+  name?: string
+  display_name?: string
+  target_session_id?: string | null
+  target_session_ids?: string[] | null
+  mode?: string
+  enabled?: boolean
+  model_config_id?: string | null
+  rules?: Json[] | Json | null
+  values?: Json
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface SupervisorAlert {
+  id?: string
+  supervisor_id?: string
+  session_id?: string | null
+  kind?: string
+  level?: string
+  severity?: string
+  message?: string
+  created_at?: string
+  acknowledged?: boolean
+  [key: string]: unknown
+}
+
+export interface MemorySpace {
+  id: string
+  kind: string
+  name?: string
+  owner_id?: string | null
+  workgroup_id?: string | null
+  archived?: boolean
+  entry_count?: number
+  created_at?: string
+  [key: string]: unknown
+}
+
+export interface MemoryEntry {
+  id: string
+  space_id: string
+  title?: string
+  content: string
+  kind?: string
+  source?: string
+  deleted?: boolean
+  created_at?: string
+  updated_at?: string
+  [key: string]: unknown
+}
+
+export interface MemoryGrant {
+  id: string
+  session_id: string
+  space_id: string
+  permission: string
+  mode: string
+  ttl_seconds?: number | null
+  revoked?: boolean
+  created_at?: string
+  expires_at?: string | null
+  [key: string]: unknown
+}
+
+export interface TurnError {
+  turn_id?: string
+  session_id?: string
+  code?: string
+  message?: string
+  category?: string
+  trace_id?: string
+  created_at?: string
+  [key: string]: unknown
+}
+
+export interface SessionContext {
+  session: Session
+  permissions: Record<string, boolean>
+  grants: Json[]
+  subscriptions: Subscription[]
+  subscription_status: Json
+  collaborations: Collaboration[]
+  signals: Json[]
+  task?: Task | null
+  pending: number
+  latest_error?: TurnError | null
+  memory: { authorized: boolean; enabled: boolean; context_preview: string }
+  supervisor?: Supervisor | null
+}
+
+export interface RuntimeEvent {
+  type: 'event' | 'ping' | 'hello'
+  kind?: string
+  session_id?: string | null
+  data?: Json
+  ts?: number
+  occurred_at?: string
+  event_id?: string
+  seq?: number
+  trace_id?: string | null
+  backend_pid?: number
+  clients?: number
+}
+
+export interface HealthInfo {
+  status: string
+  pid: number
+  host: string
+  port: number
+  version: string
+  started_at: number
+  uptime_ms: number
+  data_dir?: string | null
+  log_dir?: string | null
+  ready: boolean
+  ws_clients: number
+  db_version?: number | null
+  [key: string]: unknown
+}
+
+export interface DirEntry {
+  name: string
+  path: string
+  kind: 'dir' | 'drive' | 'root'
+  is_dir?: boolean
+}
+
+export interface FsListing {
+  path: string
+  parent?: string | null
+  entries: DirEntry[]
+  shortcuts?: DirEntry[]
+}
+
+export interface ProbeResult {
+  ok?: boolean
+  latency_ms?: number
+  error?: string | null
+  detail?: string
+  [key: string]: unknown
+}
+
+export interface UsageSummary {
+  requests?: number
+  tool_calls?: number
+  input_tokens?: number
+  output_tokens?: number
+  total_tokens?: number
+  cache_read_tokens?: number
+  [key: string]: unknown
+}
+
+export interface LiveTool {
+  callId: string
+  name: string
+  args: Json
+  status: string
+  resultText?: string | null
+  error?: string | null
+  durationMs?: number | null
+  stdout?: string | null
+}
+
+export interface LiveTurn {
+  sessionId: string
+  turnId?: string | null
+  text: string
+  tools: LiveTool[]
+  running: boolean
+  status: string
+  startedAt: number
+  lastEvent?: string
+}
+
+export type ConnectionState =
+  | 'disconnected'
+  | 'connecting'
+  | 'reconnecting'
+  | 'connected'
+
+export type BackendStatus = 'starting' | 'online' | 'offline'
+
+// ---- Execution Control Plane (H4) ----
+export type BudgetStatus = 'healthy' | 'warning' | 'exhausted'
+export type ProgressStatus = 'advancing' | 'stalled' | 'blocked' | 'regressing' | 'unknown'
+export type PolicyDecision =
+  | 'allow' | 'warn' | 'review' | 'approve' | 'partial_approve'
+  | 'reject' | 'checkpoint_pause' | 'deny'
+export type RecoveryStatus = 'pending' | 'restoring' | 'restored' | 'failed'
+export type ControlStatus = 'paused_budget' | 'paused_review' | 'running' | null
+
+export interface BudgetDimension {
+  unit: string
+  hard_cap: number
+  consumed: number
+  reserved: number
+  available: number
+}
+
+export interface TaskBudgetSnapshot {
+  task_id: string
+  budget_status: BudgetStatus
+  policy_version: number
+  dimensions: Record<string, BudgetDimension>
+  initial_grant: Record<string, number>
+  extension_grant: Record<string, number>
+  hard_cap: Record<string, number>
+}
+
+export interface ExecutionCheckpoint {
+  checkpoint_id: string
+  task_id: string
+  created_at: string
+  reason: string
+  restorable: boolean
+  checksum: string
+  policy_version: number
+  recovery_status: RecoveryStatus
+}
+
+export interface ExecutionControlStatus {
+  task_id: string
+  execution_status: string
+  control_status: ControlStatus
+  pause_reason: string | null
+  latest_checkpoint_id: string | null
+  supervisor_status: 'available' | 'unavailable'
+  resumable: boolean
+  checkpoint: ExecutionCheckpoint | null
+  updated_at: string
+}
+
+export interface ProgressSnapshot {
+  task_id: string
+  status: ProgressStatus
+  reason: string
+  evidence: {
+    tool_calls: number
+    tool_success: number
+    test_failures: number
+    test_passes: number
+    workspace_changed: boolean
+  }
+}
+
+export interface BudgetRequest {
+  id: string
+  task_id: string
+  requested_budget: Record<string, number>
+  approved_budget: Record<string, number>
+  decision: 'pending' | 'approve' | 'partial_approve' | 'reject' | 'deny'
+  reason: string
+  evidence_refs: string[]
+  created_at: string
+  decided_at: string | null
+}
+
+export interface BudgetDecisionEnvelope {
+  progress: ProgressSnapshot
+  grant: BudgetRequest | null
+  decision: {
+    decision: PolicyDecision
+    reason: string
+    evidence_refs: string[]
+  }
+  reason: string
+}

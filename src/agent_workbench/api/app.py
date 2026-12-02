@@ -17,7 +17,7 @@ from agent_workbench.api.state import RuntimeState
 TRACE_HEADER = "x-trace-id"
 
 
-def create_app(state: RuntimeState) -> FastAPI:
+def create_app(state: RuntimeState, web_dist: str | None = None) -> FastAPI:
     app = FastAPI(
         title="AgentWorkbench API",
         version=state.version,
@@ -110,5 +110,10 @@ def create_app(state: RuntimeState) -> FastAPI:
     @app.get("/")
     async def root() -> dict[str, Any]:
         return {"name": "AgentWorkbench API", "version": state.version, "docs": "/docs", "ws": "/events"}
+
+    if web_dist:
+        from agent_workbench.api.webboot import install_web_ui
+
+        install_web_ui(app, state, web_dist)
 
     return app

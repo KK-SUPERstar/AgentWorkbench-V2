@@ -9,6 +9,9 @@
 | ID | 事项 | 结果 | 证据 |
 |---|---|---|---|
 | 一-1 / 二-1 | 桌面端闪退：升级 Flutter 引擎 | **阻塞（无更高 stable）** | 本地 SDK `3.50.1`（rev `ae9b586f34a`，2026-11-19）；官方镜像 `releases_windows.json` 的 `current_release.stable` 正是该 hash，即已是当前最新 stable，无 stable 可升。`git fetch origin stable` 报 `Connection was reset`（端口 443 可通，TLS 拉取被重置）；beta/master 不作为 P0 基线。闪退触发面已用首屏减量压低（见二-2），引擎本身未升级 |
+=======
+| 一-1 / 二-1 | 桌面端闪退：升级 Flutter 引擎 | **阻塞（本机不可执行）** | 本地 SDK 已是 `3.50.1`（2026-11-18 构建，13 天前，stable 最新一批）；`git fetch origin stable` 报 `Failed to connect to github.com:443`，无法拉取更新。闪退触发面已用首屏减量压低（见二-2），但引擎本身未升级 |
+>>>>>>> feature/web-frontend
 | 一-2 | 盯 A 线定时任务 | **已消解** | `list_cron_jobs(enabled=true)` 返回 0 个任务，没有可停用的任务 |
 | 一-3 | 两个已合并分支 ref | **已消解** | `git branch -D` 报 `not found`；此前已被清理，当前只剩 `main` 与 `verify/flutter-legacy-ia-20261202` |
 | 二-2 | 工作台首屏减量 | **已完成** | 首屏改走统一消息接口 `limit=120`（游标分页），失败回退 `sessions` 的 `tail=true`；`workbench_page.dart` 常量 `_initialMessageLimit=120` |
@@ -57,3 +60,7 @@
   2. `PROGRESS.md` 第 241、253 行仍写「告警跳转、删除配置归档监督会话待补」，与 `61c803d` 事实不符；`AGENTS.md` 未提现有 worktree（`AW-LEGACY-IA`、`AW-UIA`）。
   3. `/conversations/direct:*` 分页上限 2000 条的截断隐患未处理（当前 UI 首屏 120 条 + 游标翻页，不触发）。
 - 工作树归属：收口完成后主树 `G:\AgentWorkbench` 已由 Web 迁移工作流切到 `feature/web-frontend`（其后端改动未提交）；`main` 未被占用，本报告与 `main` 提交均未触碰该工作流的文件。后续如需在 `main` 继续，先用独立 worktree，避免与其抢写。
+=======
+2. 闪退根因未消：引擎无法升级，只有首屏减量与游标分页降低触发概率；长会话仍可能概率性崩溃。
+3. 删除监督器配置时归档会话只有代码审阅，没有专门单测；告警跳转与 severity 计数已有 widget 测试 `frontend/test/supervision_alert_jump_test.dart`。
+>>>>>>> feature/web-frontend

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -14,8 +13,6 @@ from agent_workbench.api.serializers import items, to_jsonable
 from agent_workbench.application.service import AppService
 
 router = APIRouter(tags=["accounts"])
-
-logger = logging.getLogger(__name__)
 
 _controller: Any = None
 
@@ -35,8 +32,8 @@ def close_codex_controller() -> None:
     if _controller is not None:
         try:
             _controller.close()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("CodexAccountController.close 失败: %s", exc)
+        except Exception:
+            pass
         _controller = None
 
 

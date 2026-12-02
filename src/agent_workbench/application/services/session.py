@@ -11,7 +11,6 @@ import dataclasses
 from typing import Any
 
 from agent_workbench.application.service_base import ServiceBase, resolve_workspace
-from agent_workbench.application.workspace_service import ensure_default_workspace, validate_workspace
 from agent_workbench.domain.entities import AgentProfile, Session
 from agent_workbench.domain.enums import DEFAULT_PERMISSIONS, SessionStatus
 from agent_workbench.utils.ids import new_id
@@ -65,8 +64,6 @@ class SessionService(ServiceBase):
         tool_policy: dict[str, Any] | None = None,
         memory_scope: str | None = None,
         allow_permission_elevation: bool = False,
-        context_kind: str = "task",
-        parent_group_session_id: str | None = None,
     ) -> Session:
         agent = self.repo.agents.get(agent_id) if agent_id else None
         if agent_id and agent is None:
@@ -189,8 +186,6 @@ class SessionService(ServiceBase):
             session_overrides=overrides,
             tool_policy=effective_tool_policy,
             memory_scope=effective_scope,
-            context_kind=context_kind,
-            parent_group_session_id=parent_group_session_id,
         )
         self.repo.sessions.create(session)
         if permissions and allow_permission_elevation:
@@ -366,16 +361,7 @@ class SessionService(ServiceBase):
                 raise KeyError("模型配置不存在")
             if self.models.is_route_placeholder(model):
                 raise ValueError("Codex / Web 路线占位模型不能绑定 API Agent，请选择 API 模型")
-        if default_workspace:
-            # G03：提供的默认工作区必须存在且可用。
-            workspace = validate_workspace(default_workspace)
-        else:
-            workspace = None
-        agent_id = new_id("agent")
-        if workspace is None:
-            # G04：创建 Agent 同事务语义内自动分配独立默认工作区；目录失败则 Agent 不落库。
-            workspace = ensure_default_workspace(agent_id)
-            default_workspace = workspace
+        workspace = resolve_workspace(default_workspace)
         perms = dict(DEFAULT_PERMISSIONS)
         if permissions:
             perms.update({k: bool(v) for k, v in permissions.items()})
@@ -384,7 +370,7 @@ class SessionService(ServiceBase):
         if memory_scope not in ("session", "agent", "workspace", "collaboration"):
             raise ValueError("memory_scope 必须是 session/agent/workspace/collaboration")
         agent = AgentProfile(
-            id=agent_id,
+            id=new_id("agent"),
             name=name.strip() or "未命名 Agent",
             role=role.strip() or "worker",
             description=description.strip(),
@@ -393,7 +379,7 @@ class SessionService(ServiceBase):
             system_prompt=system_prompt,
             tool_policy=dict(tool_policy or {}),
             permissions=perms,
-            default_workspace=str(workspace),
+            default_workspace=workspace,
             memory_scope=memory_scope,
         )
         self.repo.agents.create(agent)

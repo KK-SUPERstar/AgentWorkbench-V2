@@ -72,69 +72,12 @@ async def task_deliveries(task_id: str, service: AppService = Depends(get_servic
 
 @router.get("/tasks/{task_id}/budget")
 async def task_budget(task_id: str, service: AppService = Depends(get_service)) -> dict:
-    report = service.task_budget(task_id)
-    snapshot = service.task_budget_snapshot(task_id)
-    return {**report, "account": snapshot} if snapshot else report
+    return to_jsonable(service.task_budget(task_id))
 
 
 @router.get("/tasks/{task_id}/budget-events")
 async def task_budget_events(task_id: str, service: AppService = Depends(get_service)) -> dict:
     return items(service.task_budget_events(task_id))
-
-
-# ---- Execution Control Plane（H4 前端契约） --------------------------------
-@router.get("/tasks/{task_id}/execution-control")
-async def task_execution_control(task_id: str, service: AppService = Depends(get_service)) -> dict:
-    control = service.task_execution_control(task_id)
-    if control is None:
-        raise KeyError("任务不存在")
-    return control
-
-
-@router.get("/tasks/{task_id}/checkpoints")
-async def task_checkpoints(task_id: str, service: AppService = Depends(get_service)) -> dict:
-    return items(service.task_checkpoints(task_id))
-
-
-@router.post("/tasks/{task_id}/budget-requests")
-async def create_budget_request(
-    task_id: str,
-    payload: dict,
-    service: AppService = Depends(get_service),
-    log=Depends(get_log),
-) -> dict:
-    result = service.create_budget_request(task_id, payload.get("requested") or {})
-    log.write("agent", "budget_request_created", level="warn", task_id=task_id)
-    return result
-
-
-@router.get("/tasks/{task_id}/budget-requests")
-async def list_budget_requests(task_id: str, service: AppService = Depends(get_service)) -> dict:
-    return items(service.list_budget_requests(task_id))
-
-
-@router.post("/tasks/{task_id}/budget-requests/{request_id}/approve")
-async def approve_budget_request(
-    task_id: str, request_id: str, payload: dict,
-    service: AppService = Depends(get_service), log=Depends(get_log),
-) -> dict:
-    grant = service.decide_budget_request(
-        task_id, request_id, "approve", str(payload.get("reason") or "人工批准"),
-    )
-    log.write("agent", "budget_grant_approved", level="warn", task_id=task_id)
-    return grant
-
-
-@router.post("/tasks/{task_id}/budget-requests/{request_id}/reject")
-async def reject_budget_request(
-    task_id: str, request_id: str, payload: dict,
-    service: AppService = Depends(get_service), log=Depends(get_log),
-) -> dict:
-    grant = service.decide_budget_request(
-        task_id, request_id, "reject", str(payload.get("reason") or "人工拒绝"),
-    )
-    log.write("agent", "budget_grant_rejected", level="warn", task_id=task_id)
-    return grant
 
 
 @router.post("/tasks/{task_id}/pause")

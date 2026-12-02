@@ -1061,6 +1061,38 @@
    "forced_kind_reason": "V3.5 scope 取消契约路由",
    "owner": "backend",
    "reason": "按执行上下文取消 API（G08），接入由 V3 契约文档承接；Flutter 页面按指令不改"
+  },
+  {
+   "method": "GET",
+   "path": "/system/fs/roots",
+   "kind": "internal",
+   "forced_kind_reason": "Web 前端工作区选择器的只读目录根，Flutter 桌面端无对应页面",
+   "owner": "web",
+   "reason": "仅 Web 迁移新增的传输层能力；不读写文件内容，只返回本机目录根"
+  },
+  {
+   "method": "GET",
+   "path": "/system/fs/dirs",
+   "kind": "internal",
+   "forced_kind_reason": "Web 前端工作区选择器的只读目录浏览，Flutter 桌面端无对应页面",
+   "owner": "web",
+   "reason": "仅列出子目录且拒绝相对路径/UNC/设备路径；不读取文件内容"
+  },
+  {
+   "method": "GET",
+   "path": "/system/fs/roots",
+   "kind": "internal",
+   "forced_kind_reason": "Web 前端工作区选择器只读目录根",
+   "owner": "web",
+   "reason": "仅返回本机目录根，不读写文件内容"
+  },
+  {
+   "method": "GET",
+   "path": "/system/fs/dirs",
+   "kind": "internal",
+   "forced_kind_reason": "Web 前端工作区选择器只读目录浏览",
+   "owner": "web",
+   "reason": "仅列子目录，拒绝相对/UNC/设备路径"
   }
  ],
  "exemptions": [],

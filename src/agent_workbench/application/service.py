@@ -127,10 +127,9 @@ class AppService:
         await self.supervisor.start()
         await self.runtime.start()
 
-    async def shutdown(self, drain_timeout: float = 30.0) -> None:
-        """drain_timeout: 在途轮次宽限秒数；超时才取消（<=0 为旧即取消语义）。"""
+    async def shutdown(self) -> None:
         await self.supervisor.stop()
-        await self.runtime.shutdown(drain_timeout=drain_timeout)
+        await self.runtime.shutdown()
 
     # ---- frozen signatures (tests and the Flutter client depend on them) --
     def harness_tool_capabilities(self) -> dict[str, Any]:

@@ -42,13 +42,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=0, help="0 lets the OS pick a free port")
     parser.add_argument("--token", default="", help="bearer token; generated when omitted")
     parser.add_argument("--parent-pid", type=int, default=None)
-    parser.add_argument(
-        "--owner", default="manual",
-        help="service ownership tag: desktop | web | manual (lifecycle contract)",
-    )
     parser.add_argument("--data-dir", default="")
     parser.add_argument("--log-dir", default="")
     parser.add_argument("--handshake", default="", help="path of backend.json written after listening")
+    parser.add_argument("--web-dist", default="", help="serve the built web SPA from this directory (local web mode)")
     parser.add_argument("--shutdown-timeout", type=float, default=10.0)
     parser.add_argument("--log-level", default="warning")
     return parser.parse_args(argv)
@@ -80,33 +77,6 @@ def _write_handshake(path: Path, payload: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def _cleanup_stale_handshakes(data_dir: Path) -> list[str]:
-    """Startup orphan cleanup: remove handshake files whose pid is dead.
-
-    A live pid that is not ours belongs to another running service and is
-    left untouched. Returns the removed file paths (for the startup log).
-    """
-    removed: list[str] = []
-    runtime_dir = data_dir / "runtime"
-    for name in ("backend.json", "web-backend.json"):
-        path = runtime_dir / name
-        try:
-            if not path.is_file():
-                continue
-            payload = json.loads(path.read_text(encoding="utf-8"))
-            pid = int(payload.get("pid") or 0)
-        except (OSError, ValueError, TypeError):
-            continue
-        if pid == os.getpid() or _pid_alive(pid):
-            continue
-        try:
-            path.unlink(missing_ok=True)
-            removed.append(str(path))
-        except OSError:
-            pass
-    return removed
-
-
 async def _run(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -115,16 +85,25 @@ async def _run(args: argparse.Namespace) -> int:
 
     if args.data_dir:
         os.environ["AGENT_WORKBENCH_DATA_DIR"] = args.data_dir
+    web_dist: Path | None = None
+    if args.web_dist:
+        from agent_workbench.api.webboot import DEFAULT_ALLOWED_HOSTS
+
+        if args.host.strip("[]") not in {host.strip("[]") for host in DEFAULT_ALLOWED_HOSTS}:
+            print("web mode only listens on loopback hosts (127.0.0.1 / localhost / ::1)", file=sys.stderr)
+            return 2
+        web_dist = Path(args.web_dist).expanduser().resolve()
+        if not (web_dist / "index.html").is_file():
+            print(f"web build not found: {web_dist / 'index.html'} (run npm run build in web/)", file=sys.stderr)
+            return 2
     config.ensure_dirs()
-    stale = _cleanup_stale_handshakes(config.app_data_dir())
-    if stale:
-        print(f"cleaned stale handshake files: {', '.join(stale)}", file=sys.stderr)
 
     log_dir = Path(args.log_dir) if args.log_dir else config.logs_dir()
     log = LogHub(log_dir, side="backend")
-    token = args.token or new_token()
+    token = args.token or os.environ.get("AGENT_WORKBENCH_API_TOKEN", "") or new_token()
     started = time.time()
-    log.write("process", "start", pid=os.getpid(), parent_pid=args.parent_pid, host=args.host, log_dir=str(log_dir))
+    log.write("process", "start", pid=os.getpid(), parent_pid=args.parent_pid, host=args.host, log_dir=str(log_dir),
+              web_mode=bool(web_dist), web_dist=str(web_dist) if web_dist else None)
     log.write("process", "startup_phase", phase="service_create")
 
     with trace_scope():
@@ -143,7 +122,6 @@ async def _run(args: argparse.Namespace) -> int:
             host=args.host,
             started_at=started,
             parent_pid=args.parent_pid,
-            owner=args.owner,
             data_dir=config.app_data_dir(),
             log_dir=log_dir,
         )
@@ -154,7 +132,7 @@ async def _run(args: argparse.Namespace) -> int:
         await service.start()
         log.write("process", "startup_phase", phase="listening")
 
-    app = create_app(state)
+    app = create_app(state, web_dist=str(web_dist) if web_dist else None)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -171,8 +149,6 @@ async def _run(args: argparse.Namespace) -> int:
         "port": port,
         "started_at": started,
         "version": state.version,
-        "owner": args.owner,
-        "parent_pid": args.parent_pid,
         "log_dir": str(log_dir),
         "data_dir": str(state.data_dir),
     })
@@ -255,11 +231,7 @@ async def _run(args: argparse.Namespace) -> int:
         with trace_scope():
             log.write("process", "shutdown_phase", phase="service_shutdown")
             try:
-                # Graceful drain: in-flight turns get (timeout - 5s) to finish;
-                # the reserve covers pool/index teardown. drain never kills a
-                # running Agent turn unless the grace expires or timeout <= 5.
-                drain = max(args.shutdown_timeout - 5.0, 1.0)
-                await asyncio.wait_for(service.shutdown(drain_timeout=drain), timeout=args.shutdown_timeout)
+                await asyncio.wait_for(service.shutdown(), timeout=args.shutdown_timeout)
             except asyncio.TimeoutError:
                 log.write("process", "shutdown_timeout", level="warn", timeout=args.shutdown_timeout)
             except Exception as exc:  # noqa: BLE001

@@ -99,9 +99,6 @@ class GuardDecision:
     kind: str  # allow | repeat_blocked | loop_blocked | step_limit
     count: int
     message_zh: str
-    # soft=True：拦截但不停摆——调用方应保存检查点并暂停 Task（paused_budget），
-    # 由审批后新 Worker 续跑；soft=False：硬拦截，直接终止轮次。
-    fatal: bool = True
 
 
 def _canonical_args(args: dict[str, Any]) -> str:
@@ -173,14 +170,10 @@ class ExecutionGuard:
         self._last_fingerprint = fingerprint
 
         # Step limit first: an over-long run stops regardless of repetition.
-        # H1.1：步数上限是软限制——保存检查点并暂停 Task（paused_budget），
-        # 审批后新 Worker 续跑；不再直接判轮次失败（冻结决策 §4）。
         if self._steps > self.config.max_steps:
             decision = GuardDecision(
                 False, "step limit exceeded", "step_limit", self._steps,
-                f"已执行 {self._steps} 步，超过步数上限 {self.config.max_steps}，"
-                "已保存检查点并暂停任务，等待预算审批后继续。",
-                fatal=False,
+                f"已执行 {self._steps} 步，超过步数上限 {self.config.max_steps}，已暂停以避免空转。",
             )
             self._record_event(decision, tool_name, fingerprint, side_effect)
             return decision

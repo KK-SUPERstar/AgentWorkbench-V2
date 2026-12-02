@@ -8,9 +8,8 @@ in the service so both Qt UI and REST clients get identical errors.
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 
 class ModelPayload(BaseModel):
@@ -74,8 +73,6 @@ class SessionPayload(BaseModel):
     tool_policy: dict[str, Any] | None = None
     memory_scope: str | None = None
     allow_permission_elevation: bool = False
-    context_kind: str = "task"  # task | direct | group_member（V3 G06）
-    parent_group_session_id: str | None = None
 
 
 class SessionPatch(BaseModel):
@@ -143,8 +140,7 @@ class CollaborationPayload(BaseModel):
 class GroupCreatePayload(BaseModel):
     name: str
     objective: str = ""
-    member_session_ids: list[str] | None = None  # legacy：成员=任务会话
-    member_agent_ids: list[str] | None = None  # V3：成员=员工（主路径）
+    member_session_ids: list[str]
     roles: dict[str, str] = Field(default_factory=dict)
     workspace_path: str | None = None
     max_rounds: int = 0
@@ -271,13 +267,6 @@ class WebAccountPayload(BaseModel):
     url: str
     platform: str = "open-webui"
     user_data_dir: str | None = None
-
-    @model_validator(mode="after")
-    def _check_url_scheme(self) -> "WebAccountPayload":
-        parsed = urlsplit(self.url)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            raise ValueError("url 必须是合法的 http/https 地址")
-        return self
 
 
 class HarnessSettingPayload(BaseModel):

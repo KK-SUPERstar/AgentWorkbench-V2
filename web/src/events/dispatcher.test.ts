@@ -1,0 +1,118 @@
+import { QueryClient } from '@tanstack/react-query'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createEventDispatcher } from './dispatcher'
+import { useAppStore } from '../stores/app'
+import type { RuntimeEvent } from '../api/types'
+
+function event(kind: string, sessionId: string | null, data: Record<string, unknown> = {}): RuntimeEvent {
+  return { type: 'event', kind, session_id: sessionId, data, event_id: `${kind}-${Date.now()}-${Math.random()}` }
+}
+
+describe('event dispatcher', () => {
+  const queryClient = new QueryClient()
+  const dispatcher = createEventDispatcher({ queryClient })
+
+  beforeEach(() => {
+    useAppStore.setState({
+      sessions: [
+        {
+          id: 's1',
+          name: 'one',
+          status: 'idle',
+          adapter_type: 'api',
+        },
+        {
+          id: 's2',
+          name: 'two',
+          status: 'idle',
+          adapter_type: 'api',
+        },
+      ],
+      selectedSessionId: 's1',
+      live: {},
+      unread: {},
+      errors: {},
+      indexStates: {},
+      readAdvice: {},
+    })
+  })
+
+  it('resets and accumulates streaming text', () => {
+    dispatcher.dispatch(event('turn_started', 's1', { turn_id: 't1' }))
+    dispatcher.dispatch(event('assistant_delta', 's1', { text: 'hello ' }))
+    dispatcher.dispatch(event('assistant_delta', 's1', { text: 'world' }))
+    const live = useAppStore.getState().live.s1
+    expect(live.turnId).toBe('t1')
+    expect(live.text).toBe('hello world')
+    expect(live.running).toBe(true)
+  })
+
+  it('uses assistant_done as authoritative final text', () => {
+    dispatcher.dispatch(event('turn_started', 's1', {}))
+    dispatcher.dispatch(event('assistant_delta', 's1', { text: 'partial' }))
+    dispatcher.dispatch(event('assistant_done', 's1', { text: 'final answer' }))
+    expect(useAppStore.getState().live.s1.text).toBe('final answer')
+  })
+
+  it('upserts tool calls by call id and merges results', () => {
+    dispatcher.dispatch(
+      event('tool_call', 's1', {
+        tool_call: { call_id: 'c1', tool_name: 'read_file', status: 'running', args: { path: 'a' } },
+      }),
+    )
+    dispatcher.dispatch(
+      event('tool_result', 's1', {
+        tool_call: {
+          call_id: 'c1',
+          tool_name: 'read_file',
+          status: 'success',
+          result_text: 'ok',
+          duration_ms: 12,
+        },
+      }),
+    )
+    const tools = useAppStore.getState().live.s1.tools
+    expect(tools).toHaveLength(1)
+    expect(tools[0].status).toBe('completed')
+    expect(tools[0].resultText).toBe('ok')
+  })
+
+  it('marks unread when another session finishes', () => {
+    dispatcher.dispatch(event('turn_started', 's2', { turn_id: 't2' }))
+    dispatcher.dispatch(event('turn_finished', 's2', { status: 'completed' }))
+    expect(useAppStore.getState().unread.s2).toBe(1)
+    expect(useAppStore.getState().live.s2.running).toBe(false)
+  })
+
+  it('does not mark the selected session unread', () => {
+    dispatcher.dispatch(event('turn_finished', 's1', { status: 'completed' }))
+    expect(useAppStore.getState().unread.s1 ?? 0).toBe(0)
+  })
+
+  it('records turn errors with trace id', () => {
+    dispatcher.dispatch(
+      event('turn_error', 's1', {
+        turn_id: 't9',
+        error: { code: 'model_timeout', message: 'timeout', trace_id: 'tr_1' },
+      }),
+    )
+    const error = useAppStore.getState().errors.s1
+    expect(error?.code).toBe('model_timeout')
+    expect(error?.trace_id).toBe('tr_1')
+  })
+
+  it('dedupes read advice by path/version/turn', () => {
+    const advice = { path: 'a.ts', first_line: 1, last_line: 10, version: 2, turn_id: 't1', repeat: true }
+    dispatcher.dispatch(event('harness_file_read_advice', 's1', advice))
+    dispatcher.dispatch(event('harness_file_read_advice', 's1', advice))
+    expect(useAppStore.getState().readAdvice.s1).toHaveLength(1)
+  })
+
+  it('merges harness index progress into session state', () => {
+    dispatcher.dispatch(event('harness_index_progress', 's1', { scanned: 10, total: 20 }))
+    dispatcher.dispatch(event('harness_index_completed', 's1', { files: 20, symbols: 100 }))
+    const state = useAppStore.getState().indexStates.s1
+    expect(state.phase).toBe('ready')
+    expect(state.files).toBe(20)
+  })
+})

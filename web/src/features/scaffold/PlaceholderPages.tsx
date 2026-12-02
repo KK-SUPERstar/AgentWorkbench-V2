@@ -1,0 +1,5 @@
+export { TasksPage } from '../tasks/TasksPage'
+export { TopologyPage } from '../topology/TopologyPage'
+export { SettingsPage } from '../settings/SettingsPage'
+export { SupervisionPage } from '../supervision/SupervisionPage'
+export { MemoryPage } from '../memory/MemoryPage'

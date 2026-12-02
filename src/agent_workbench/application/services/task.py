@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from agent_workbench.application.service_base import ServiceBase
-from agent_workbench.domain.entities import BudgetEvent, Task, utc_now
+from agent_workbench.domain.entities import Task
 from agent_workbench.utils.ids import new_id
-
-
 
 
 class TaskService(ServiceBase):
@@ -66,54 +63,6 @@ class TaskService(ServiceBase):
     def task_budget_events(self, task_id: str):
         return self.repo.budget.list(task_id)
 
-    # -- Execution Control Plane API（H4） ------------------------------------
-    def task_budget_snapshot(self, task_id: str):
-        """预算账户 DTO（前端不得自行推算余额）。"""
-        return self.runtime.budget_accounts.snapshot(task_id)
-
-    def task_execution_control(self, task_id: str):
-        """执行控制状态：控制状态 + 最新检查点 + 可恢复性。"""
-        task = self.get_task(task_id)
-        if task is None:
-            return None
-        base = self.repo.harness.execution_control(task)
-        base.update({
-            "supervisor_status": "available" if self.runtime.supervisor.assess is not None else "unavailable",
-            "resumable": task.status == "paused",
-            "updated_at": task.updated_at,
-        })
-        return base
-
-    def task_checkpoints(self, task_id: str, limit: int = 20):
-        return self.repo.harness.checkpoints(task_id, limit)
-
-    def create_budget_request(self, task_id: str, requested: dict[str, float], reason: str = "") -> dict:
-        """Supervisor 提交预算申请（不自批；决策由 PolicyDecisionEngine）。"""
-        return self.runtime.supervisor.request_budget(task_id, requested)
-
-    def list_budget_requests(self, task_id: str, limit: int = 20):
-        return self.repo.harness.budget_requests(task_id, limit)
-
-    def decide_budget_request(
-        self, task_id: str, request_id: str, decision: str, reason: str,
-    ) -> dict:
-        """人工/控制器审批（权限与 Supervisor 自动申请区分：actor=user）。"""
-        task = self.get_task(task_id)
-        if task is None:
-            raise KeyError("任务不存在")
-        grant = self.runtime.budget_accounts.decide_grant(
-            request_id, decision, {}, reason,
-        )
-        if grant is None:
-            raise KeyError("预算申请不存在")
-        self.repo.budget.add(
-            BudgetEvent(
-                id=new_id("bev"), task_id=task_id, kind=f"grant_{decision}",
-                limit_value=-1, observed_value=-1, action=decision, note=reason,
-            )
-        )
-        return grant
-
     def tasks_needing_recovery(self):
         return [
             task for task in self.repo.tasks.list(limit=200)
@@ -166,63 +115,7 @@ class TaskService(ServiceBase):
         for collab in self.repo.collaborations.by_task(task_id):
             if collab.status == "paused":
                 await self.runtime.resume_collaboration(collab.id)
-        updated = self.repo.tasks.set_status(task_id, "running", progress={
-            **{k: v for k, v in task.progress.items() if k not in
-               ("control_status", "control_reason", "control_checkpoint", "control_at")},
-            "resumed_at": utc_now(),
-        }) or task
-        event_bus = getattr(self.runtime, "event_bus", None)
-        if event_bus is not None:
-            event_bus.emit(
-                "execution.resumed", task_id,
-                task_id=task_id, resume_reason="user_resume",
-            )
-        return updated
-
-    def finalize_task(self, task_id: str, ops: list[dict[str, Any]]) -> dict[str, Any]:
-        """Finalization Lane：任务暂停时执行受限清理（白名单 + 路径约束 + 审计）。
-
-        只允许结构化 delete_paths（删除工作区内临时文件）；任意 run_command
-        永不视为安全清理。每条 op 独立审计（harness_guard_events kind=finalization），
-        单 op 失败不阻断其余清理。
-        """
-        task = self.repo.tasks.get(task_id)
-        if task is None:
-            raise KeyError("任务不存在")
-        session = None
-        if task.owner_session_id:
-            session = self.repo.sessions.get(task.owner_session_id)
-        workspace = (session.workspace_path if session else "") or ""
-        results: list[dict[str, Any]] = []
-        for index, op in enumerate(ops or []):
-            if not isinstance(op, dict) or op.get("action") != "delete_paths":
-                results.append({"index": index, "ok": False, "error": "只支持 delete_paths"})
-                continue
-            deleted: list[str] = []
-            try:
-                for raw in op.get("paths") or []:
-                    target = Path(str(raw)).expanduser()
-                    if not str(target).startswith(str(Path(workspace).resolve())):
-                        raise ValueError("清理路径必须位于任务工作区内")
-                    if target.is_file():
-                        target.unlink()
-                        deleted.append(str(target))
-                    elif target.is_dir():
-                        raise ValueError("目录清理不在第一版白名单内")
-                    else:
-                        raise ValueError("路径不存在")
-                results.append({"index": index, "ok": True, "deleted": deleted})
-            except Exception as exc:  # noqa: BLE001
-                results.append({"index": index, "ok": False, "error": str(exc)})
-            self.repo.harness.record_guard_event(
-                session_id=task.owner_session_id,
-                kind="finalization",
-                tool_name="delete_paths",
-                fingerprint=f"finalization:{task_id}:{index}",
-                count=1,
-                detail={"op": index, "ok": results[-1]["ok"]},
-            )
-        return {"task_id": task_id, "results": results}
+        return self.repo.tasks.set_status(task_id, "running") or task
 
     def cancel_task(self, task_id: str, reason: str = "用户取消任务") -> Task:
         task = self.repo.tasks.get(task_id)
