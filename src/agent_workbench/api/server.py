@@ -256,8 +256,30 @@ async def _run(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def _ensure_console_streams() -> None:
+    """Windowed PyInstaller builds ship sys.stdout/sys.stderr as None.
+
+    uvicorn configures its loggers by probing ``sys.stderr.isatty()``; a None
+    stream turns that into an uncaught ValueError that kills the backend
+    after the port is already bound. Substitute a devnull-backed stream so
+    logging and stray prints work even when the stream is missing.
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    import io
+
+    def _devnull_stream() -> io.TextIOWrapper:
+        return io.TextIOWrapper(open(os.devnull, "w", encoding="utf-8", buffering=1), line_buffering=True)
+
+    if sys.stdout is None:
+        sys.stdout = _devnull_stream()
+    if sys.stderr is None:
+        sys.stderr = _devnull_stream()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+    _ensure_console_streams()
     try:
         return asyncio.run(_run(args))
     except KeyboardInterrupt:
@@ -274,7 +296,10 @@ def main(argv: list[str] | None = None) -> int:
             crash_log.close()
         except Exception:
             pass
-        print(f"agent-workbench-server failed: {exc}", file=sys.stderr)
+        try:
+            print(f"agent-workbench-server failed: {exc}", file=sys.stderr)
+        except (AttributeError, ValueError):
+            pass
         return 1
 
 

@@ -20,6 +20,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -106,6 +107,74 @@ def request_shutdown(host: str, port: int, token: str) -> None:
             pass
     except (OSError, urllib.error.URLError):
         pass
+
+
+def _browser_url(host: str, port: int) -> str:
+    """Use the user-facing localhost URL while the server stays IPv4-loopback only."""
+    browser_host = "localhost" if host == "127.0.0.1" else host
+    return f"http://{browser_host}:{port}/"
+
+
+def _backend_args(
+    *, host: str, port: int, handshake: Path, dist: Path,
+    log_level: str, data_root: Path | None = None,
+) -> list[str]:
+    args = [
+        "--host", host,
+        "--port", str(port),
+        "--handshake", str(handshake),
+        "--web-dist", str(dist),
+        "--log-level", log_level,
+    ]
+    if data_root is not None:
+        args.extend(["--data-dir", str(data_root)])
+    return args
+
+
+def _show_startup_error(message: str) -> None:
+    print(message, file=sys.stderr)
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, message, "AgentWorkbench 启动失败", 0x10)
+    except Exception:
+        pass
+
+
+def _open_browser_when_ready(host: str, port: int, token: str, timeout: float) -> None:
+    ready, detail = wait_ready(host, port, token, timeout)
+    if ready is None:
+        _show_startup_error(f"本地服务未能就绪：{detail}")
+        return
+    webbrowser.open(_browser_url(host, port))
+
+
+def _run_embedded_backend(
+    backend_args: list[str], *, host: str, port: int, token: str, timeout: float,
+) -> int:
+    """Run the backend inside a PyInstaller one-file process and open the browser."""
+    opener = threading.Thread(
+        target=_open_browser_when_ready,
+        args=(host, port, token, timeout),
+        name="aw-browser-opener",
+        daemon=True,
+    )
+    opener.start()
+    from agent_workbench.api.server import main as server_main
+
+    try:
+        code = server_main(backend_args)
+    except Exception as exc:  # noqa: BLE001
+        _show_startup_error(f"AgentWorkbench 本地服务启动异常：{type(exc).__name__}: {exc}")
+        return 1
+    if code:
+        _show_startup_error(
+            f"AgentWorkbench 本地服务启动失败（代码 {code}）。\n"
+            "详情请查看 %LOCALAPPDATA%\\AgentWorkbench\\logs。"
+        )
+    return code
 
 
 def _pid_alive(pid: int) -> bool:
@@ -205,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     if not port_available(host, port):
         existing = probe_existing(host, port)
         if existing:
-            url = f"http://{host}:{port}/"
+            url = _browser_url(host, port)
             print(f"AgentWorkbench Web 已在运行：{url}")
             if not args.no_browser:
                 webbrowser.open(url)
@@ -218,23 +287,27 @@ def main(argv: list[str] | None = None) -> int:
     env["AGENT_WORKBENCH_API_TOKEN"] = token
     if args.data_dir:
         env["AGENT_WORKBENCH_DATA_DIR"] = str(data_root)
-    command = [
-        sys.executable,
-        "-m",
-        "agent_workbench.api.server",
-        "--host",
-        host,
-        "--port",
-        str(port),
-        "--handshake",
-        str(handshake),
-        "--web-dist",
-        str(dist),
-        "--log-level",
-        args.log_level,
-    ]
-    if args.data_dir:
-        command.extend(["--data-dir", str(data_root)])
+    backend_args = _backend_args(
+        host=host,
+        port=port,
+        handshake=handshake,
+        dist=dist,
+        log_level=args.log_level,
+        data_root=data_root if args.data_dir else None,
+    )
+    if getattr(sys, "frozen", False):
+        os.environ["AGENT_WORKBENCH_API_TOKEN"] = token
+        if args.data_dir:
+            os.environ["AGENT_WORKBENCH_DATA_DIR"] = str(data_root)
+        if args.no_browser:
+            from agent_workbench.api.server import main as server_main
+
+            return server_main(backend_args)
+        return _run_embedded_backend(
+            backend_args, host=host, port=port, token=token, timeout=args.timeout,
+        )
+
+    command = [sys.executable, "-m", "agent_workbench.api.server", *backend_args]
     if not args.background:
         command.extend(["--parent-pid", str(os.getpid())])
 
@@ -275,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"日志：{log_path}", file=sys.stderr)
         return 4
 
-    url = f"http://{host}:{port}/"
+    url = _browser_url(host, port)
     if not args.no_browser:
         webbrowser.open(url)
     print(f"AgentWorkbench Web 已就绪：{url}")

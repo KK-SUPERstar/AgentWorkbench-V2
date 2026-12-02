@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import sys
 from pathlib import Path
 
 import pytest
@@ -61,3 +62,46 @@ def test_wait_ready_reports_early_exit() -> None:
     ready, detail = web.wait_ready("127.0.0.1", 1, "token", timeout=0.2, process=DeadProcess())  # type: ignore[arg-type]
     assert ready is None
     assert "code 7" in detail
+
+
+def test_browser_url_prefers_localhost() -> None:
+    assert web._browser_url("127.0.0.1", 8765) == "http://localhost:8765/"
+    assert web._browser_url("localhost", 9000) == "http://localhost:9000/"
+
+
+def test_backend_args_include_bundled_web_and_optional_data_dir(tmp_path: Path) -> None:
+    args = web._backend_args(
+        host="127.0.0.1",
+        port=8765,
+        handshake=tmp_path / "runtime" / "backend.json",
+        dist=tmp_path / "web" / "dist",
+        log_level="warning",
+        data_root=tmp_path,
+    )
+    assert args[:4] == ["--host", "127.0.0.1", "--port", "8765"]
+    assert args[args.index("--web-dist") + 1] == str(tmp_path / "web" / "dist")
+    assert args[-2:] == ["--data-dir", str(tmp_path)]
+
+
+def test_ensure_console_streams_patches_missing_streams(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windowed frozen builds have None streams; uvicorn logging needs real ones."""
+    import agent_workbench.api.server as server
+
+    monkeypatch.setattr(sys, "stdout", None, raising=False)
+    monkeypatch.setattr(sys, "stderr", None, raising=False)
+    server._ensure_console_streams()
+    assert sys.stdout is not None and hasattr(sys.stdout, "write")
+    assert sys.stderr is not None and hasattr(sys.stderr, "write")
+    assert sys.stdout is not sys.stderr
+
+
+def test_ensure_console_streams_keeps_existing_streams(monkeypatch: pytest.MonkeyPatch) -> None:
+    import agent_workbench.api.server as server
+
+    real_out, real_err = sys.stdout, sys.stderr
+    monkeypatch.setattr(sys, "stdout", None, raising=False)
+    server._ensure_console_streams()
+    monkeypatch.setattr(sys, "stdout", real_out, raising=False)
+    monkeypatch.setattr(sys, "stderr", real_err, raising=False)
+    server._ensure_console_streams()
+    assert sys.stdout is real_out and sys.stderr is real_err
