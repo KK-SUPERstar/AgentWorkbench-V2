@@ -843,6 +843,46 @@ class GroupOpsMixin:
         explicit_mentions = bool(mention_session_ids)
         delivered = 0
         delivery_ids: list[str] = []
+
+        # handoff=message：用户首条也走会话式注入——消息进入首棒成员会话聊天流，
+        # 成员像"收到消息"一样自然回复（不强制任务工具轮）。
+        if group.handoff == "message" and not explicit_mentions:
+            for target in targets:
+                if target is None:
+                    continue
+                self._conversations.ensure_conversation(
+                    "task", target, title=f"群组对话 · {group.name}",
+                )
+                self._conversations.append(
+                    "task:" + target,
+                    sender_id=sender_session_id,
+                    sender_type="user",
+                    content=text,
+                    source_session_id=sender_session_id,
+                    status="created",
+                    metadata={"group_chat": group.id, "handoff": "message"},
+                )
+                self.ensure_worker(target).enqueue_user(
+                    text, collaboration_id=group.collaboration_id,
+                )
+                delivered += 1
+            self._conversations.update_status(message.id, "delivered")
+            self.event_bus.emit(
+                "group", None, status="message_chat", group_id=group.id,
+                sender_session_id=sender_session_id, targets=targets,
+                message_id=message.id, handoff="message",
+            )
+            return {
+                "status": "queued",
+                "delivered": delivered,
+                "targets": targets,
+                "message_id": message.id,
+                "sequence": message.sequence,
+                "delivery_ids": [],
+                "interrupted": False,
+                "handoff": "message",
+            }
+
         for target in targets:
             if target is None:
                 continue
