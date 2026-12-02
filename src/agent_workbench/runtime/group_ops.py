@@ -917,15 +917,12 @@ class GroupOpsMixin:
             return
         if turn.session_id not in self.repo.groups.member_session_ids(group.id):
             return
-        # 人类用户（role=user）与 trigger=user 的镜像轮次不是接力的一棒：
-        # 放行会多派一次首棒，还会把用户会话的模型回复写成群组 agent 气泡。
-        if getattr(turn, "trigger", None) == "user":
-            return
         member_role = next(
             (m.role for m in self.repo.groups.members(group.id) if m.session_id == turn.session_id),
             None,
         )
         if member_role == "user":
+            # 真人用户的会话轮次不是接力的一棒（其消息只落时间线，不跑模型轮次）。
             return
 
         # 验收通过是终态：即使末位成员这一轮没有产出可公开的正文（空输出），
