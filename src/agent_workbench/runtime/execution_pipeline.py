@@ -170,6 +170,19 @@ class ExecutionPipeline:
         ]
         return group, bool(speakers) and speakers[-1] == self.session_id
 
+    def build_group_context(self, collaboration_id: str | None) -> tuple[Any | None, bool]:
+        """按协作反查群组并判定当前会话是否末位发言者。"""
+        if not collaboration_id:
+            return None, False
+        group = self.manager._group_for_collaboration(collaboration_id)
+        if group is None:
+            return None, False
+        speakers = [
+            member.session_id for member in self.repo.groups.members(group.id)
+            if member.role != "user"
+        ]
+        return group, bool(speakers) and speakers[-1] == self.session_id
+
     async def notify_manager_completed(self, turn: Turn, output: str, result) -> None:
         try:
             await self.manager.on_turn_completed(self.host, turn, output, result)

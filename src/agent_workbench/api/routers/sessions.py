@@ -157,6 +157,14 @@ async def stop_session(session_id: str, service: AppService = Depends(get_servic
     return {"ok": True, "accepted": bool(accepted)}
 
 
+@router.post("/contexts/{context_id}/cancel")
+async def cancel_context(context_id: str, service: AppService = Depends(get_service), log=Depends(get_log)) -> dict:
+    """按执行上下文取消（G08：不按 agent_id 查找，不误取消同员工其他会话）。"""
+    accepted = service.cancel_context(context_id)
+    log.write("agent", "context_cancelled", context_id=context_id, accepted=accepted)
+    return {"ok": True, "accepted": bool(accepted)}
+
+
 @router.post("/sessions/{session_id}/retry")
 async def retry_turn(
     session_id: str,

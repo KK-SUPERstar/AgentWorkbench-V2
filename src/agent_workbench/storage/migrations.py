@@ -871,6 +871,150 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_group_interjections_pending
             ON group_interjections(group_id, status, created_at);
     """),
+    (16, """
+        -- Execution Control Plane（H1.1）：检查点扩展 + 控制状态。
+        -- 检查点必须能按 Task 归属与审计恢复；控制状态与既有 Task.status 分离，
+        -- 存 tasks.progress.control_status，避免破坏既有枚举与前端契约。
+        ALTER TABLE harness_checkpoints ADD COLUMN task_id TEXT;
+        ALTER TABLE harness_checkpoints ADD COLUMN policy_version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE harness_checkpoints ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+        ALTER TABLE harness_checkpoints ADD COLUMN checksum TEXT NOT NULL DEFAULT '';
+        CREATE INDEX IF NOT EXISTS idx_hcp_task_step
+            ON harness_checkpoints(task_id, step DESC);
+    """),
+    (17, """
+        -- Execution Control Plane H1.2：预算账户账本 + 消耗账本 + 申请审批。
+        -- 账户按 Task 归属（parent 可选 Group）；预留/结算事务化，
+        -- idempotency_key 保证重复结算幂等；measurement_status 区分真实/估算。
+        CREATE TABLE IF NOT EXISTS harness_budget_accounts (
+            id TEXT PRIMARY KEY,
+            scope_type TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            parent_account_id TEXT,
+            policy_version INTEGER NOT NULL DEFAULT 1,
+            initial_grant TEXT NOT NULL DEFAULT '{}',
+            extension_grant TEXT NOT NULL DEFAULT '{}',
+            consumed TEXT NOT NULL DEFAULT '{}',
+            reserved TEXT NOT NULL DEFAULT '{}',
+            hard_cap TEXT NOT NULL DEFAULT '{}',
+            version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hba_scope
+            ON harness_budget_accounts(scope_type, scope_id);
+
+        CREATE TABLE IF NOT EXISTS harness_budget_events (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            agent_id TEXT,
+            turn_id TEXT,
+            tool_call_id TEXT,
+            dimension TEXT NOT NULL,
+            amount REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'unknown',
+            measurement_status TEXT NOT NULL DEFAULT 'estimated',
+            idempotency_key TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hbe_task_dim
+            ON harness_budget_events(task_id, dimension, created_at);
+
+        CREATE TABLE IF NOT EXISTS harness_budget_grants (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            supervisor_run_id TEXT,
+            requested_budget TEXT NOT NULL DEFAULT '{}',
+            approved_budget TEXT NOT NULL DEFAULT '{}',
+            decision TEXT NOT NULL DEFAULT 'pending',
+            reason TEXT NOT NULL DEFAULT '',
+            evidence_refs TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            decided_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_hbg_task
+            ON harness_budget_grants(task_id, created_at);
+    """),
+    (18, """
+        -- V3 核心架构：Agent/Session/Group 解耦。
+        -- 1) sessions 增加 context_kind：direct（日常对话）| task（任务会话）|
+        --    group_member（群组成员执行上下文）。旧行全部视为 task（历史保真）。
+        ALTER TABLE sessions ADD COLUMN context_kind TEXT NOT NULL DEFAULT 'task';
+        ALTER TABLE sessions ADD COLUMN parent_group_session_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_sessions_context ON sessions(context_kind);
+        -- 2) 群组成员锚定员工身份（V3 G02）；旧行 session_id 仍保留为执行载体。
+        ALTER TABLE group_members ADD COLUMN agent_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_gm_agent ON group_members(agent_id);
+        -- 3) 群组会话实体：一次具体协作的独立工作区与状态。
+        CREATE TABLE IF NOT EXISTS group_sessions (
+            id TEXT PRIMARY KEY,
+            group_id TEXT NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
+            title TEXT NOT NULL DEFAULT '',
+            objective TEXT NOT NULL DEFAULT '',
+            workspace_path TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            round_no INTEGER NOT NULL DEFAULT 0,
+            max_rounds INTEGER NOT NULL DEFAULT 0,
+            budget_policy_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_gs_group ON group_sessions(group_id, created_at DESC);
+        -- 4) Agent 实体补全：avatar / skill_ids / default_budget_policy。
+        ALTER TABLE agents ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+        ALTER TABLE agents ADD COLUMN skill_ids_json TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE agents ADD COLUMN default_budget_policy_json TEXT NOT NULL DEFAULT '{}';
+    """),
+    (19, """
+        -- V3.3：SDK 原生会话绑定（G07）——native id 按 context 隔离，不跨 context 复用。
+        CREATE TABLE IF NOT EXISTS sdk_bindings (
+            id TEXT PRIMARY KEY,
+            context_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            adapter_id TEXT NOT NULL,
+            native_session_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (context_id, adapter_id),
+            UNIQUE (adapter_id, native_session_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sdk_context ON sdk_bindings(context_id);
+    """),
+    (20, """
+        -- V3.3：Context Manifest——每次模型请求落库，运行时断言隔离（G06）。
+        CREATE TABLE IF NOT EXISTS context_manifests (
+            id TEXT PRIMARY KEY,
+            turn_id TEXT NOT NULL,
+            step INTEGER NOT NULL,
+            source_message_ids_json TEXT NOT NULL DEFAULT '[]',
+            source_conversation_ids_json TEXT NOT NULL DEFAULT '[]',
+            native_session_id TEXT NOT NULL,
+            adapter_id TEXT NOT NULL DEFAULT 'pydantic_ai',
+            context_session_id TEXT NOT NULL,
+            recorded_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_cmf_turn ON context_manifests(turn_id, step);
+    """),
+    (21, """
+        -- V3.4：群组会话成员快照（会话开始时从 group_members 冻结）+ 编排器运行状态。
+        CREATE TABLE IF NOT EXISTS group_session_members (
+            group_session_id TEXT NOT NULL REFERENCES group_sessions(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            permission TEXT NOT NULL DEFAULT '{}',
+            context_id TEXT NOT NULL,
+            PRIMARY KEY (group_session_id, agent_id)
+        );
+        CREATE TABLE IF NOT EXISTS group_run_state (
+            group_session_id TEXT PRIMARY KEY REFERENCES group_sessions(id) ON DELETE CASCADE,
+            state TEXT NOT NULL DEFAULT 'created',
+            current_round INTEGER NOT NULL DEFAULT 0,
+            next_member TEXT,
+            pending_turn_id TEXT,
+            version INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL
+        );
+    """),
 ]
 
 

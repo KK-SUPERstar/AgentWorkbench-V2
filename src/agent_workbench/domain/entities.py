@@ -50,6 +50,9 @@ class AgentProfile:
     name: str
     role: str = "worker"
     description: str = ""
+    avatar: str = ""
+    skill_ids: list[str] = field(default_factory=list)
+    default_budget_policy: dict[str, Any] = field(default_factory=dict)
     model_config_id: str = ""
     adapter_type: str = "pydantic_ai"
     system_prompt: str = ""
@@ -104,6 +107,9 @@ class Session:
     model_config_id: str
     model_snapshot: dict[str, Any]
     workspace_path: str | None = None
+    context_kind: str = "task"  # task | direct | group_member（V3 G06）
+    parent_group_session_id: str | None = None  # group_member 所属群组会话
+    agent_id: str | None = None
     system_prompt: str = ""
     permissions: dict[str, bool] = field(
         default_factory=lambda: {"read": True, "write": False, "terminal": False, "dangerous": False}
@@ -115,7 +121,6 @@ class Session:
     last_connected_at: str | None = None
     archived: bool = False
     adapter_type: str = "pydantic_ai"
-    agent_id: str | None = None
     agent_snapshot: dict[str, Any] = field(default_factory=dict)
     session_overrides: dict[str, Any] = field(default_factory=dict)
     tool_policy: dict[str, Any] = field(default_factory=dict)
@@ -436,10 +441,28 @@ class GroupInterjection:
 @dataclass(slots=True)
 class GroupMember:
     group_id: str
-    session_id: str
+    agent_id: str | None = None  # V3：群组成员锚定员工身份（旧行可为空=legacy）
+    session_id: str | None = None  # 执行载体（群组成员上下文会话），V3 后由服务生成
     role: str = "member"  # user | speaker | reviewer | ...
     speak_order: int = 0
     joined_at: str = field(default_factory=utc_now)
+
+
+@dataclass(slots=True)
+class GroupSession:
+    """群组会话：一次具体协作（群组本身长期存在）。"""
+
+    id: str
+    group_id: str
+    title: str = ""
+    objective: str = ""
+    workspace_path: str | None = None
+    status: str = "active"  # active | paused | ended
+    round_no: int = 0
+    max_rounds: int = 0
+    budget_policy_id: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(slots=True)

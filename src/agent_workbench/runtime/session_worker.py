@@ -98,7 +98,7 @@ class SessionWorker:
         self._turn_tool_calls = 0
         self._turn_tool_names: list[str] = []
         self._budget_stop = False
-        # H1 interrupt/error state, reset per turn.
+        # H1 中断/错误状态，每轮重置。
         self._partial_text: list[str] = []
         self._finalized_turn_ids: set[str] = set()
         self._guard: ExecutionGuard | None = None
@@ -107,9 +107,7 @@ class SessionWorker:
         self._guard_fatal: AgentError | None = None
         self._current_api_key: str | None = None
         self._current_model_config: Any | None = None
-        # R2.4: Turn / Session 状态的唯一写入者。
         self._lifecycle = TurnLifecycle(self)
-        # R2.5: adapter 装配 + 模型/工具循环。
         self._pipeline = ExecutionPipeline(self, self._lifecycle)
 
     @property
@@ -178,7 +176,6 @@ class SessionWorker:
                     continue
                 collab = self.repo.collaborations.get(delivery.collaboration_id)
                 if collab is None or collab.status != "running":
-                    # Leave it queued; resume/restart will wake it again. Never silently drop.
                     self.repo.db.execute(
                         "UPDATE deliveries SET status='queued', claimed_at=NULL WHERE id=?",
                         (delivery.id,),
@@ -242,7 +239,6 @@ class SessionWorker:
             try:
                 await self._turn_task
             except asyncio.CancelledError:
-                # The turn task was cancelled by stop_current(); the worker survives.
                 pass
             except Exception as exc:  # noqa: BLE001
                 self.event_bus.emit("error", self.session_id, message=redact(str(exc)))
@@ -313,7 +309,6 @@ class SessionWorker:
 
         turn = self._lifecycle.create_turn(request, session, task_id)
 
-        # Persist the incoming prompt before any network call.
         if request.trigger == "user":
             msg = self.repo.messages.add(
                 message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,

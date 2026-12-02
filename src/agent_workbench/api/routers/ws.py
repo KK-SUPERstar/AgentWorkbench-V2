@@ -20,6 +20,12 @@ async def events(websocket: WebSocket, session_id: str | None = None, kinds: str
             state.log.write("comm", "ws_rejected", level="warn", reason=reason)
             await websocket.close(code=4403)
             return
+    if getattr(state, "web_mode", False):
+        reason = validate_local_headers(websocket.headers, tuple(state.allowed_hosts))
+        if reason:
+            state.log.write("comm", "ws_rejected", level="warn", reason=reason)
+            await websocket.close(code=4403)
+            return
     if not check_ws_token(websocket, state.token):
         state.log.write("comm", "ws_rejected", level="warn", reason="token")
         await websocket.close(code=4401)

@@ -24,6 +24,7 @@ class RuntimeState:
     started_at: float = field(default_factory=time.time)
     port: int = 0
     parent_pid: int | None = None
+    owner: str = "manual"
     data_dir: Path | None = None
     log_dir: Path | None = None
     ready: bool = False

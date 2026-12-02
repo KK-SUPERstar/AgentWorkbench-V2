@@ -167,6 +167,22 @@ _SPECS: tuple[EventSpec, ...] = (
     _spec("adapter_retry", "runtime", owner="providers/retry", summary="重试尝试（可丢）"),
     _spec("runtime", "runtime", owner="runtime/*", summary="运行时通用事件（可丢）"),
     _spec("failed", "runtime", owner="runtime/*", summary="兼容用的失败事件（可丢）"),
+    # ---- Execution Control Plane（H1.1）--------------------------------------
+    _spec("execution.checkpoint.created", "execution", owner="runtime/control_plane",
+          summary="检查点已保存（预算/步数暂停前）"),
+    _spec("execution.paused_budget", "execution", owner="runtime/control_plane",
+          summary="预算或步数耗尽，Task 已暂停等待审批"),
+    _spec("execution.recovering", "execution", owner="runtime/control_plane",
+          summary="恢复中：新 Worker 依据检查点重建"),
+    _spec("execution.resumed", "execution", owner="runtime/control_plane",
+          summary="Task 已恢复执行"),
+    # ---- 群组编排器（V3.4）----------------------------------------------
+    _spec("group.round_advanced", "collaboration", owner="runtime/group_ops",
+          summary="编排器推进轮次并选定下一发言成员"),
+    _spec("group.paused", "collaboration", owner="runtime/group_ops",
+          summary="群组会话暂停（人工或策略）"),
+    _spec("group.task_completed", "collaboration", owner="runtime/group_ops",
+          summary="群组任务终态（验收通过/停止/失败）"),
     # ---- Harness ----
     _spec("harness_index_started", "harness", owner="runtime/index_builder", summary="后台索引开始"),
     _spec("harness_index_progress", "harness", owner="runtime/index_builder", summary="后台索引进度（节流 1s）"),
