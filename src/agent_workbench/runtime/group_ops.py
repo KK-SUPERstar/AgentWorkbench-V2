@@ -298,6 +298,7 @@ class GroupOpsMixin:
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
+        handoff: str = "task",
         budget: dict[str, Any] | None = None,
     ) -> AgentGroup:
         members = list(dict.fromkeys(member_session_ids))
@@ -330,6 +331,7 @@ class GroupOpsMixin:
             initial_task=objective,
             member_session_ids=members,
             budget=budget,
+            enqueue_initial=handoff != "message",
         )
         group = AgentGroup(
             id=new_id("grp"),
@@ -338,6 +340,7 @@ class GroupOpsMixin:
             status="active",
             workspace_path=workspace_path,
             speak_policy="round_robin",
+            handoff=handoff if handoff in ("task", "message") else "task",
             max_rounds=max(0, int(max_rounds)),
             auto_relay=True,
             collaboration_id=collab.id,
@@ -969,8 +972,11 @@ class GroupOpsMixin:
             # 真人用户的会话轮次不是接力的一棒（其消息只落时间线，不跑模型轮次）。
             return
 
-        # 用户不要成员自验终止循环：accepted 不再结束接力——
-        # 循环只由用户停止 / max_rounds / 重试耗尽结束。
+        # 任务模式保留正式验收；会话式接力不暴露 report_verdict，因此只会由
+        # 用户停止 / max_rounds / 重试耗尽结束。
+        if group.handoff == "task" and group.verdict == "accepted":
+            self._finish_accepted(group)
+            return
         if not output.strip():
             return
         # 插话点名的"额外一棒"是旁支：正常下一棒在同一时刻已经派出去了，
@@ -1009,7 +1015,10 @@ class GroupOpsMixin:
                 "group", None, status="mention_return", group_id=group.id,
                 speaker_session_id=turn.session_id, resume_session_id=resume_target,
             )
-        # 用户不要成员自验终止：accepted 不结束循环，继续传给下一棒。
+        if group.handoff == "task" and group.verdict == "accepted":
+            self._finish_accepted(group)
+            return
+
         if group.max_rounds > 0 and int(group.round_no or 0) >= group.max_rounds:
             # max_rounds 的语义是"轮次"，delivery_count 是"每跳投递数"，
             # 用后者比会把 3 人组的两跳（≈0.67 轮）当成两轮直接掐断。
@@ -1214,6 +1223,17 @@ class GroupOpsMixin:
         sender = self.repo.sessions.get(turn.session_id)
         sender_name = sender.name if sender else turn.session_id
         round_no = int(group.round_no or 0)
+        if group.handoff == "message":
+            return "\n".join([
+                f"【群组对话接力】群组：{group.name}",
+                f"当前轮次：第 {round_no} 轮" if round_no else "当前轮次：第 0 轮（首轮）",
+                f"上一发言者：{sender_name}",
+                "这是持续对话，不是验收任务。请直接围绕上一条消息的真实意图自然回应；",
+                "除非消息明确要求工程操作，否则不要检查工作区、Git 或代码索引。",
+                "",
+                "上一条公开消息：",
+                "",
+            ]) + output
         lines = [
             f"【群组接力】群组：{group.name}",
             f"群组目标：{group.objective or '（无）'}",
@@ -1335,6 +1355,11 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             return {"status": "error", "error": "群组不存在"}
+        if group.handoff == "message":
+            return {
+                "status": "denied",
+                "error": "会话式接力不启用成员验收；请由用户停止或设置最大轮次",
+            }
         if group.status != "active":
             return {"status": "denied", "error": f"群组状态为 {group.status}，不能提交验收"}
         speakers = [m.session_id for m in self.repo.groups.members(group_id) if m.role != "user"]
@@ -1346,7 +1371,7 @@ class GroupOpsMixin:
                 "error": "只有发言顺序最后一位成员可以提交最终验收",
                 "expected_session_id": speakers[-1],
             }
-        if group.verdict == "accepted":
+        if group.handoff == "task" and group.verdict == "accepted":
             return {"status": "duplicate", "verdict": "accepted"}
 
         group.verdict = "accepted" if accepted else "rejected"
@@ -1362,7 +1387,7 @@ class GroupOpsMixin:
             "verdict": group.verdict,
             "reason": group.verdict_reason,
             "round_no": int(group.round_no or 0),
-            "will_end": bool(accepted),
+            "will_end": bool(accepted and group.handoff == "task"),
         }
 
     async def on_group_turn_failed(self, turn: Any, exc: BaseException) -> str | None:
@@ -1390,7 +1415,7 @@ class GroupOpsMixin:
         collab = self.repo.collaborations.get(group.collaboration_id) if group.collaboration_id else None
         if collab is None or collab.status != CollaborationStatus.RUNNING.value:
             return "skipped:collab_closed"
-        if group.verdict == "accepted":
+        if group.handoff == "task" and group.verdict == "accepted":
             # 末位成员先提交了"验收通过"、随后这一轮才报错：验收结论优先，
             # 补一次收尾即可，不要让失败重试把已验收的群组再拉起来。
             self._finish_accepted(group)

@@ -55,11 +55,12 @@ def _manager(tmp_path, repo: Repository) -> RuntimeManager:
 
 
 async def _make_group(repo, manager, *, name="接力群", objective="把关键词传下去",
-                     members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0, budget=None):
+                     members=("s_user", "s_a", "s_b"), roles=None, max_rounds=0,
+                     budget=None, handoff="task"):
     return await manager.create_group(
         name=name, objective=objective,
         member_session_ids=list(members), roles=roles or {"s_user": "user"},
-        max_rounds=max_rounds, budget=budget,
+        max_rounds=max_rounds, budget=budget, handoff=handoff,
     )
 
 
@@ -455,6 +456,56 @@ async def test_verdict_only_last_speaker_can_report(tmp_path):
         ok = manager.record_group_verdict(group.id, "s_b", False, "缺少回归测试")
         assert ok["status"] == "ok" and ok["verdict"] == "rejected"
         assert repo.groups.get(group.id).verdict_reason == "缺少回归测试"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_message_handoff_is_chat_loop_without_verdict_or_duplicate_timeline(tmp_path):
+    """会话式接力围绕消息循环，不验收、不带工程任务头、每棒只落一条时间线。"""
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    calls: list[tuple[str, str, str | None]] = []
+
+    class _ChatWorker:
+        def __init__(self, session_id: str):
+            self.session_id = session_id
+
+        def enqueue_user(self, text: str, *, collaboration_id: str | None = None):
+            calls.append((self.session_id, text, collaboration_id))
+
+    try:
+        group = await _make_group(
+            repo, manager, objective="", handoff="message",
+        )
+        manager.ensure_worker = lambda session_id: _ChatWorker(session_id)  # type: ignore[method-assign]
+
+        denied = manager.record_group_verdict(group.id, "s_b", True, "聊天结束")
+        assert denied["status"] == "denied"
+        assert repo.groups.get(group.id).verdict is None
+
+        turn_a = await _completed_turn(
+            repo, "s_a", group.collaboration_id, group.task_id, "turn_chat_a",
+        )
+        await manager.on_turn_completed(None, turn_a, "喵喵喵", None)
+        assert calls and calls[-1][0] == "s_b"
+        assert "这是持续对话，不是验收任务" in calls[-1][1]
+        assert "群组目标" not in calls[-1][1]
+        assert "上一轮验收结论" not in calls[-1][1]
+
+        turn_b = await _completed_turn(
+            repo, "s_b", group.collaboration_id, group.task_id, "turn_chat_b",
+        )
+        await manager.on_turn_completed(None, turn_b, "继续唱下去", None)
+
+        updated = repo.groups.get(group.id)
+        assert updated.status == "active"
+        assert updated.auto_relay is True
+        assert updated.round_no == 1
+        rows = manager.group_messages(group.id)
+        assert sum(row["turn_id"] == "turn_chat_a" for row in rows) == 1
+        assert sum(row["turn_id"] == "turn_chat_b" for row in rows) == 1
     finally:
         await manager.shutdown()
 

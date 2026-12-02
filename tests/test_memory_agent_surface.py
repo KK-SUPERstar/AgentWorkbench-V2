@@ -143,6 +143,30 @@ async def test_memory_block_in_instructions_is_policy_gated(tmp_path, monkeypatc
         await service.shutdown()
 
 
+@pytest.mark.asyncio
+async def test_message_group_uses_chat_prompt_and_hides_verdict_tool(tmp_path, monkeypatch):
+    service = _make_service(tmp_path, monkeypatch)
+    try:
+        model = _api_model(service)
+        session = service.create_session(
+            name="Chat member", model_config_id=model.id, workspace_path=str(tmp_path),
+        )
+        deps = _deps(session, workspace=str(tmp_path))
+        deps.group_id = "grp_chat"
+        deps.group_handoff = "message"
+
+        agent = build_agent(session, model, "local-test", deps)
+        instructions = str(getattr(agent, "_instructions", ""))
+        names = _collect_tool_names(agent)
+
+        assert "<group-chat-relay>" in instructions
+        assert "不要检查 workspace/git/index" in instructions
+        assert "<group-verdict>" not in instructions
+        assert "report_verdict" not in names
+    finally:
+        await service.shutdown()
+
+
 # -- F2: deterministic turn summary auto-record ------------------------------
 
 

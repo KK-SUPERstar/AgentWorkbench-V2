@@ -34,7 +34,8 @@ class SessionDeps:
     turn_id: str | None = None
     agent_id: str | None = None
     read_advice: Callable[[dict[str, Any]], None] | None = None
-    # G2：群组验收。仅群组会话注入；单聊/普通协作恒为 None，工具因此不暴露。
+    # 群组模式：message 只带 handoff；task 才额外注入验收回调与工具。
     group_id: str | None = None
+    group_handoff: str | None = None
     group_verdict: Callable[[bool, str], Awaitable[dict[str, Any]]] | None = None
     group_is_last_speaker: bool = False

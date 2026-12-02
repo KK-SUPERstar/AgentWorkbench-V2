@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createEventDispatcher } from './dispatcher'
 import { useAppStore } from '../stores/app'
+import { useEventsStore } from '../stores/events'
 import type { RuntimeEvent } from '../api/types'
 
 function event(kind: string, sessionId: string | null, data: Record<string, unknown> = {}): RuntimeEvent {
@@ -35,6 +36,7 @@ describe('event dispatcher', () => {
       indexStates: {},
       readAdvice: {},
     })
+    useEventsStore.setState({ notices: {} })
   })
 
   it('resets and accumulates streaming text', () => {
@@ -114,5 +116,17 @@ describe('event dispatcher', () => {
     const state = useAppStore.getState().indexStates.s1
     expect(state.phase).toBe('ready')
     expect(state.files).toBe(20)
+  })
+
+  it('does not duplicate persisted group verdict as a live notice', () => {
+    dispatcher.dispatch(
+      event('group', null, {
+        group_id: 'g1',
+        status: 'verdict',
+        accepted: true,
+        reason: 'done',
+      }),
+    )
+    expect(useEventsStore.getState().notices.g1 ?? []).toHaveLength(0)
   })
 })

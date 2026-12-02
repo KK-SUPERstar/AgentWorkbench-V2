@@ -222,6 +222,7 @@ class CollaborationService(ServiceBase):
         roles: dict[str, str] | None = None,
         workspace_path: str | None = None,
         max_rounds: int = 0,
+        handoff: str = "task",
         budget: dict[str, Any] | None = None,
     ):
         return await self.runtime.create_group(
@@ -231,6 +232,7 @@ class CollaborationService(ServiceBase):
             roles=roles,
             workspace_path=workspace_path,
             max_rounds=max_rounds,
+            handoff=handoff,
             budget=budget,
         )
 

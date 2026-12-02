@@ -133,6 +133,19 @@ def build_agent(
         )
     if session.system_prompt.strip():
         instructions += "\nSession-specific instructions:\n" + session.system_prompt.strip() + "\n"
+    if deps.group_handoff == "message":
+        # 放在会话自定义提示之后：message 是用户显式选择的产品模式，必须压住
+        # 编码 Agent 常见的“先检查 workspace/git”惯性，避免闲聊被改造成验收任务。
+        instructions += (
+            "\n<group-chat-relay>\n"
+            "这是持续群聊的会话式接力，不是工程任务、代码审查或验收流程。"
+            "当前输入是用户消息或上一位成员的公开回复；请直接围绕其中的真实意图自然回应，"
+            "并保持对话主题连续。除非当前消息明确要求读取代码、文件、Git 或工作区，"
+            "否则不要调用相关工具，不要检查 workspace/git/index，不要因为群组目标为空而"
+            "索要工程载体，也不要输出验收结论。不要调用或提及 report_verdict。"
+            "后端会自动把你的公开回复交给下一位成员；不要声称已经手动投递或完成验收。\n"
+            "</group-chat-relay>\n"
+        )
 
     return Agent(
         model,

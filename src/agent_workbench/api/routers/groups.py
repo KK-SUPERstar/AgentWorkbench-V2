@@ -60,9 +60,11 @@ async def create_group(payload: GroupCreatePayload, service: AppService = Depend
         roles=payload.roles,
         workspace_path=payload.workspace_path,
         max_rounds=payload.max_rounds,
+        handoff=payload.handoff,
         budget=payload.budget,
     )
-    log.write("agent", "group_created", group_id=group.id, members=payload.member_session_ids)
+    log.write("agent", "group_created", group_id=group.id, members=payload.member_session_ids,
+              handoff=payload.handoff)
     return service.group_detail(group.id)
 
 
