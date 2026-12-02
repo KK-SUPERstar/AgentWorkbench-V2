@@ -11,6 +11,7 @@ export function TabBar() {
   const navigate = useNavigate()
   const location = useLocation()
   const sessions = useAppStore((state) => state.sessions)
+  const groups = useAppStore((state) => state.groups)
   const openTabs = useAppStore((state) => state.openTabs)
   const selectedId = useAppStore((state) => state.selectedSessionId)
   const selectSession = useAppStore((state) => state.selectSession)
@@ -21,8 +22,14 @@ export function TabBar() {
     ? decodeURIComponent(location.pathname.slice('/workbench/'.length))
     : selectedId
   const tabs = openTabs
-    .map((id) => sessions.find((session) => session.id === id))
-    .filter((session): session is NonNullable<typeof session> => Boolean(session))
+    .map((id) => {
+      const session = sessions.find((s) => s.id === id)
+      if (session) return { id, name: session.name, type: 'task' as const, running: isRunningStatus(session.status) }
+      const group = groups.find((g) => g.id === id)
+      if (group) return { id, name: group.name, type: 'group' as const, running: false }
+      return null
+    })
+    .filter((t): t is NonNullable<typeof t> => Boolean(t))
 
   const open = (id: string) => {
     selectSession(id)
@@ -52,12 +59,11 @@ export function TabBar() {
 
   return (
     <div className="flex h-9 shrink-0 items-stretch gap-1 overflow-x-auto border-b border-border bg-surface-1/50 px-2">
-      {tabs.map((session) => {
-        const active = session.id === activeFromPath
-        const running = isRunningStatus(session.status)
+      {tabs.map((tab) => {
+        const active = tab.id === activeFromPath
         return (
           <div
-            key={session.id}
+            key={tab.id}
             className={cn(
               'group relative flex max-w-[220px] shrink-0 items-center gap-1.5 self-center rounded-md border px-2 py-1 transition-colors',
               active
@@ -67,20 +73,25 @@ export function TabBar() {
           >
             <button
               type="button"
-              onClick={() => open(session.id)}
+              onClick={() => open(tab.id)}
               className="flex min-w-0 items-center gap-1.5 text-left"
             >
               <span
                 className={cn(
                   'size-1.5 shrink-0 rounded-full',
-                  running ? 'bg-accent pulse-live' : 'bg-fg-subtle/60',
+                  tab.running ? 'bg-accent pulse-live' : 'bg-fg-subtle/60',
                 )}
               />
-              <span className="truncate text-[var(--font-size-sm)]">{session.name || t('common.unknown')}</span>
+              <span className="truncate text-[var(--font-size-sm)]">{tab.name || t('common.unknown')}</span>
+              {tab.type === 'group' ? (
+                <span className="shrink-0 rounded bg-accent-dim px-1 text-[9px] font-medium text-accent">
+                  {t('nav.groups')}
+                </span>
+              ) : null}
             </button>
             <button
               type="button"
-              onClick={() => close(session.id)}
+              onClick={() => close(tab.id)}
               className="flex size-4 shrink-0 items-center justify-center rounded text-fg-subtle opacity-0 hover:bg-surface-4 hover:text-fg group-hover:opacity-100 focus-visible:opacity-100"
               aria-label={t('session.tabs.close')}
             >

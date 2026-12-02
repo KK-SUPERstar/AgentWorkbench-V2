@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware'
 import type {
   BackendStatus,
   ConnectionState,
+  Group,
   Json,
   LiveTool,
   LiveTurn,
@@ -69,6 +70,7 @@ export type ConversationType = 'direct' | 'task' | 'group'
 
 interface AppState {
   sessions: Session[]
+  groups: Group[]
   sessionsLoaded: boolean
   selectedSessionId: string | null
   conversationType: ConversationType
@@ -90,6 +92,7 @@ interface AppState {
   toasts: Toast[]
 
   setSessions: (sessions: Session[]) => void
+  setGroups: (groups: Group[]) => void
   selectSession: (id: string | null) => void
   setConversationType: (type: ConversationType) => void
   closeTab: (id: string) => void
@@ -149,6 +152,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
       sessions: [],
+      groups: [],
       sessionsLoaded: false,
       selectedSessionId: null,
       conversationType: 'task' as ConversationType,
@@ -179,6 +183,8 @@ export const useAppStore = create<AppState>()(
             selectedSessionId: stillExists ? selected : selected,
           }
         }),
+
+      setGroups: (groups) => set({ groups }),
 
       selectSession: (id) =>
         set((state) => {
