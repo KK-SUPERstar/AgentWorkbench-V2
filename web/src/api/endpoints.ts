@@ -1,9 +1,12 @@
 import { http } from './client'
 import type {
   AgentProfile,
+  BudgetRequest,
   CollabEdge,
   Collaboration,
   Delivery,
+  ExecutionCheckpoint,
+  ExecutionControlStatus,
   FsListing,
   Group,
   GroupProgress,
@@ -21,6 +24,7 @@ import type {
   Supervisor,
   SupervisorAlert,
   Task,
+  TaskBudgetSnapshot,
   ToolCall,
   TurnError,
   UnifiedMessage,
@@ -166,7 +170,6 @@ export const api = {
     http.get<{ items: Task[] }>('/tasks', { status: opts.status, session_id: opts.sessionId }),
   task: (id: string) => http.get<Task>(`/tasks/${id}`),
   createTask: (body: Json) => http.post<Task>('/tasks', body),
-  taskBudget: (id: string) => http.get<Json>(`/tasks/${id}/budget`),
   taskSessions: (id: string) => http.get<{ items: string[] }>(`/tasks/${id}/sessions`),
   taskUsage: (id: string) => http.get<UsageSummary & Json>(`/tasks/${id}/usage`),
   taskTurns: (id: string) => http.get<{ items: Json[] }>(`/tasks/${id}/turns`),
@@ -312,6 +315,21 @@ export const api = {
     http.put(`/harness/settings/${engine}`, { key, value }),
   harnessTools: () => http.get<Json>('/harness/tools'),
   harnessIndex: (sessionId: string) => http.get<Json>(`/harness/index/${sessionId}`),
+
+  // ---- Execution Control Plane (H4) ----
+  taskBudget: (id: string) => http.get<TaskBudgetSnapshot>(`/tasks/${id}/budget`),
+  executionControl: (id: string) => http.get<ExecutionControlStatus>(`/tasks/${id}/execution-control`),
+  checkpoints: (id: string) => http.get<{ items: ExecutionCheckpoint[] }>(`/tasks/${id}/checkpoints`),
+  budgetRequests: (id: string) => http.get<{ items: BudgetRequest[] }>(`/tasks/${id}/budget-requests`),
+  createBudgetRequest: (id: string, body: { requested_budget: Record<string, number>; evidence_refs: string[]; reason: string }) =>
+    http.post<BudgetRequest>(`/tasks/${id}/budget-requests`, body),
+  approveBudgetRequest: (id: string, rid: string, body: { approved_budget: Record<string, number>; reason: string }) =>
+    http.post<BudgetRequest>(`/tasks/${id}/budget-requests/${rid}/approve`, body),
+  rejectBudgetRequest: (id: string, rid: string, body: { reason: string }) =>
+    http.post<BudgetRequest>(`/tasks/${id}/budget-requests/${rid}/reject`, body),
+  resumeTaskControl: (id: string, body: { resume_reason?: string; checkpoint_id?: string }) =>
+    http.post<ExecutionControlStatus>(`/tasks/${id}/resume`, body),
+  executionPolicy: () => http.get<Json>('/harness/execution-control/policy'),
 }
 
 export { items, unwrap }

@@ -320,6 +320,33 @@ export function useTaskBudget(id: string | null) {
   })
 }
 
+export function useExecutionControl(id: string | null) {
+  return useQuery({
+    queryKey: ['execution-control', id ?? ''],
+    queryFn: () => api.executionControl(id as string),
+    enabled: Boolean(id),
+    staleTime: 3_000,
+  })
+}
+
+export function useCheckpoints(id: string | null) {
+  return useQuery({
+    queryKey: ['checkpoints', id ?? ''],
+    queryFn: () => api.checkpoints(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+    staleTime: 10_000,
+  })
+}
+
+export function useBudgetRequests(id: string | null) {
+  return useQuery({
+    queryKey: ['budget-requests', id ?? ''],
+    queryFn: () => api.budgetRequests(id as string).then((r) => r.items),
+    enabled: Boolean(id),
+    staleTime: 5_000,
+  })
+}
+
 export function useTaskUsage(id: string | null) {
   return useQuery({
     queryKey: qk.taskUsage(id ?? ''),

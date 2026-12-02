@@ -288,6 +288,42 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
         invalidate(['tasks'], 150)
         return
       }
+      case 'execution.checkpoint.created':
+      case 'execution.paused_budget':
+      case 'execution.recovering':
+      case 'execution.resumed': {
+        const taskId = asString(data.task_id)
+        if (taskId) {
+          invalidate(['execution-control', taskId], 100)
+          invalidate(['checkpoints', taskId], 100)
+          invalidate(['tasks'], 150)
+        }
+        return
+      }
+      case 'budget.warning':
+      case 'budget.exhausted':
+      case 'budget.grant_approved':
+      case 'budget.grant_rejected': {
+        const taskId = asString(data.task_id)
+        if (taskId) {
+          invalidate(['execution-control', taskId], 100)
+          invalidate(['budget-requests', taskId], 100)
+          invalidate(['tasks'], 150)
+        }
+        return
+      }
+      case 'progress.updated':
+      case 'progress.stalled':
+      case 'progress.advanced': {
+        const taskId = asString(data.task_id)
+        if (taskId) invalidate(['execution-control', taskId], 100)
+        return
+      }
+      case 'supervisor.budget_request.created': {
+        const taskId = asString(data.task_id)
+        if (taskId) invalidate(['budget-requests', taskId], 100)
+        return
+      }
       case 'collaboration': {
         invalidate(qk.collaborations, 120)
         const collabId = asString(data.collaboration_id) ?? asString(data.id)

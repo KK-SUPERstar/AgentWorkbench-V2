@@ -17,7 +17,7 @@ import {
   useTasks,
   useVerifications,
 } from '../../api/queries'
-import type { Task } from '../../api/types'
+import type { Task, TaskBudgetSnapshot } from '../../api/types'
 import { useT } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { Badge, toneForStatus } from '../../components/ui/badge'
@@ -37,13 +37,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { ConfirmDialog } from '../groups/ConfirmDialog'
 import {
-  BUDGET_KEYS,
   effectLine,
   formatNumber,
   hasBudgetLimits,
   isSettledEffect,
   riskyEffectCount,
-  ratio,
   taskPercent,
   taskStatusTone,
 } from './task-utils'
@@ -268,7 +266,7 @@ function TasksTab() {
 
       <BudgetRecoveryDialog
         taskId={budgetId}
-        blocked={budget.data?.blocked === true}
+        blocked={budget.data?.budget_status === 'exhausted'}
         onClose={() => setBudgetId(null)}
         onConfirm={(action, percent) => {
           if (budgetId) void resumeTask(budgetId, action, percent)
@@ -296,7 +294,7 @@ function TaskDetail({
 }: {
   task: Task
   ownerName: string
-  budget: Record<string, unknown> | null | undefined
+  budget: TaskBudgetSnapshot | null | undefined
   usage: Record<string, unknown> | null | undefined
   turns: Array<Record<string, unknown>>
   deliveries: Array<Record<string, unknown>>
@@ -317,7 +315,7 @@ function TaskDetail({
         <h2 className="text-sm font-semibold text-fg">{task.title}</h2>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Badge variant={taskStatusTone(task.status)}>{task.status}</Badge>
-          {budget?.blocked ? <Badge variant="danger">{t('tasks.detail.blocked')}</Badge> : null}
+          {budget?.budget_status === 'exhausted' ? <Badge variant="danger">{t('tasks.detail.blocked')}</Badge> : null}
           <Badge variant="neutral">{t('tasks.detail.owner', { owner: ownerName })}</Badge>
           <Badge variant="accent">
             {t('tasks.detail.progress', { percent: taskPercent(task) })}
@@ -394,7 +392,7 @@ function TaskDetail({
         </Button>
         <Button
           disabled={busy || terminal}
-          onClick={budget?.blocked === true ? onResumeBudget : onResume}
+          onClick={budget?.budget_status === 'exhausted' ? onResumeBudget : onResume}
         >
           <Play size={13} /> {t('tasks.action.resume')}
         </Button>
@@ -410,42 +408,36 @@ function TaskDetail({
   )
 }
 
-function BudgetRows({ budget }: { budget: Record<string, unknown> | null | undefined }) {
+function BudgetRows({ budget }: { budget: TaskBudgetSnapshot | null | undefined }) {
   const t = useT()
-  const limits = (budget?.limits as Record<string, unknown> | undefined) ?? {}
-  const usage = (budget?.usage as Record<string, unknown> | undefined) ?? {}
   if (!budget) return <Muted>{t('tasks.budget.unavailable')}</Muted>
-  if (Object.keys(limits).length === 0) return <Muted>{t('tasks.budget.none')}</Muted>
-  const exceeded = ((budget.exceeded as Array<Record<string, unknown>> | undefined) ?? [])
-    .map((entry) => String(entry.label ?? entry.kind ?? ''))
+  const dims = Object.entries(budget.dimensions)
+  if (dims.length === 0) return <Muted>{t('tasks.budget.none')}</Muted>
+  const statusTone = budget.budget_status === 'exhausted' ? 'danger' : budget.budget_status === 'warning' ? 'warning' : 'success'
   return (
     <div className="flex flex-col gap-2">
-      {BUDGET_KEYS.filter((key) => limits[key] !== undefined).map((key) => {
-        const observed = usage[key] ?? 0
-        const limit = limits[key] ?? 0
-        const percent = Math.round(ratio(observed, limit) * 100)
+      {dims.map(([key, dim]) => {
+        const percent = Math.round((dim.consumed / Math.max(1, dim.hard_cap)) * 100)
         return (
           <div key={key}>
             <div className="flex items-baseline justify-between text-[11px]">
               <span className="text-fg-muted">{budgetLabel(t, key)}</span>
               <span className="text-fg-subtle">
-                {formatNumber(observed)} / {formatNumber(limit)}
+                {formatNumber(dim.consumed)} / {formatNumber(dim.hard_cap)} {dim.unit}
               </span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3">
               <div
-                className={cn('h-full rounded-full', percent >= 100 ? 'bg-danger' : 'bg-accent')}
+                className={cn('h-full rounded-full', percent >= 100 ? 'bg-danger' : percent >= 80 ? 'bg-warning' : 'bg-accent')}
                 style={{ width: `${percent}%` }}
               />
             </div>
           </div>
         )
       })}
-      {exceeded.length > 0 ? (
-        <p className="text-[11px] text-danger">
-          {t('tasks.budget.exceeded', { items: exceeded.join('、') })}
-        </p>
-      ) : null}
+      <p className={cn('text-[11px]', statusTone === 'danger' ? 'text-danger' : statusTone === 'warning' ? 'text-warning' : 'text-success')}>
+        {t('tasks.budget.status', { status: budget.budget_status })}
+      </p>
     </div>
   )
 }
