@@ -276,6 +276,24 @@ export function useSessionMemorySpaces(id: string | null) {
   })
 }
 
+export function useRecoveryActions(deliveryId: string | null) {
+  return useQuery({
+    queryKey: ['recovery-actions', deliveryId ?? ''],
+    queryFn: () => api.recoveryActions(deliveryId as string).then((r) => r.items),
+    enabled: Boolean(deliveryId),
+    staleTime: 5_000,
+  })
+}
+
+export function useRecoveryEffects(deliveryId: string | null) {
+  return useQuery({
+    queryKey: ['recovery-effects', deliveryId ?? ''],
+    queryFn: () => api.recoveryEffects(deliveryId as string).then((r) => r.items),
+    enabled: Boolean(deliveryId),
+    staleTime: 5_000,
+  })
+}
+
 export function useTasks(filters: { status?: string; sessionId?: string } = {}) {
   const key = `${filters.status ?? ''}|${filters.sessionId ?? ''}`
   return useQuery({
@@ -306,6 +324,14 @@ export function useTaskUsage(id: string | null) {
   return useQuery({
     queryKey: qk.taskUsage(id ?? ''),
     queryFn: () => api.taskUsage(id as string),
+    enabled: Boolean(id),
+  })
+}
+
+export function useTaskSessions(id: string | null) {
+  return useQuery({
+    queryKey: qk.taskSessions(id ?? ''),
+    queryFn: () => api.taskSessions(id as string).then((r) => r.items),
     enabled: Boolean(id),
   })
 }

@@ -1,12 +1,12 @@
 import {
   BrainCircuit,
   Eye,
-  ListChecks,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { EmptyState } from '../../components/ui/empty-state'
 import { PageHeader } from '../../components/ui/page'
+export { TasksPage } from '../tasks/TasksPage'
 export { TopologyPage } from '../topology/TopologyPage'
 
 function FeaturePlaceholder({
@@ -31,17 +31,6 @@ function FeaturePlaceholder({
         />
       </div>
     </div>
-  )
-}
-
-export function TasksPage() {
-  return (
-    <FeaturePlaceholder
-      icon={ListChecks}
-      title="任务与恢复"
-      phase="S7"
-      detail="任务预算、轮次用量、不确定投递与核验。"
-    />
   )
 }
 

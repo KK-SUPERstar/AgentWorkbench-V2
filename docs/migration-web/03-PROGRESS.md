@@ -150,9 +150,30 @@
   - 布局为纯展示数据；保存失败静默降级，不影响画布。
   - JS 单包约 1.05 MB（gzip 319 kB），路由级拆包仍在 S8 后统一处理。
 
-## S7 — 任务/恢复/核验
+## S7 — 任务/恢复/核验（2026-12-02）
 
-（待填）
+- 分支：`feature/web-frontend`；全部走既有 REST/WS，无后端改动。
+- 任务页（`/tasks`，替换 S1 占位页）：
+  - 统计条：总数 / 运行中 / 暂停 / 预算阻塞，实时由 `GET /tasks` 驱动。
+  - 任务列表：标题、目标、状态徽标、预算阻塞徽标；自动选中第一个带真实预算上限的任务。
+  - 详情：负责人（会话名映射）、进度、恢复原因、预算阻塞原因；预算区按 Token/模型调用/工具调用/时长展示用量条与超限清单；用量区（轮次/模型调用/Token/工具/投递）；参与会话、约束、验收、Turn、投递、预算事件。
+  - 操作：Pause/Resume/Cancel（取消二次确认）；预算阻塞时恢复弹出预算处置对话框（追加比例/解除限制/结束任务，`POST /tasks/{id}/resume` 带 `budget_action`/`budget_percent`）。
+- 恢复与核验页（Tab）：
+  - 待恢复任务：`GET /tasks-recovery`，逐任务 Resume。
+  - 未确认投递：`GET /recovery/uncertain`，选中后拉 `GET /recovery/{did}/actions|effects`；副作用按 settled（completed/failed/denied/discarded）着色，未完成/未知高亮；强制重投勾选；重新排队（按副作用生成动态确认文案）/确认完成/放弃（`POST /recovery/{did}/resolve` 带 action/force/note）；处置历史时间线。
+  - Turn 核验：`GET /verifications/pending`，`POST /verifications/{turn_id}/resolve`（confirmed_done/confirmed_not_done/abandoned）。
+- 真实浏览器验收（端口 8901，独立数据目录，`artifacts/web/s7-tasks.png`）：
+  - Playwright `e2e/tasks.spec.ts`：1 passed（2.4s）。
+  - 覆盖：API 创建带预算任务 → 列表与详情渲染真实预算（`0 / 100`）；Pause → Paused、Resume → Running，断言 `POST /tasks/{id}/pause|resume` 真实请求；恢复与核验 Tab 展示三个端点的真实空态。
+  - 断言 `apiFailures` 与 `consoleErrors` 为空；清理按“会话 → 模型”。
+- 门禁（本地实测）：
+  - `npm run typecheck`、`npm run lint` 0 error / 0 warning。
+  - `npm run test`：9 个测试文件 / 52 个用例通过（新增 task-utils 6 例：预算分类、比率与数字格式、进度钳制、状态色、副作用结算）。
+  - `npm run build` 通过。
+- 已知边界 / 风险：
+  - 任务无删除端点，验收任务留在临时数据目录；列表按唯一标题定位，不依赖计数。
+  - 预算阻塞路径（超限 → 处置对话框）未在浏览器中触发（需要真实消耗预算），逻辑与契约由单测 + 端点复用覆盖；S9 真实模型闭环可补。
+  - uncertain/verifications 的非空操作路径依赖真实故障投递，S9 用故障夹具覆盖。
 
 ## S8 — 监督/记忆/设置/模型/账号/Agent
 
