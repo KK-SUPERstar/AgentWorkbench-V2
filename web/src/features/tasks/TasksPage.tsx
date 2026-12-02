@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ClipboardList, Pause, Play, Square } from 'lucide-react'
+import { ClipboardList, Play } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/endpoints'
 import {
   qk,
+  useBudgetRequests,
+  useExecutionControl,
   useRecovery,
   useRecoveryActions,
   useRecoveryEffects,
@@ -17,7 +19,7 @@ import {
   useTasks,
   useVerifications,
 } from '../../api/queries'
-import type { Task, TaskBudgetSnapshot } from '../../api/types'
+import type { BudgetRequest, ExecutionControlStatus, Task, TaskBudgetSnapshot } from '../../api/types'
 import { useT } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { Badge, toneForStatus } from '../../components/ui/badge'
@@ -154,7 +156,7 @@ function useTaskConsole() {
 function TasksTab() {
   const t = useT()
   const consoleData = useTaskConsole()
-  const { tasksData, ownerName, refresh, resumeTask } = consoleData
+  const { tasksData, ownerName, refresh, resumeTask, queryClient } = consoleData
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmAction, setConfirmAction] = useState<'cancel' | null>(null)
@@ -166,6 +168,8 @@ function TasksTab() {
   const budget = useTaskBudget(effectiveSelectedId)
   const usage = useTaskUsage(effectiveSelectedId)
   const turns = useTaskTurns(effectiveSelectedId)
+  const executionControl = useExecutionControl(effectiveSelectedId)
+  const budgetRequests = useBudgetRequests(effectiveSelectedId)
   const deliveries = useTaskDeliveries(effectiveSelectedId)
   const budgetEvents = useTaskBudgetEvents(effectiveSelectedId)
   const taskSessions = useTaskSessions(effectiveSelectedId)
@@ -238,11 +242,12 @@ function TasksTab() {
             deliveries={deliveries.data ?? []}
             budgetEvents={budgetEvents.data ?? []}
             participants={taskSessions.data ?? []}
-            busy={busy}
-            onPause={() => void act('pause')}
-            onResume={() => effectiveSelectedId && void resumeTask(effectiveSelectedId)}
-            onResumeBudget={() => setBudgetId(effectiveSelectedId)}
             onCancel={() => setConfirmAction('cancel')}
+            controlStatus={executionControl.data ?? undefined}
+            budgetRequests={budgetRequests.data ?? []}
+            onResumeControl={() => effectiveSelectedId && void api.resumeTaskControl(effectiveSelectedId, { resume_reason: 'user_resume' }).then(refresh)}
+            onApprove={(req) => effectiveSelectedId && void api.approveBudgetRequest(effectiveSelectedId, req.id, { approved_budget: req.requested_budget, reason: 'approved' }).then(() => { void queryClient.invalidateQueries({ queryKey: ['budget-requests', effectiveSelectedId] }); void queryClient.invalidateQueries({ queryKey: ['execution-control', effectiveSelectedId] }) })}
+            onReject={(req) => effectiveSelectedId && void api.rejectBudgetRequest(effectiveSelectedId, req.id, { reason: 'rejected' }).then(() => { void queryClient.invalidateQueries({ queryKey: ['budget-requests', effectiveSelectedId] }); void queryClient.invalidateQueries({ queryKey: ['execution-control', effectiveSelectedId] }) })}
           />
         ) : (
           <p className="text-xs text-fg-subtle">{t('tasks.detail.select')}</p>
@@ -286,11 +291,11 @@ function TaskDetail({
   deliveries,
   budgetEvents,
   participants,
-  busy,
-  onPause,
-  onResume,
-  onResumeBudget,
-  onCancel,
+  controlStatus,
+  budgetRequests,
+  onResumeControl,
+  onApprove,
+  onReject,
 }: {
   task: Task
   ownerName: string
@@ -300,15 +305,14 @@ function TaskDetail({
   deliveries: Array<Record<string, unknown>>
   budgetEvents: Array<Record<string, unknown>>
   participants: string[]
-  busy: boolean
-  onPause: () => void
-  onResume: () => void
-  onResumeBudget: () => void
   onCancel: () => void
+  controlStatus: ExecutionControlStatus | null | undefined
+  budgetRequests: BudgetRequest[]
+  onResumeControl: () => void
+  onApprove: (req: BudgetRequest) => void
+  onReject: (req: BudgetRequest) => void
 }) {
   const t = useT()
-  const paused = task.status === 'paused'
-  const terminal = task.status === 'completed' || task.status === 'cancelled'
   return (
     <div className="flex flex-col gap-3">
       <div>
@@ -386,24 +390,74 @@ function TaskDetail({
         ))}
       </Section>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" disabled={busy || paused} onClick={onPause}>
-          <Pause size={13} /> {t('tasks.action.pause')}
-        </Button>
-        <Button
-          disabled={busy || terminal}
-          onClick={budget?.budget_status === 'exhausted' ? onResumeBudget : onResume}
-        >
-          <Play size={13} /> {t('tasks.action.resume')}
-        </Button>
-        <Button
-          variant="danger-ghost"
-          disabled={busy || task.status === 'cancelled'}
-          onClick={onCancel}
-        >
-          <Square size={13} /> {t('tasks.action.cancel')}
-        </Button>
-      </div>
+      {/* Execution Control Plane */}
+      <Section title={t('tasks.section.executionControl')}>
+        {controlStatus ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant={controlStatus.control_status === 'paused_budget' ? 'warning' : controlStatus.control_status === 'paused_review' ? 'warning' : 'success'}>
+                {controlStatus.control_status ?? t('tasks.execution.running')}
+              </Badge>
+              {controlStatus.pause_reason ? (
+                <span className="text-[11px] text-fg-subtle">{controlStatus.pause_reason}</span>
+              ) : null}
+            </div>
+            {controlStatus.checkpoint ? (
+              <div className="rounded-lg border border-border bg-surface-2 p-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-fg">
+                    {t('tasks.execution.checkpoint', { id: controlStatus.checkpoint.checkpoint_id })}
+                  </span>
+                  <span className="text-fg-subtle">
+                    {controlStatus.checkpoint.reason} ﾷ {controlStatus.checkpoint.recovery_status}
+                  </span>
+                </div>
+                <div className="mt-1 text-[10px] text-fg-subtle">
+                  {controlStatus.checkpoint.created_at}
+                </div>
+              </div>
+            ) : null}
+            {controlStatus.resumable ? (
+              <Button size="sm" onClick={() => void onResumeControl()}>
+                <Play size={13} /> {t('tasks.execution.resume')}
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <Muted>{t('tasks.execution.noControl')}</Muted>
+        )}
+      </Section>
+
+      {/* Budget Requests */}
+      <Section title={t('tasks.section.budgetRequests', { count: budgetRequests.length })}>
+        {budgetRequests.length === 0 ? (
+          <Muted>{t('common.none')}</Muted>
+        ) : (
+          budgetRequests.slice(0, 5).map((req) => (
+            <div key={req.id} className="rounded-lg border border-border bg-surface-2 p-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-medium text-fg">
+                  {req.requested_budget ? Object.entries(req.requested_budget).map(([k, v]) => `${k}:${v}`).join(', ') : ''}
+                </span>
+                <Badge variant={req.decision === 'approve' ? 'success' : req.decision === 'reject' || req.decision === 'deny' ? 'danger' : 'neutral'}>
+                  {req.decision}
+                </Badge>
+              </div>
+              <div className="mt-1 text-[10px] text-fg-subtle">{req.reason}</div>
+              {req.decision === 'pending' ? (
+                <div className="mt-2 flex gap-1">
+                  <Button size="sm" variant="secondary" onClick={() => void onApprove(req)}>
+                    {t('tasks.execution.approve')}
+                  </Button>
+                  <Button size="sm" variant="danger-ghost" onClick={() => void onReject(req)}>
+                    {t('tasks.execution.reject')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ))
+        )}
+      </Section>
     </div>
   )
 }
