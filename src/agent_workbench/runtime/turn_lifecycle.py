@@ -197,7 +197,7 @@ class TurnLifecycle:
         if payload is not None:
             self.event_bus.emit("message.completed", self.session_id, **payload)
 
-    # ---- 4. 取消 ---------------------------------------------------------
+    # ---- 4. 取消 / 排空 ---------------------------------------------------
     def cancel_current(self) -> bool:
         host = self.host
         task = host._turn_task
@@ -208,6 +208,21 @@ class TurnLifecycle:
             task.cancel()
             return True
         return False
+
+    async def drain_current(self, timeout: float) -> bool:
+        """Wait for the in-flight turn to finish within ``timeout`` seconds.
+
+        Returns True if it completed on its own; False on timeout (the caller
+        then cancels). Never kills a running Agent turn by itself.
+        """
+        task = self.host._turn_task
+        if task is None or task.done():
+            return True
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+            return True
+        except asyncio.TimeoutError:
+            return False
 
     # ---- 5. 收尾（取消 / 异常 / 失败） -----------------------------------
     def finalize_cancelled(self, turn: Turn, request: Any) -> None:

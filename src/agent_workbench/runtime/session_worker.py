@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import logging
 import time
@@ -156,18 +157,20 @@ class SessionWorker:
     def stop_current(self) -> bool:
         return self._lifecycle.cancel_current()
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, drain_timeout: float = 0.0) -> None:
+        """drain_timeout>0 lets the in-flight turn finish before cancel (<=0 legacy)."""
         self._closed = True
-        self.stop_current()
+        if self._turn_task is not None and not self._turn_task.done():
+            if drain_timeout <= 0 or not await self._lifecycle.drain_current(drain_timeout):
+                self.stop_current()
         if self._loop_task is not None and not self._loop_task.done():
             self._loop_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._loop_task
-            except (asyncio.CancelledError, Exception):
-                pass
         self._loop_task = None
         if self._cancel_task is not None:
-            await self._cancel_task
+            with contextlib.suppress(Exception):
+                await self._cancel_task
             self._cancel_task = None
 
     async def _run_loop(self) -> None:
