@@ -48,6 +48,10 @@ export function NewSessionDialog({ open, onOpenChange }: { open: boolean; onOpen
   }
 
   const create = async () => {
+    if (!workspace.trim()) {
+      setError(t('dialog.newSession.workspaceRequired'))
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -126,10 +130,10 @@ export function NewSessionDialog({ open, onOpenChange }: { open: boolean; onOpen
             </Field>
           </div>
 
-          <Field label={t('dialog.newSession.workspace')} hint="可稍后在会话中设置">
+          <Field label={t('dialog.newSession.workspace')} required>
             <Input
               value={workspace}
-              placeholder="C:\path\to\repo"
+              placeholder="C:\path\to\repo（必填）"
               onChange={(event) => setWorkspace(event.target.value)}
               spellCheck={false}
             />

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/endpoints'
-import { qk } from '../../api/queries'
+import { qk, useAgents } from '../../api/queries'
 import type { Group } from '../../api/types'
 import { useT } from '../../lib/i18n'
-import { cn, shortId } from '../../lib/utils'
+import { cn } from '../../lib/utils'
 import { useAppStore } from '../../stores/app'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
@@ -31,7 +31,7 @@ export function CreateGroupDialog({
 }) {
   const t = useT()
   const queryClient = useQueryClient()
-  const sessions = useAppStore((state) => state.sessions)
+  const agents = useAgents(false)
   const pushToast = useAppStore((state) => state.pushToast)
   const [name, setName] = useState('')
   const [objective, setObjective] = useState('')
@@ -41,7 +41,7 @@ export function CreateGroupDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const available = sessions.filter((session) => !session.archived)
+  const available = (agents.data ?? []).filter((agent) => !agent.archived)
   const toggle = (id: string) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
   }
@@ -69,12 +69,12 @@ export function CreateGroupDialog({
     setError(null)
     try {
       const roles = Object.fromEntries(
-        selected.map((sessionId, index) => [sessionId, index === 0 ? 'user' : 'speaker']),
+        selected.map((agentId, index) => [agentId, index === 0 ? 'user' : 'speaker']),
       )
       const created = await api.createGroup({
         name: trimmedName,
         objective: objective.trim(),
-        member_session_ids: selected,
+        member_agent_ids: selected,
         roles,
         workspace_path: workspace.trim() || null,
         max_rounds: Math.max(0, Number.parseInt(maxRounds, 10) || 0),
@@ -156,33 +156,32 @@ export function CreateGroupDialog({
               </div>
             ) : (
               <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
-                {available.map((session) => {
-                  const index = selected.indexOf(session.id)
+                {available.map((agent) => {
+                  const index = selected.indexOf(agent.id)
                   const checked = index >= 0
                   return (
                     <label
-                      key={session.id}
+                      key={agent.id}
                       className={cn(
                         'flex cursor-pointer items-center gap-3 border-b border-border/60 px-3 py-2 last:border-0',
                         checked ? 'bg-surface-2' : 'hover:bg-surface-2/60',
                       )}
                     >
-                      <Checkbox checked={checked} onCheckedChange={() => toggle(session.id)} />
+                      <Checkbox checked={checked} onCheckedChange={() => toggle(agent.id)} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="truncate text-[var(--font-size-sm)] text-fg">{session.name}</span>
+                          <span className="truncate text-[var(--font-size-sm)] text-fg">{agent.name}</span>
                           {checked ? (
                             <Badge variant={index === 0 ? 'accent' : 'outline'}>
                               {index === 0 ? t('group.members.roleUser') : t('group.members.roleSpeaker')}
                             </Badge>
                           ) : null}
                         </span>
-                        <span className="mt-0.5 block font-mono text-[10px] text-fg-subtle">
-                          {shortId(session.id, 14)}
-                          {session.model_snapshot?.display_name
-                            ? ` · ${session.model_snapshot.display_name}`
-                            : ` · ${session.adapter_type}`}
-                        </span>
+                        {agent.description ? (
+                          <span className="mt-0.5 block truncate text-[10px] text-fg-subtle">
+                            {agent.description}
+                          </span>
+                        ) : null}
                       </span>
                     </label>
                   )

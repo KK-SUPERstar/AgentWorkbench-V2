@@ -65,10 +65,13 @@ export interface BackendState {
   error?: string
 }
 
+export type ConversationType = 'direct' | 'task' | 'group'
+
 interface AppState {
   sessions: Session[]
   sessionsLoaded: boolean
   selectedSessionId: string | null
+  conversationType: ConversationType
   openTabs: string[]
   search: string
   filter: SessionFilter
@@ -88,6 +91,7 @@ interface AppState {
 
   setSessions: (sessions: Session[]) => void
   selectSession: (id: string | null) => void
+  setConversationType: (type: ConversationType) => void
   closeTab: (id: string) => void
   pruneTabs: (validIds: Set<string>) => void
   setSearch: (value: string) => void
@@ -147,6 +151,7 @@ export const useAppStore = create<AppState>()(
       sessions: [],
       sessionsLoaded: false,
       selectedSessionId: null,
+      conversationType: 'task' as ConversationType,
       openTabs: [],
       search: '',
       filter: 'all',
@@ -183,6 +188,7 @@ export const useAppStore = create<AppState>()(
             : [...state.openTabs, id].slice(-12)
           return {
             selectedSessionId: id,
+            conversationType: 'task' as ConversationType,
             openTabs,
             unread: { ...state.unread, [id]: 0 },
           }
@@ -209,6 +215,7 @@ export const useAppStore = create<AppState>()(
       setSearch: (value) => set({ search: value }),
       setFilter: (value) => set({ filter: value }),
       selectGroup: (id) => set({ selectedGroupId: id }),
+      setConversationType: (type) => set({ conversationType: type }),
 
       startLive: (sessionId, turnId) =>
         set((state) => ({
@@ -380,6 +387,7 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         prefs: state.prefs,
         selectedSessionId: state.selectedSessionId,
+        conversationType: state.conversationType,
         openTabs: state.openTabs,
         selectedGroupId: state.selectedGroupId,
       }),

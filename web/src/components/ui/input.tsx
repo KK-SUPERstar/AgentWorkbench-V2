@@ -46,11 +46,13 @@ export function FieldLabel({
   htmlFor,
   children,
   hint,
+  required,
   className,
 }: {
   htmlFor?: string
   children: ReactNode
   hint?: ReactNode
+  required?: boolean
   className?: string
 }) {
   return (
@@ -60,6 +62,7 @@ export function FieldLabel({
     >
       <span className="font-medium text-fg">{children}</span>
       {hint ? <span className="text-xs text-fg-subtle">{hint}</span> : null}
+      {required ? <span className="text-xs text-danger">*</span> : null}
     </label>
   )
 }
@@ -67,12 +70,14 @@ export function FieldLabel({
 export function Field({
   label,
   hint,
+  required,
   htmlFor,
   children,
   className,
 }: {
   label?: ReactNode
   hint?: ReactNode
+  required?: boolean
   htmlFor?: string
   children: ReactNode
   className?: string
@@ -80,7 +85,7 @@ export function Field({
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       {label ? (
-        <FieldLabel htmlFor={htmlFor} hint={hint}>
+        <FieldLabel htmlFor={htmlFor} hint={hint} required={required}>
           {label}
         </FieldLabel>
       ) : null}
