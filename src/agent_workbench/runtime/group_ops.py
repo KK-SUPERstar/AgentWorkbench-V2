@@ -191,6 +191,10 @@ class GroupOpsMixin:
         for row in legacy:
             if exclude_turn_id and row.get("turn_id") == exclude_turn_id:
                 continue
+            if not str(row.get("content") or "").strip():
+                # 空内容轮次（未产出输出的 user 轮/失败轮）不进群组时间线，
+                # 否则界面渲染空气泡——看起来"消息闪一下就没了"。
+                continue
             sender_type = "user" if row["role"] == "user" else "agent"
             self._conversations.append(
                 conversation_id,
@@ -993,26 +997,32 @@ class GroupOpsMixin:
             )
 
         # Agent 的公开输出先进入群组共享时间线，再派给下一棒。
+        # 空产出（模型无输出/失败轮）不进时间线——空气泡会让界面"闪一下就没了"。
         conversation_id = self._conversations.ensure_conversation(
             "group", group.id, title=group.name
         )
         self._backfill_if_needed(group, exclude_turn_id=turn.id)
-        message, _ = self._conversations.append(
-            conversation_id,
-            sender_id=turn.session_id,
-            sender_type="agent",
-            content=output,
-            source_session_id=turn.session_id,
-            source_turn_id=turn.id,
-            target_session_id=target,
-            status="created",
-            metadata={"relay": True},
-        )
-        self.event_bus.emit(
-            "message.created", None, conversation_id=conversation_id,
-            message_id=message.id, sequence=message.sequence, sender_type="agent",
-            turn_id=turn.id,
-        )
+        relay_message_id: str | None = None
+        if str(output or "").strip():
+            message, _ = self._conversations.append(
+                conversation_id,
+                sender_id=turn.session_id,
+                sender_type="agent",
+                content=output,
+                source_session_id=turn.session_id,
+                source_turn_id=turn.id,
+                target_session_id=target,
+                status="created",
+                metadata={"relay": True},
+            )
+            relay_message_id = message.id
+            self.event_bus.emit(
+                "message.created", None, conversation_id=conversation_id,
+                message_id=message.id, sequence=message.sequence, sender_type="agent",
+                turn_id=turn.id,
+            )
+        # 空产出时没有时间线消息；投递簿录用合成 id（无时间线行）。
+        relay_message_id = relay_message_id or new_id("msg")
 
         body = self._relay_context_header(group, turn, output)
         pending_text, pending_items = self._drain_interjections(group)
@@ -1029,12 +1039,12 @@ class GroupOpsMixin:
             chain_depth=turn.chain_depth + 1,
             trace_id=turn.trace_id or turn.id,
             correlation_id=turn.correlation_id or turn.trace_id or turn.id,
-            message_id=message.id,
+            message_id=relay_message_id,
         )
         if delivery is None:
             self.event_bus.emit(
                 "group", None, status="relay_skipped", group_id=group.id,
-                reason=reason, target_session_id=target, message_id=message.id,
+                reason=reason, target_session_id=target, message_id=relay_message_id,
             )
             return
         # 投递确实成功了，才把插话标记为已处理（失败时留在队列等下一次边界）。
@@ -1060,18 +1070,18 @@ class GroupOpsMixin:
                 chain_depth=turn.chain_depth + 1,
                 trace_id=turn.trace_id or turn.id,
                 correlation_id=turn.correlation_id or turn.trace_id or turn.id,
-                message_id=message.id,
+                message_id=relay_message_id,
             )
             self.event_bus.emit(
                 "group", None, status="mention", group_id=group.id,
                 mentioned_session_id=mentioned, resume_session_id=target,
-                message_id=message.id,
+                message_id=relay_message_id,
             )
-        self._conversations.attach_delivery(message.id, delivery.id, target_session_id=target)
-        self._conversations.update_status(message.id, "delivered")
+        self._conversations.attach_delivery(relay_message_id, delivery.id, target_session_id=target)
+        self._conversations.update_status(relay_message_id, "delivered")
         self.event_bus.emit(
             "message.delivered", None, conversation_id=conversation_id,
-            message_id=message.id, sequence=message.sequence,
+            message_id=relay_message_id, sequence=0,
             delivery_id=delivery.id, target_session_id=target,
         )
         if collab.task_id:
