@@ -4,6 +4,7 @@ export interface Session {
   id: string
   name: string
   status: string
+  context_kind?: 'direct' | 'task' | 'group_member' | string
   adapter_type: string
   workspace_path?: string | null
   model_snapshot?: { display_name?: string; model_id?: string } | null
@@ -44,6 +45,9 @@ export interface AgentProfile {
   role?: string
   description?: string
   system_prompt?: string
+  avatar?: string
+  skill_ids?: string[]
+  default_budget_policy?: Json
   tool_policy?: Json | null
   permissions?: Record<string, boolean> | null
   default_workspace?: string | null
@@ -161,6 +165,21 @@ export interface GroupMessage {
   created_at?: string | null
   status?: string
   round_no?: number | null
+  [key: string]: unknown
+}
+
+export interface GroupSession {
+  id: string
+  group_id: string
+  title?: string
+  objective?: string
+  workspace_id?: string | null
+  status?: string
+  current_round?: number
+  max_rounds?: number
+  budget_policy_id?: string | null
+  created_at?: string
+  updated_at?: string
   [key: string]: unknown
 }
 

@@ -10,6 +10,7 @@ import type {
   FsListing,
   Group,
   GroupProgress,
+  GroupSession,
   HealthInfo,
   Json,
   MemoryEntry,
@@ -178,6 +179,8 @@ export const api = {
   pauseTask: (id: string) => http.post<Task>(`/tasks/${id}/pause`),
   resumeTask: (id: string, budgetAction?: string | null, budgetPercent = 50) =>
     http.post<Task>(`/tasks/${id}/resume`, { budget_action: budgetAction, budget_percent: budgetPercent }),
+  cancelContext: (contextId: string) =>
+    http.post<{ ok: boolean; accepted: boolean }>(`/contexts/${contextId}/cancel`),
   cancelTask: (id: string) => http.post<Task>(`/tasks/${id}/cancel`),
   tasksNeedingRecovery: () => http.get<{ items: Json[] }>('/tasks-recovery'),
   uncertainDeliveries: () => http.get<{ items: Json[] }>('/recovery/uncertain'),
@@ -330,6 +333,8 @@ export const api = {
   resumeTaskControl: (id: string, body: { resume_reason?: string; checkpoint_id?: string }) =>
     http.post<ExecutionControlStatus>(`/tasks/${id}/resume`, body),
   executionPolicy: () => http.get<Json>('/harness/execution-control/policy'),
+  groupSessions: (groupId: string) =>
+    http.get<{ items: GroupSession[] }>(`/groups/${groupId}/sessions`),
 }
 
 export { items, unwrap }
