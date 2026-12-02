@@ -28,7 +28,7 @@ export function GroupComposer({
   const [mode, setMode] = useState<SendMode>('safe')
   const [sending, setSending] = useState(false)
 
-  const sender = userMember(group)
+  const sender = userMember(group)?.session_id ?? `user:${group.id}`
   const speakers: GroupMember[] = speakerMembers(group)
   const active = group.status === 'active'
 
@@ -44,7 +44,7 @@ export function GroupComposer({
     setSending(true)
     try {
       const result = (await api.sendGroupMessage(group.id, {
-        sender_session_id: sender.session_id,
+        sender_session_id: sender,
         text: content,
         mention_session_ids: mentions,
         mode,

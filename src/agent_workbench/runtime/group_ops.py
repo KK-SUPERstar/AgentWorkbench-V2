@@ -718,7 +718,8 @@ class GroupOpsMixin:
         if group.status != "active":
             return {"status": "denied", "error": f"群组状态为 {group.status}，不能发言"}
         members = set(self.repo.groups.member_session_ids(group_id))
-        if sender_session_id not in members:
+        is_real_user = sender_session_id.startswith("user:")
+        if not is_real_user and sender_session_id not in members:
             return {"status": "denied", "error": "发送者不在群组中"}
         if not text.strip():
             return {"status": "denied", "error": "消息不能为空"}
@@ -823,7 +824,10 @@ class GroupOpsMixin:
             (m for m in self.repo.groups.members(group.id) if m.session_id == sender_session_id),
             None,
         )
-        if sender_member is None or sender_member.role != "user":
+        is_real_user = sender_session_id.startswith("user:") or (
+            sender_member is not None and sender_member.role == "user"
+        )
+        if not is_real_user:
             self.ensure_worker(sender_session_id).enqueue_user(
                 text, collaboration_id=group.collaboration_id
             )
