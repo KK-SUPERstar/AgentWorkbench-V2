@@ -24,6 +24,7 @@ class RuntimeState:
     started_at: float = field(default_factory=time.time)
     port: int = 0
     parent_pid: int | None = None
+    owner: str = "manual"
     data_dir: Path | None = None
     log_dir: Path | None = None
     ready: bool = False
@@ -62,6 +63,7 @@ class RuntimeState:
             "data_dir": str(self.data_dir) if self.data_dir else None,
             "log_dir": str(self.log_dir) if self.log_dir else None,
             "parent_pid": self.parent_pid,
+            "owner": self.owner,
             "ready": self.ready,
             "ws_clients": self.hub.client_count,
             "db_version": self._db_version(),

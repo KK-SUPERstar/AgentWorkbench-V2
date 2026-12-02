@@ -36,7 +36,9 @@ queued → running → completed | failed | interrupted | cancelled
 | `cancelled` | 用户/系统取消 |
 
 `turn_finished` 事件负载：`{turn_id, status, delivery_id?, message_id?, conversation_id?, sequence?, collaboration_id?, chain_depth?}`。
-**注意**：`shutdown` 取消在途轮次会补发 `status=cancelled` 的 `turn_finished`——前端不能把 shutdown 后的 cancelled 当作用户取消。
+**注意**：`shutdown`（显式请求或父进程死亡）现为 graceful drain——在途轮次优先跑完
+（终态 `completed`）；只有宽限耗尽才强杀发 `cancelled`。**shutdown 后的
+`cancelled` 不代表用户取消**（详见 lifecycle.md）。
 
 ## 投递 DeliveryStatus（`delivery` 事件、`/recovery/*`）
 

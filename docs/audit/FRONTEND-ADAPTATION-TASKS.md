@@ -55,7 +55,24 @@
 3. 每项改动独立提交；功能与 lint 修复不混提交。
 4. 完成后回写本文件状态列（[ ] → [x] + 证据链接）。
 
-## D. 明确不在前端范围
+## D. 生命周期适配（后端已解耦，前端需跟进）
+
+### L1. Flutter：spawn 时传 `--owner desktop`【适配】
+- 后端新增 `--owner` 参数（desktop/web/manual）；桌面端不改则 owner=manual，功能不受影响。
+- 改动：`backend_supervisor.dart` spawn argv 增 `"--owner", "desktop"`；附加窗口无需改。
+- 验收：启动后 `/system/info` 的 `owner == "desktop"`。
+
+### L2. Flutter：shutdown 宽限语义【适配】
+- 后端 shutdown 改为 drain（在途轮次跑完才退，宽限 = shutdown_timeout - 5s）。
+- 改动：`BackendSupervisor.shutdown` 的 12s grace 足够覆盖 drain；无需代码改动，
+  但 UI 若有「停止中」状态文案，建议改为「等待任务完成后停止」。
+- 验收：长任务运行中退出应用，任务完成日志出现后再进程退出。
+
+### L3. 双端：shutdown 后 cancelled 语义【认知】
+- `turn_finished(status=cancelled)` 现在只可能来自宽限耗尽的强杀；
+  不再是「用户取消」。状态徽标文案按此口径校对。
+
+## E. 明确不在前端范围
 
 - 闪退根因（OPEN-TASKS #1）：等路线拍板（升级引擎 / 绕 UIA / 接受概率）。
 - 首屏减量：Web S4 已做虚拟滚动；Flutter `workbench_page.dart:269` 仍

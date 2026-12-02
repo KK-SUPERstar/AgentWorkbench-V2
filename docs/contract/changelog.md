@@ -64,6 +64,18 @@
   （query / access_token / Bearer / 缺失 / 错误 / 空 / 非 Bearer 头）。
 - 测试：8/8。
 
+## 10. 进程生命周期解耦【修改：shutdown 语义】
+
+- 变更：shutdown（显式请求/父死）不再取消在途轮次，改为 graceful drain
+  （宽限 = shutdown_timeout - 5s，耗尽才强杀）。
+- 新增：`--owner`（desktop/web/manual）入握手文件与 `/system/info`；
+  启动期孤儿握手清理（死 pid 删除）；`TurnLifecycle.drain_current`。
+- 兼容性：桌面/Web 客户端无需改动即受益（任务不再被误杀）；Flutter spawn
+  传 `--owner desktop` 为可选适配（L1）。
+- 前端适配：见 `FRONTEND-ADAPTATION-TASKS.md` D 节（L1/L2/L3）。
+- 测试：`tests/integration/test_process_lifecycle_e2e.py` 4/4（进程级：
+  独立启动 / WS 关闭不杀任务 / drain 完成 / 孤儿清理）；全量 522 passed。
+
 ## 汇总
 
 | 项 | 类型 | 前端必须适配 | 证据 |

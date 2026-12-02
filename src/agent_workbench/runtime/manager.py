@@ -440,12 +440,15 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
         )
         return updated
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, drain_timeout: float = 30.0) -> None:
+        """Graceful drain: stop intake, let in-flight turns finish within
+        ``drain_timeout`` (per worker), then close resource pools.
+
+        Explicit shutdown requests and parent-process loss both land here;
+        neither may silently kill a running Agent turn (legacy immediate
+        cancel is only used when drain_timeout <= 0).
+        """
         self._started = False
-        try:
-            await self.index_builder.close()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("shutdown: index_builder.close 失败: %s", redact(str(exc)))
         self.subscriptions.stop()
         self.signals.stop()
         if self._watchdog_task is not None:
@@ -456,8 +459,12 @@ class RuntimeManager(CollaborationOpsMixin, GroupOpsMixin):
                 pass
             self._watchdog_task = None
         for worker in list(self.workers.values()):
-            await worker.shutdown()
+            await worker.shutdown(drain_timeout=drain_timeout)
         self.workers.clear()
+        try:
+            await self.index_builder.close()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("shutdown: index_builder.close 失败: %s", redact(str(exc)))
         # Codex app-server processes outlive individual turns; close them here
         # so quitting the app never leaves a 400MB child behind.
         try:

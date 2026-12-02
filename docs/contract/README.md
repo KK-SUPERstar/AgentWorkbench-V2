@@ -11,6 +11,7 @@
 | [state-machines.md](state-machines.md) | 会话 / 轮次 / 投递 / 统一消息 / 协作状态机与合法迁移 |
 | [ws-events.md](ws-events.md) | WebSocket `/events` 协议：帧格式、事件注册表、过滤、关闭码 |
 | [rest-api.md](rest-api.md) | REST 约定、鉴权、变更面接口与真实请求响应样例 |
+| [lifecycle.md](lifecycle.md) | 进程生命周期：所有权、关闭权限、graceful drain、孤儿清理 |
 | [changelog.md](changelog.md) | 字段级变更记录：新增 / 修改 / 废弃 + 前端适配要求 + 测试证据 |
 
 ## 约定
