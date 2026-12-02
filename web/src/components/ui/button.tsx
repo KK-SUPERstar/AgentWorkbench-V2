@@ -8,21 +8,21 @@ export const buttonVariants = cva(
     'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg',
     'font-medium transition-[background-color,color,border-color,box-shadow] duration-150',
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)]',
-    'disabled:pointer-events-none disabled:opacity-45',
+    'disabled:pointer-events-none',
     '[&_svg]:size-4 [&_svg]:shrink-0',
   ].join(' '),
   {
     variants: {
       variant: {
-        default: 'bg-accent text-accent-ink hover:bg-accent-strong',
+        default: 'bg-accent text-accent-ink hover:bg-accent-strong disabled:bg-[#2A2F38] disabled:text-[#C4CBD6]',
         secondary:
-          'border border-border bg-surface-3 text-fg hover:border-border-strong hover:bg-surface-4',
+          'border border-border bg-surface-3 text-fg hover:border-border-strong hover:bg-surface-4 disabled:opacity-45',
         outline:
-          'border border-border bg-transparent text-fg hover:border-border-strong hover:bg-surface-2',
-        ghost: 'bg-transparent text-fg-muted hover:bg-surface-2 hover:text-fg',
-        soft: 'bg-accent-dim text-accent hover:bg-[var(--accent-border)]/20',
-        danger: 'bg-danger text-[#1a0500] hover:brightness-110',
-        'danger-ghost': 'bg-transparent text-danger hover:bg-danger-dim',
+          'border border-border bg-transparent text-fg hover:border-border-strong hover:bg-surface-2 disabled:opacity-45',
+        ghost: 'bg-transparent text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-45',
+        soft: 'bg-accent-dim text-accent hover:bg-[var(--accent-border)]/20 disabled:opacity-45',
+        danger: 'bg-danger text-[#1a0500] hover:brightness-110 disabled:opacity-45',
+        'danger-ghost': 'bg-transparent text-danger hover:bg-danger-dim disabled:opacity-45',
         link: 'h-auto bg-transparent p-0 text-accent underline-offset-4 hover:underline',
       },
       size: {
