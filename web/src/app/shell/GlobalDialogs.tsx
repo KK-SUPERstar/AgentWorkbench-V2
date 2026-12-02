@@ -18,13 +18,25 @@ export function GlobalDialogs() {
   const sessionId = payloadSessionId ?? selectedSessionId
   const traceId =
     typeof dialog.payload?.traceId === 'string' ? dialog.payload.traceId : undefined
+  const dialogInitial = {
+    string: (key: string) => (typeof dialog.payload?.[key] === 'string' ? (dialog.payload[key] as string) : undefined),
+  }
   const close = (open: boolean) => {
     if (!open) closeDialog()
   }
 
   switch (dialog.kind) {
     case 'new-session':
-      return <NewSessionDialog open onOpenChange={close} />
+      return (
+        <NewSessionDialog
+          open
+          onOpenChange={close}
+          initialAgentId={dialogInitial.string('agentId')}
+          initialName={dialogInitial.string('name')}
+          initialModelId={dialogInitial.string('modelId')}
+          initialWorkspace={dialogInitial.string('workspace')}
+        />
+      )
     case 'command-palette':
       return <CommandPalette open onOpenChange={close} />
     case 'workspace-picker':

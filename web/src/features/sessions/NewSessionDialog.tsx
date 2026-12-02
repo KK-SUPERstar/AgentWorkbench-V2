@@ -20,7 +20,23 @@ import { Field, Input } from '../../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Switch } from '../../components/ui/switch'
 
-export function NewSessionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+interface NewSessionDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initialAgentId?: string
+  initialName?: string
+  initialModelId?: string
+  initialWorkspace?: string
+}
+
+export function NewSessionDialog({
+  open,
+  onOpenChange,
+  initialAgentId,
+  initialName,
+  initialModelId,
+  initialWorkspace,
+}: NewSessionDialogProps) {
   const t = useT()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -28,10 +44,12 @@ export function NewSessionDialog({ open, onOpenChange }: { open: boolean; onOpen
   const selectSession = useAppStore((state) => state.selectSession)
   const models = useModels(true)
   const agents = useAgents(false)
-  const [name, setName] = useState('')
-  const [modelId, setModelId] = useState('')
-  const [agentId, setAgentId] = useState('')
-  const [workspace, setWorkspace] = useState('')
+  // The console create-dock prefills agent + goal; the dialog mounts fresh on
+  // every open, so lazy initializers consume the payload without effects.
+  const [name, setName] = useState(initialName ?? '')
+  const [modelId, setModelId] = useState(initialModelId ?? '')
+  const [agentId, setAgentId] = useState(initialAgentId ?? '')
+  const [workspace, setWorkspace] = useState(initialWorkspace ?? '')
   const [memoryEnabled, setMemoryEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

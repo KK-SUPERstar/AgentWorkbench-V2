@@ -19,7 +19,7 @@ interface NavItem {
 }
 
 const items: NavItem[] = [
-  { to: '/workbench', labelKey: 'nav.workbench', icon: LayoutDashboard },
+  { to: '/console', labelKey: 'nav.workbench', icon: LayoutDashboard },
   { to: '/groups', labelKey: 'nav.groups', icon: UsersRound },
   { to: '/topology', labelKey: 'nav.topology', icon: Network },
   { to: '/tasks', labelKey: 'nav.tasks', icon: ListChecks },
