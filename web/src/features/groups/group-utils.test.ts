@@ -8,6 +8,7 @@ import {
   DEFAULT_GROUP_HANDOFF,
   dividerTone,
   groupStatusTone,
+  groupMemberActivities,
   isDivider,
   memberName,
   messageAuthor,
@@ -90,6 +91,46 @@ describe('group member ordering', () => {
     expect(messageAuthor(userMessage, members, 'User fallback')).toBe('User')
     const agentMessage: GroupMessage = { id: '2', content: 'ok', role: 'agent', session_id: 'ghost', sender: 'S' }
     expect(messageAuthor(agentMessage, members, 'User')).toBe('S')
+  })
+
+  it('orders speaking then waiting members and keeps the rest online', () => {
+    const members = [
+      { ...member('a', 'speaker', 0, 'A'), status: 'running', connection_state: 'connected' },
+      { ...member('b', 'speaker', 1, 'B'), status: 'idle', connection_state: 'connected' },
+      { ...member('c', 'speaker', 2, 'C'), status: 'idle', connection_state: 'connected' },
+    ]
+    const entries = groupMemberActivities(members, 'a', 'b', 'active')
+    expect(entries.map((entry) => [entry.member.session_id, entry.activity])).toEqual([
+      ['a', 'speaking'],
+      ['b', 'waiting'],
+      ['c', 'online'],
+    ])
+  })
+
+  it('shows true offline state and clears speaking states after pause', () => {
+    const members = [
+      { ...member('a', 'speaker', 0), status: 'running', connection_state: 'connected' },
+      { ...member('b', 'speaker', 1), status: 'idle', connection_state: 'disconnected' },
+    ]
+    const entries = groupMemberActivities(members, 'a', 'b', 'paused')
+    expect(entries.map((entry) => [entry.member.session_id, entry.activity])).toEqual([
+      ['a', 'online'],
+      ['b', 'offline'],
+    ])
+  })
+
+  it('derives the waiting member when the REST snapshot still points at the live speaker', () => {
+    const members = [
+      { ...member('a', 'speaker', 0), status: 'running' },
+      { ...member('b', 'speaker', 1), status: 'idle' },
+      { ...member('c', 'speaker', 2), status: 'idle' },
+    ]
+    const entries = groupMemberActivities(members, 'a', 'a', 'active')
+    expect(entries.map((entry) => [entry.member.session_id, entry.activity])).toEqual([
+      ['a', 'speaking'],
+      ['b', 'waiting'],
+      ['c', 'online'],
+    ])
   })
 })
 

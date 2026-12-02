@@ -3,6 +3,13 @@ import type { Tone } from '../../components/ui/badge'
 
 export const DEFAULT_GROUP_HANDOFF = 'message' as const
 
+export type GroupMemberActivity = 'speaking' | 'waiting' | 'online' | 'offline'
+
+export interface GroupMemberActivityEntry {
+  member: GroupMember
+  activity: GroupMemberActivity
+}
+
 export function groupStatusTone(status?: string | null): Tone {
   switch (status) {
     case 'active':
@@ -32,6 +39,51 @@ export function orderedMembers(group?: Group | null): GroupMember[] {
 
 export function speakerMembers(group?: Group | null): GroupMember[] {
   return orderedMembers(group).filter((member) => member.role !== 'user')
+}
+
+export function groupMemberActivities(
+  members: GroupMember[],
+  currentSpeakerId?: string | null,
+  nextSpeakerId?: string | null,
+  groupStatus?: string | null,
+): GroupMemberActivityEntry[] {
+  const active = groupStatus === 'active'
+  const resolvedCurrent = active
+    ? currentSpeakerId ?? members.find((member) => member.status === 'running')?.session_id
+    : null
+  let resolvedNext = active && nextSpeakerId !== resolvedCurrent ? nextSpeakerId : null
+  if (active && resolvedCurrent && !resolvedNext) {
+    const speakers = members.filter((member) => member.role !== 'user')
+    const currentIndex = speakers.findIndex((member) => member.session_id === resolvedCurrent)
+    if (currentIndex >= 0 && speakers.length > 1) {
+      resolvedNext = speakers[(currentIndex + 1) % speakers.length]?.session_id ?? null
+    }
+  }
+
+  const entries = members.map((member) => {
+    let activity: GroupMemberActivity = 'online'
+    if (member.session_id === resolvedCurrent) {
+      activity = 'speaking'
+    } else if (member.session_id === resolvedNext) {
+      activity = 'waiting'
+    } else if (
+      member.status === 'deleted' ||
+      member.status === 'offline' ||
+      member.connection_state === 'disconnected' ||
+      member.connection_state === 'offline'
+    ) {
+      activity = 'offline'
+    }
+    return { member, activity }
+  })
+
+  const priority: Record<GroupMemberActivity, number> = {
+    speaking: 0,
+    waiting: 1,
+    online: 2,
+    offline: 3,
+  }
+  return entries.sort((a, b) => priority[a.activity] - priority[b.activity])
 }
 
 export function userMember(group?: Group | null): GroupMember | undefined {

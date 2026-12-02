@@ -32,6 +32,7 @@ import { LoadingBlock } from '../../components/ui/spinner'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EditGroupDialog } from './EditGroupDialog'
 import { GroupComposer } from './GroupComposer'
+import { GroupMemberStatusRail } from './GroupMemberStatusRail'
 import { GroupTimeline } from './GroupTimeline'
 import { MemberManagerDialog } from './MemberManagerDialog'
 import {
@@ -101,6 +102,7 @@ export function GroupDetail({
       ? (members.find((member) => member.session_id === progress.current_speaker)?.name ??
         progress.current_speaker)
       : null
+  const currentSpeakerId = activeLive?.memberId ?? progress.current_speaker ?? null
 
   const invalidate = async () => {
     await Promise.all([
@@ -310,6 +312,13 @@ export function GroupDetail({
             </DropdownMenu>
           </div>
         </div>
+
+        <GroupMemberStatusRail
+          members={members}
+          currentSpeakerId={currentSpeakerId}
+          nextSpeakerId={progress.next_speaker}
+          groupStatus={group.status}
+        />
 
         {notices.length > 0 ? (
           <div className="flex flex-col gap-1 px-4 pb-2">

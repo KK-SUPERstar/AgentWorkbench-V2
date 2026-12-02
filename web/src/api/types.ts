@@ -128,6 +128,7 @@ export interface GroupMember {
   speak_order: number
   name?: string
   status?: string
+  connection_state?: string
   model_display_name?: string
   workspace_path?: string | null
   [key: string]: unknown
@@ -146,6 +147,7 @@ export interface GroupProgress {
   pending_interjections?: number
   auto_relay?: boolean
   current_speaker?: string | null
+  next_speaker?: string | null
   ended_reason?: string | null
   budget?: Json | null
   [key: string]: unknown

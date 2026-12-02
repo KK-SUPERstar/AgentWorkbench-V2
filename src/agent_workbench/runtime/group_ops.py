@@ -90,6 +90,7 @@ class GroupOpsMixin:
                 "speak_order": member.speak_order,
                 "name": session.name if session else "（会话已删除）",
                 "status": session.status if session else "deleted",
+                "connection_state": session.connection_state if session else "offline",
                 "model_display_name": session.model_display_name if session else "",
                 "workspace_path": session.workspace_path if session else None,
             })
@@ -123,10 +124,23 @@ class GroupOpsMixin:
             )
             turns = int(rows[0]["n"]) if rows else 0
         current_speaker = None
-        for member in self.repo.groups.members(group_id):
-            if member.role != "user":
-                current_speaker = member.session_id
-                break
+        next_speaker = None
+        if collab is not None:
+            active = self.repo.db.query(
+                """
+                SELECT session_id FROM turns
+                WHERE collaboration_id=? AND status='running'
+                ORDER BY started_at DESC, created_at DESC
+                LIMIT 1
+                """,
+                (collab.id,),
+            )
+            if active:
+                current_speaker = str(active[0]["session_id"])
+
+            if group.status == "active" and group.auto_relay:
+                relay_from = current_speaker or self._last_completed_speaker(collab.id)
+                next_speaker = self._next_speaker(group_id, relay_from)
         budget = None
         if group.task_id:
             task = self.repo.tasks.get(group.task_id)
@@ -150,6 +164,7 @@ class GroupOpsMixin:
             "pending_interjections": len(self.repo.groups.pending_interjections(group_id)),
             "auto_relay": bool(group.auto_relay),
             "current_speaker": current_speaker,
+            "next_speaker": next_speaker,
             "ended_reason": group.ended_reason,
             "budget": budget,
         }

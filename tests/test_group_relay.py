@@ -96,6 +96,27 @@ async def test_new_group_defaults_to_conversational_handoff(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_group_progress_reports_current_and_next_speaker(tmp_path):
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager, name="状态群")
+        repo.turns.create(
+            turn_id="turn_live", session_id="s_a", trigger="delivery",
+            collaboration_id=group.collaboration_id, task_id=group.task_id,
+            chain_depth=1, status="running",
+        )
+
+        progress = manager.group_progress(group.id)
+
+        assert progress["current_speaker"] == "s_a"
+        assert progress["next_speaker"] == "s_b"
+    finally:
+        await manager.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_group_create_and_deterministic_relay(tmp_path):
     repo = _repo(tmp_path)
     _sessions(repo)
