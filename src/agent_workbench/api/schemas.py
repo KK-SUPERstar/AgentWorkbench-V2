@@ -74,6 +74,8 @@ class SessionPayload(BaseModel):
     tool_policy: dict[str, Any] | None = None
     memory_scope: str | None = None
     allow_permission_elevation: bool = False
+    context_kind: str = "task"  # task | direct | group_member（V3 G06）
+    parent_group_session_id: str | None = None
 
 
 class SessionPatch(BaseModel):
@@ -141,7 +143,8 @@ class CollaborationPayload(BaseModel):
 class GroupCreatePayload(BaseModel):
     name: str
     objective: str = ""
-    member_session_ids: list[str]
+    member_session_ids: list[str] | None = None  # legacy：成员=任务会话
+    member_agent_ids: list[str] | None = None  # V3：成员=员工（主路径）
     roles: dict[str, str] = Field(default_factory=dict)
     workspace_path: str | None = None
     max_rounds: int = 0

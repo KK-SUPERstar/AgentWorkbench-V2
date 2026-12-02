@@ -84,6 +84,8 @@ class GroupOpsMixin:
             session = self.repo.sessions.get(member.session_id)
             members.append({
                 "session_id": member.session_id,
+                "agent_id": member.agent_id,
+                "context_kind": session.context_kind if session else None,
                 "role": member.role,
                 "speak_order": member.speak_order,
                 "name": session.name if session else "（会话已删除）",
@@ -91,10 +93,20 @@ class GroupOpsMixin:
                 "model_display_name": session.model_display_name if session else "",
                 "workspace_path": session.workspace_path if session else None,
             })
+        group_sessions = [
+            {
+                "id": gs.id, "group_id": gs.group_id, "title": gs.title,
+                "objective": gs.objective, "workspace_path": gs.workspace_path,
+                "status": gs.status, "round_no": gs.round_no,
+                "max_rounds": gs.max_rounds, "created_at": gs.created_at,
+            }
+            for gs in self.repo.groups.list_group_sessions(group_id)
+        ]
         progress = self.group_progress(group_id)
         return {
             **group.snapshot(),
             "members": members,
+            "group_sessions": group_sessions,
             "progress": progress,
         }
 
@@ -353,6 +365,135 @@ class GroupOpsMixin:
             collaboration_id=collab.id, members=members,
         )
         return group
+
+    async def create_group_v3(
+        self,
+        *,
+        name: str,
+        objective: str,
+        member_agent_ids: list[str],
+        roles: dict[str, str] | None = None,
+        workspace_path: str | None = None,
+        max_rounds: int = 0,
+        budget: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """V3 群组创建：成员锚定 Agent 身份（G02），每个成员获得**群组会话专属
+        执行上下文**（G05/G06/G07：模型历史按上下文隔离，绝不污染成员任务会话）。
+
+        与 create_group（legacy：成员=任务会话）并存；旧路径保留兼容。
+        """
+        from agent_workbench.domain.entities import GroupSession, Session
+
+        members = list(dict.fromkeys(member_agent_ids))
+        if len(members) < 1:
+            raise ValueError("群组至少需要一个 Agent 成员")
+        if not name.strip():
+            raise ValueError("群组名称不能为空")
+        agents: dict[str, Any] = {}
+        for agent_id in members:
+            agent = self.repo.agents.get(agent_id)
+            if agent is None:
+                raise KeyError(f"员工不存在：{agent_id}")
+            if not agent.enabled or agent.archived:
+                raise ValueError(f"员工未启用：{agent.name}")
+            agents[agent_id] = agent
+        # 群组会话：一次具体协作的独立工作区与状态。
+        group_session = GroupSession(
+            id=new_id("gse"),
+            group_id="",  # 先建 group 再回填
+            title=name.strip(),
+            objective=objective.strip(),
+            workspace_path=workspace_path,
+            status="active",
+            max_rounds=max(0, int(max_rounds)),
+        )
+        group = AgentGroup(
+            id=new_id("grp"),
+            name=name.strip(),
+            objective=objective.strip(),
+            status="active",
+            workspace_path=workspace_path,
+            speak_policy="round_robin",
+            max_rounds=max(0, int(max_rounds)),
+            auto_relay=True,
+        )
+        self.repo.groups.create(group)
+        group_session.group_id = group.id
+        self.repo.groups.create_group_session(group_session)
+
+        # 每成员专属执行上下文：独立 session（context_kind='group_member'），
+        # workspace 绑定群组/群组会话；成员任务会话的 SDK 历史与 workspace 不受影响。
+        contexts: list[str] = []
+        member_rows: list[dict[str, Any]] = []
+        for index, agent_id in enumerate(members):
+            agent = agents[agent_id]
+            role = (roles or {}).get(agent_id) or "speaker"
+            if role == "user":
+                # 用户不是 Agent：群组成员表中用占位锚点，执行上下文不建。
+                self.repo.groups.add_member(group.id, "", role, index, agent_id=None)
+                member_rows.append({"agent_id": None, "role": "user", "context_session_id": None})
+                continue
+            session = Session(
+                id=new_id("sess"),
+                name=f"{agent.name} · {group_session.title}",
+                model_config_id=agent.model_config_id,
+                model_snapshot={},
+                workspace_path=workspace_path or agent.default_workspace,
+                context_kind="group_member",
+                parent_group_session_id=group_session.id,
+                agent_id=agent_id,
+                system_prompt=agent.system_prompt,
+                permissions=dict(agent.permissions),
+                adapter_type=agent.adapter_type,
+            )
+            self.repo.sessions.create(session)
+            self.repo.groups.add_member(group.id, session.id, role, index, agent_id=agent_id)
+            contexts.append(session.id)
+            member_rows.append({
+                "agent_id": agent_id, "agent_name": agent.name,
+                "role": role, "context_session_id": session.id,
+            })
+        speakers = [c for c, r in zip(contexts, member_rows) if r["role"] != "user" and r["agent_id"]]
+        if not speakers:
+            raise ValueError("群组至少需要一个可执行的 Agent 成员")
+        # 接力协作需要 ≥2 个发言成员；单成员群组只建执行上下文（隔离验证场景）。
+        if len(speakers) < 2:
+            self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
+            self.event_bus.emit(
+                "group", None, status="created", group_id=group.id, name=group.name,
+                member_agent_ids=members, single_member=True,
+            )
+            return {
+                "group": group, "group_session": group_session,
+                "members": member_rows,
+            }
+        initiator = speakers[0]
+        partner = next((c for c in contexts if c != initiator), initiator)
+        collab = await self.start_collaboration(
+            initiator_session_id=initiator,
+            partner_session_id=partner,
+            mode=CollaborationMode.RELAY.value,
+            direction=CollaborationDirection.ONE_WAY.value,
+            initial_task=objective,
+            member_session_ids=contexts,
+            budget=budget,
+        )
+        group.collaboration_id = collab.id
+        group.task_id = collab.task_id
+        self.repo.groups.update(group)
+        ordered = self.repo.groups.members(group.id)
+        for index, member in enumerate(ordered):
+            if member.session_id and index + 1 < len(ordered) and ordered[index + 1].session_id:
+                self.repo.collab_edges.add(collab.id, member.session_id, ordered[index + 1].session_id)
+        self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
+        self.event_bus.emit(
+            "group", None, status="created", group_id=group.id, name=group.name,
+            collaboration_id=collab.id, member_agent_ids=members,
+        )
+        return {
+            "group": group, "group_session": group_session,
+            "members": member_rows,
+        }
 
     def _is_user_role(self, session_id: str, role_map: dict[str, str]) -> bool:
         return role_map.get(session_id) == "user"

@@ -935,6 +935,36 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_hbg_task
             ON harness_budget_grants(task_id, created_at);
     """),
+    (18, """
+        -- V3 核心架构：Agent/Session/Group 解耦。
+        -- 1) sessions 增加 context_kind：direct（日常对话）| task（任务会话）|
+        --    group_member（群组成员执行上下文）。旧行全部视为 task（历史保真）。
+        ALTER TABLE sessions ADD COLUMN context_kind TEXT NOT NULL DEFAULT 'task';
+        ALTER TABLE sessions ADD COLUMN parent_group_session_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_sessions_context ON sessions(context_kind);
+        -- 2) 群组成员锚定员工身份（V3 G02）；旧行 session_id 仍保留为执行载体。
+        ALTER TABLE group_members ADD COLUMN agent_id TEXT;
+        CREATE INDEX IF NOT EXISTS idx_gm_agent ON group_members(agent_id);
+        -- 3) 群组会话实体：一次具体协作的独立工作区与状态。
+        CREATE TABLE IF NOT EXISTS group_sessions (
+            id TEXT PRIMARY KEY,
+            group_id TEXT NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
+            title TEXT NOT NULL DEFAULT '',
+            objective TEXT NOT NULL DEFAULT '',
+            workspace_path TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            round_no INTEGER NOT NULL DEFAULT 0,
+            max_rounds INTEGER NOT NULL DEFAULT 0,
+            budget_policy_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_gs_group ON group_sessions(group_id, created_at DESC);
+        -- 4) Agent 实体补全：avatar / skill_ids / default_budget_policy。
+        ALTER TABLE agents ADD COLUMN avatar TEXT NOT NULL DEFAULT '';
+        ALTER TABLE agents ADD COLUMN skill_ids_json TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE agents ADD COLUMN default_budget_policy_json TEXT NOT NULL DEFAULT '{}';
+    """),
 ]
 
 

@@ -14,6 +14,7 @@ from agent_workbench.domain.entities import (
     ExecutionEvent,
     ExternalEffect,
     GroupMember,
+    GroupSession,
     Message,
     ModelConfig,
     RecoveryAction,
@@ -80,6 +81,11 @@ def _agent(row: sqlite3.Row) -> AgentProfile:
         name=row["name"],
         role=row["role"],
         description=row["description"],
+        avatar=row["avatar"] if "avatar" in row.keys() else "",
+        skill_ids=_loads(row["skill_ids_json"] if "skill_ids_json" in row.keys() else "[]", []),
+        default_budget_policy=_loads(
+            row["default_budget_policy_json"] if "default_budget_policy_json" in row.keys() else "{}", {},
+        ),
         model_config_id=row["model_config_id"],
         adapter_type=row["adapter_type"],
         system_prompt=row["system_prompt"],
@@ -102,6 +108,10 @@ def _session(row: sqlite3.Row) -> Session:
         model_config_id=row["model_config_id"],
         model_snapshot=_loads(row["model_snapshot_json"], {}),
         workspace_path=row["workspace_path"],
+        context_kind=row["context_kind"] if "context_kind" in keys else "task",
+        parent_group_session_id=(
+            row["parent_group_session_id"] if "parent_group_session_id" in keys else None
+        ),
         system_prompt=row["system_prompt"],
         permissions=_loads(row["permissions_json"], {}),
         memory_enabled=bool(row["memory_enabled"]),
@@ -479,8 +489,9 @@ class SessionRepository:
                     system_prompt, permissions_json, memory_enabled, status, archived,
                     adapter_type, agent_id, agent_snapshot_json, session_overrides_json,
                     tool_policy_json, memory_scope, connection_status, connection_detail,
-                    last_connected_at, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    last_connected_at, created_at, updated_at,
+                    context_kind, parent_group_session_id
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     session.id, session.name, session.model_config_id,
@@ -491,6 +502,7 @@ class SessionRepository:
                     _dumps(session.session_overrides), _dumps(session.tool_policy),
                     session.memory_scope, session.connection_state, session.connection_detail,
                     session.last_connected_at, now, now,
+                    session.context_kind, session.parent_group_session_id,
                 ),
             )
         session.created_at = now
@@ -2904,17 +2916,52 @@ class AgentGroupRepository:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
             conn.execute("DELETE FROM agent_groups WHERE id=?", (group_id,))
 
-    def add_member(self, group_id: str, session_id: str, role: str, speak_order: int) -> None:
+    def add_member(
+        self, group_id: str, session_id: str, role: str, speak_order: int,
+        agent_id: str | None = None,
+    ) -> None:
         with self.db.transaction() as conn:
             conn.execute(
                 """
-                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at)
-                VALUES (?,?,?,?,?)
+                INSERT INTO group_members(group_id, session_id, role, speak_order, joined_at, agent_id)
+                VALUES (?,?,?,?,?,?)
                 ON CONFLICT(group_id, session_id) DO UPDATE SET role=excluded.role,
-                    speak_order=excluded.speak_order
+                    speak_order=excluded.speak_order, agent_id=COALESCE(excluded.agent_id, group_members.agent_id)
                 """,
-                (group_id, session_id, role, max(0, int(speak_order)), utc_now()),
+                (group_id, session_id, role, max(0, int(speak_order)), utc_now(), agent_id),
             )
+
+    # ---- 群组会话（V3：一次具体协作） --------------------------------------
+    def create_group_session(self, session: GroupSession) -> GroupSession:
+        now = utc_now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO group_sessions(
+                    id, group_id, title, objective, workspace_path, status, round_no,
+                    max_rounds, budget_policy_id, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    session.id, session.group_id, session.title, session.objective,
+                    session.workspace_path, session.status, max(0, int(session.round_no)),
+                    max(0, int(session.max_rounds)), session.budget_policy_id, now, now,
+                ),
+            )
+        session.created_at = now
+        session.updated_at = now
+        return session
+
+    def get_group_session(self, group_session_id: str):
+        row = self.db.query_one("SELECT * FROM group_sessions WHERE id=?", (group_session_id,))
+        return _group_session(row) if row else None
+
+    def list_group_sessions(self, group_id: str) -> list:
+        rows = self.db.query(
+            "SELECT * FROM group_sessions WHERE group_id=? ORDER BY created_at DESC",
+            (group_id,),
+        )
+        return [_group_session(r) for r in rows]
 
     def remove_member(self, group_id: str, session_id: str) -> None:
         self.db.execute(
@@ -3021,8 +3068,23 @@ def _group_member(row):
     from agent_workbench.domain.entities import GroupMember
 
     return GroupMember(
-        group_id=row["group_id"], session_id=row["session_id"], role=row["role"] or "member",
+        group_id=row["group_id"],
+        agent_id=row["agent_id"] if "agent_id" in row.keys() and row["agent_id"] else None,
+        session_id=row["session_id"],
+        role=row["role"] or "member",
         speak_order=int(row["speak_order"] or 0), joined_at=row["joined_at"],
+    )
+
+
+def _group_session(row: sqlite3.Row):
+    from agent_workbench.domain.entities import GroupSession
+
+    return GroupSession(
+        id=row["id"], group_id=row["group_id"], title=row["title"],
+        objective=row["objective"], workspace_path=row["workspace_path"],
+        status=row["status"], round_no=int(row["round_no"] or 0),
+        max_rounds=int(row["max_rounds"] or 0), budget_policy_id=row["budget_policy_id"],
+        created_at=row["created_at"], updated_at=row["updated_at"],
     )
 
 

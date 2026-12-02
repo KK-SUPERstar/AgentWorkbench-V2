@@ -36,6 +36,22 @@ async def list_groups(status: str | None = Query(default=None), service: AppServ
 
 @router.post("/groups")
 async def create_group(payload: GroupCreatePayload, service: AppService = Depends(get_service), log=Depends(get_log)) -> dict:
+    if payload.member_agent_ids:
+        # V3 主路径：成员=员工，每成员获得群组会话专属执行上下文。
+        result = await service.create_group_v3(
+            name=payload.name,
+            objective=payload.objective,
+            member_agent_ids=payload.member_agent_ids,
+            roles=payload.roles,
+            workspace_path=payload.workspace_path,
+            max_rounds=payload.max_rounds,
+            budget=payload.budget,
+        )
+        log.write("agent", "group_created", group_id=result["group"].id,
+                 member_agent_ids=payload.member_agent_ids)
+        return result
+    if not payload.member_session_ids:
+        raise ValueError("必须提供 member_agent_ids（V3）或 member_session_ids（legacy）")
     group = await service.create_group(
         name=payload.name,
         objective=payload.objective,

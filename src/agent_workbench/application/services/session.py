@@ -64,6 +64,8 @@ class SessionService(ServiceBase):
         tool_policy: dict[str, Any] | None = None,
         memory_scope: str | None = None,
         allow_permission_elevation: bool = False,
+        context_kind: str = "task",
+        parent_group_session_id: str | None = None,
     ) -> Session:
         agent = self.repo.agents.get(agent_id) if agent_id else None
         if agent_id and agent is None:
@@ -186,6 +188,8 @@ class SessionService(ServiceBase):
             session_overrides=overrides,
             tool_policy=effective_tool_policy,
             memory_scope=effective_scope,
+            context_kind=context_kind,
+            parent_group_session_id=parent_group_session_id,
         )
         self.repo.sessions.create(session)
         if permissions and allow_permission_elevation:
