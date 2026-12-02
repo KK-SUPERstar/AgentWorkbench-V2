@@ -75,7 +75,7 @@ export function AgentCard({
     <div
       className={cn(
         'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors',
-        active ? 'bg-accent-dim' : 'hover:bg-surface-2',
+        active ? 'bg-surface-3 ring-1 ring-accent-border' : 'hover:bg-surface-2',
       )}
       onMouseEnter={() => setPopoverOpen(true)}
       onMouseLeave={() => setPopoverOpen(false)}
@@ -98,7 +98,7 @@ export function AgentCard({
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[13px] font-semibold text-fg">{agent.name}</span>
           {runningCount > 0 ? (
-            <span className="flex items-center gap-1 rounded-full bg-success-dim px-1.5 py-0.5 text-[10px] font-medium text-success">
+            <span className="flex items-center gap-1 rounded-full bg-success px-1.5 py-0.5 text-[10px] font-semibold text-[#0a1f12]">
               {runningCount} {t('agent.taskCount')}
             </span>
           ) : null}
