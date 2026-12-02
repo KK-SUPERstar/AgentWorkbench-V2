@@ -319,6 +319,16 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
         if (taskId) invalidate(['execution-control', taskId], 100)
         return
       }
+      case 'group.round_advanced':
+      case 'group.round_completed':
+      case 'group.task_completed': {
+        const groupId = asString(data.group_id)
+        if (groupId) {
+          invalidate(qk.groups, 100)
+          invalidate(['group-sessions', groupId], 100)
+        }
+        return
+      }
       case 'supervisor.budget_request.created': {
         const taskId = asString(data.task_id)
         if (taskId) invalidate(['budget-requests', taskId], 100)
