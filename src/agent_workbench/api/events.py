@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from agent_workbench.api.logging_setup import LogHub
+from agent_workbench.events.catalog import CATALOG
 from agent_workbench.runtime.events import EventBus, RuntimeEvent
 
 # Runtime events mirrored into the `agent` / `tool` JSONL categories so the
@@ -21,6 +22,11 @@ from agent_workbench.runtime.events import EventBus, RuntimeEvent
 # on purpose: they are per-token noise and already visible over WS.
 AGENT_EVENT_KINDS = ("turn_started", "assistant_done", "turn_finished", "turn_error", "session_status")
 TOOL_EVENT_KINDS = ("tool_call", "tool_result")
+
+# 契约注册表：EventBus 可产出的全部事件类型（= events.catalog 登记的全部
+# kind，AST 测试保证 emit 调用点全覆盖）。WS /events?kinds= 与运行时 subscribe
+# 消息的枚举校验基准；adapter 内部 _emit 的名字（status/text_delta 等）不上 Wire。
+EVENT_KINDS: frozenset[str] = frozenset(CATALOG)
 
 
 class _Client:

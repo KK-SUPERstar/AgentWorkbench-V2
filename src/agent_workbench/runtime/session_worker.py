@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any
-
 from agent_workbench.domain.entities import Session, Turn, utc_now
 from agent_workbench.domain.enums import (
     MessageKind,
@@ -24,14 +25,14 @@ from agent_workbench.runtime.turn_lifecycle import TurnLifecycle
 from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.repositories import Repository
 from agent_workbench.tools.context import ActiveCollaboration
+logger = logging.getLogger(__name__)
+from agent_workbench.utils.error_chain import exception_chain
 from agent_workbench.utils.ids import new_id
 from agent_workbench.utils.redact import redact
-
-
 @dataclass
 class TurnRequest:
     text: str
-    trigger: str  # user | delivery | subscription
+    trigger: str
     collaboration_id: str | None = None
     delivery_id: str | None = None
     source_turn_id: str | None = None
@@ -42,8 +43,6 @@ class TurnRequest:
     trace_id: str | None = None
     correlation_id: str | None = None
     root_turn_id: str | None = None
-
-
 class SessionWorker:
     """One serialized inference loop per session.
 
@@ -98,13 +97,13 @@ class SessionWorker:
         self._turn_tool_calls = 0
         self._turn_tool_names: list[str] = []
         self._budget_stop = False
-        # H1 中断/错误状态，每轮重置。
         self._partial_text: list[str] = []
         self._finalized_turn_ids: set[str] = set()
         self._guard: ExecutionGuard | None = None
         self._tool_fingerprints: dict[str, str] = {}
         self._guard_repeat_streak = 0
         self._guard_fatal: AgentError | None = None
+        self._note_write_failures = 0
         self._current_api_key: str | None = None
         self._current_model_config: Any | None = None
         self._lifecycle = TurnLifecycle(self)
@@ -148,20 +147,21 @@ class SessionWorker:
     def stop_current(self) -> bool:
         return self._lifecycle.cancel_current()
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, drain_timeout: float = 0.0) -> None:
+        """drain_timeout>0 lets the in-flight turn finish before cancel (<=0 legacy)."""
         self._closed = True
-        self.stop_current()
+        if self._turn_task is not None and not self._turn_task.done():
+            if drain_timeout <= 0 or not await self._lifecycle.drain_current(drain_timeout):
+                self.stop_current()
         if self._loop_task is not None and not self._loop_task.done():
             self._loop_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._loop_task
-            except (asyncio.CancelledError, Exception):
-                pass
         self._loop_task = None
         if self._cancel_task is not None:
-            await self._cancel_task
+            with contextlib.suppress(Exception):
+                await self._cancel_task
             self._cancel_task = None
-
     async def _run_loop(self) -> None:
         while not self._closed:
             try:
@@ -273,7 +273,6 @@ class SessionWorker:
             )
         lines.append("如需细节，请使用工具读取；不要轮询，也不要伪造对端回复。")
         return "\n".join(lines)
-
     async def _process(self, request: TurnRequest) -> None:
         session = self.repo.sessions.get(self.session_id)
         if session is None:
@@ -462,8 +461,10 @@ class SessionWorker:
                 role=MessageRole.SYSTEM.value, kind=MessageKind.NOTE.value, content=text,
             )
             self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
-        except Exception:
-            pass
+        except Exception as exc:
+            self._note_write_failures += 1
+            logger.error("NOTE 写入失败 session=%s: %s", self.session_id, exception_chain(exc))
+            self.event_bus.emit("error", self.session_id, message=exception_chain(exc))
 
     def _set_connection(self, state: str) -> None:
         self._lifecycle.set_connection(state)

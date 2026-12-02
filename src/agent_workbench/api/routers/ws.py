@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from agent_workbench.api.events import EVENT_KINDS
+from agent_workbench.api.webboot import validate_local_headers
 from agent_workbench.api.logging_setup import trace_scope
 from agent_workbench.api.security import check_ws_token
-from agent_workbench.api.webboot import validate_local_headers
 
 router = APIRouter()
 
@@ -14,13 +15,7 @@ router = APIRouter()
 @router.websocket("/events")
 async def events(websocket: WebSocket, session_id: str | None = None, kinds: str | None = None) -> None:
     state = websocket.app.state.rt
-    if getattr(state, "web_mode", False):
-        reason = validate_local_headers(websocket.headers, tuple(state.allowed_hosts))
-        if reason:
-            state.log.write("comm", "ws_rejected", level="warn", reason=reason)
-            await websocket.close(code=4403)
-            return
-    if getattr(state, "web_mode", False):
+    if getattr(state, "web_mode", False) is True:
         reason = validate_local_headers(websocket.headers, tuple(state.allowed_hosts))
         if reason:
             state.log.write("comm", "ws_rejected", level="warn", reason=reason)
@@ -31,6 +26,11 @@ async def events(websocket: WebSocket, session_id: str | None = None, kinds: str
         await websocket.close(code=4401)
         return
     kind_set = {k.strip() for k in kinds.split(",") if k.strip()} if kinds else None
+    if kind_set is not None and not kind_set <= EVENT_KINDS:
+        unknown = sorted(kind_set - EVENT_KINDS)
+        state.log.write("comm", "ws_rejected", level="warn", reason="unknown_kinds", kinds=unknown)
+        await websocket.close(code=4404)
+        return
     try:
         with trace_scope():
             await state.hub.serve(websocket, session_id, kind_set)

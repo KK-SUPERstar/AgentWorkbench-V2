@@ -209,6 +209,17 @@ class TurnLifecycle:
             return True
         return False
 
+    async def drain_current(self, timeout: float) -> bool:
+        """Wait for the in-flight turn to finish within timeout seconds."""
+        task = self.host._turn_task
+        if task is None or task.done():
+            return True
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
     # ---- 5. 收尾（取消 / 异常 / 失败） -----------------------------------
     def finalize_cancelled(self, turn: Turn, request: Any) -> None:
         host = self.host
