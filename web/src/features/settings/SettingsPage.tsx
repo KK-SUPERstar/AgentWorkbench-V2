@@ -175,7 +175,7 @@ function ModelsTab() {
             >
               {model.enabled ? t('settings.models.disable') : t('settings.models.enable')}
             </Button>
-            <Button size="sm" variant="danger-ghost" onClick={() => void remove(model)} aria-label={t('settings.delete')}>
+            <Button size="sm" variant="danger-ghost" data-testid="delete-model" onClick={() => void remove(model)} aria-label={t('settings.delete')}>
               <Trash2 size={13} />
             </Button>
           </div>

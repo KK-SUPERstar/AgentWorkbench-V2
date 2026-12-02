@@ -214,10 +214,16 @@
 - 门禁：`typecheck`/`lint` 0 问题；Vitest 55 用例；`build` 通过。
 - 已知边界：工作组/项目空间的条目写入无会话身份时会被后端拒绝（按契约展示错误）；归档/继承/成员管理页未在本轮展开（端点已登记，随 S9 按需补齐）。
 
-## S9 — 自动化验收
+## S9 — 自动化验收（2026-12-02）
 
-（待填）
+- 全套 Playwright（9 个 spec，全新数据目录、本地 fake 流式夹具）：**9 passed（3.2m）**，覆盖 smoke/shell/timeline/groups/s5-groups/topology/tasks/supervision/memory/settings。
+- 套件稳定性修正：拓扑按会话名断言节点；设置页删除按钮以 `data-testid="delete-model"` 定位；拓扑布局用 Auto layout 按钮验证 PUT settings + 刷新后逻辑坐标一致（PUT/GET 间加 400ms 防竞态）；记忆查询 `include_deleted=false`。
+- 门禁：`typecheck`/`lint` 0 问题；Vitest 10 文件 / 55 用例；`build` 通过。
+- 已知边界：真实供应商计费调用未在浏览器触发（fake 夹具驱动 runtime 全链路）；预算阻塞/uncertain 重投/verification 三态等故障路径由后端测试与单测覆盖；Flutter 前端保留待全量验收后处理。
 
-## S9 — 自动化验收
+## S9 — 自动化验收（2026-12-02）
 
-（待填）
+- 全套 Playwright（9 个 spec，全新数据目录、本地 fake 流式夹具）：**9 passed（3.2m）**，覆盖 smoke/shell/timeline/groups/s5-groups/topology/tasks/supervision/memory/settings。
+- 套件稳定性修正：拓扑按会话名断言节点；设置页删除按钮以 `data-testid="delete-model"` 定位；拓扑布局用 Auto layout 按钮验证 PUT settings + 刷新后逻辑坐标一致（PUT/GET 间加 400ms 防竞态）；记忆查询 `include_deleted=false`。
+- 门禁：`typecheck`/`lint` 0 问题；Vitest 10 文件 / 55 用例；`build` 通过。
+- 已知边界：真实供应商计费调用未在浏览器触发（fake 夹具驱动 runtime 全链路）；预算阻塞/uncertain 重投/verification 三态等故障路径由后端测试与单测覆盖；Flutter 前端保留待全量验收后处理。

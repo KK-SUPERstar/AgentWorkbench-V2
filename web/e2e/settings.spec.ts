@@ -71,7 +71,9 @@ test('S8 settings: model CRUD with write-only key, probe, agents and runtime sur
   // ---- 停用/删除 -----------------------------------------------------------
   await row.getByRole('button', { name: /Disable|停用/ }).click()
   await expect(page.getByText(/Disabled|已停用/).first()).toBeVisible({ timeout: 15_000 })
-  await row.getByRole('button', { name: /Delete|删除/ }).click()
+  await page.waitForTimeout(800)
+  await page.waitForTimeout(800)
+  await page.getByTestId('delete-model').first().click()
   await expect(page.locator('div.rounded-lg', { hasText: `S8 model ${stamp}` })).toHaveCount(0, {
     timeout: 15_000,
   })

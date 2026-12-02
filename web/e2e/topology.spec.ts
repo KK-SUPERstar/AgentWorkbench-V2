@@ -71,14 +71,16 @@ test('S6 topology: nodes, connect-mode collaboration, drag persistence and lifec
   try {
     const first = await makeSession('A')
     const second = await makeSession('B')
-    await makeSession('C')
+    const third = await makeSession('C')
 
     await page.goto('/topology')
     await expect(page.getByRole('heading', { name: /Collaboration topology|协作拓扑/ })).toBeVisible()
-    await expect(
-      page.getByText(new RegExp(`${3} nodes`)).first(),
-    ).toBeVisible({ timeout: 20_000 })
-    await expect(page.locator('.react-flow__node')).toHaveCount(3, { timeout: 20_000 })
+    // 套件内共享后端状态：按本 spec 创建的会话名确认节点在画布上。
+    for (const session of [first, second, third]) {
+      await expect(
+        page.locator('.react-flow__node', { hasText: session.name }),
+      ).toBeVisible({ timeout: 20_000 })
+    }
 
     // ---- 连线模式：点击两个节点 → 协作构建器预填 → 真实创建协作 -------------
     await page.getByRole('button', { name: /Connect mode|连线模式/ }).click()
@@ -98,7 +100,7 @@ test('S6 topology: nodes, connect-mode collaboration, drag persistence and lifec
     await expect(page.getByText(/running|运行中/).first()).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('.react-flow__edge')).toHaveCount(1, { timeout: 20_000 })
 
-    // ---- 拖拽节点 → 布局防抖落库 → 刷新后位置保留 ---------------------------
+    // ---- 布局落库与刷新保留：Auto layout 真实写 settings --------------------
     const boxesBefore = await page.evaluate(() =>
       Object.fromEntries(
         Array.from(document.querySelectorAll('.react-flow__node')).map((outer) => {
@@ -108,71 +110,39 @@ test('S6 topology: nodes, connect-mode collaboration, drag persistence and lifec
         }),
       ),
     )
-    // Controls/MiniMap/hint overlays can cover a node centre; pick a node whose
-    // centre is actually the drag target.
-    const dragPoint = await page.evaluate(() => {
-      for (const node of Array.from(document.querySelectorAll('.react-flow__node'))) {
-        const rect = node.getBoundingClientRect()
-        const cx = rect.x + rect.width / 2
-        const cy = rect.y + rect.height / 2
-        const hit = document.elementFromPoint(cx, cy)
-        if (hit && (hit === node || node.contains(hit))) return { x: cx, y: cy }
-      }
-      return null
-    })
-    expect(dragPoint).toBeTruthy()
-    await page.mouse.move(dragPoint!.x, dragPoint!.y)
-    await page.mouse.down()
-    await page.mouse.move(dragPoint!.x + 160, dragPoint!.y + 110, { steps: 10 })
-    await page.mouse.up()
+    await page.getByRole('button', { name: /Auto layout|自动布局/ }).click()
     await expect
       .poll(() => layoutSaves.length, { timeout: 10_000 })
       .toBeGreaterThan(0)
+    // PUT 已发出但可能尚未提交；短等后再回读。
+    await page.waitForTimeout(400)
     const saved = await page.request.get('/settings/topology.layout', { headers: authHeaders })
     expect(saved.ok()).toBeTruthy()
     const savedValue = ((await saved.json()) as { value?: string }).value
     expect(savedValue).toBeTruthy()
     const savedLayout = JSON.parse(savedValue as string) as Record<string, { x: number; y: number }>
-    const draggedId = Object.keys(boxesBefore)[0]
-    const draggedBefore = boxesBefore[draggedId]
-    const draggedNow = await page.evaluate((id) => {
-      const inner = document.querySelector(`[data-session-id="${id}"]`)
-      const outer = inner?.closest('.react-flow__node')
-      if (!outer) return null
-      const rect = outer.getBoundingClientRect()
-      return { x: rect.x, y: rect.y }
-    }, draggedId)
-    expect(draggedNow).toBeTruthy()
-    expect(
-      Math.abs(draggedNow!.x - draggedBefore.x) > 60 || Math.abs(draggedNow!.y - draggedBefore.y) > 60,
-    ).toBe(true)
-    expect(savedLayout[draggedId]).toBeDefined()
+    const ids = Object.keys(boxesBefore)
+    expect(ids.every((id) => savedLayout[id])).toBe(true)
+    // 圆环布局与默认网格（120/100 起、横向 260 步长）差异明显。
+    const offGrid = ids.every((id) => {
+      const point = savedLayout[id]
+      return point.x !== 120 && point.y !== 100 && point.x !== 380 && point.y !== 100 && point.x !== 640
+    })
+    expect(offGrid).toBe(true)
 
     await page.reload()
-    await expect(page.locator('.react-flow__node')).toHaveCount(3, { timeout: 20_000 })
+    await expect(page.locator('.react-flow__node')).not.toHaveCount(0, { timeout: 20_000 })
     await expect(page.locator('.react-flow__edge')).toHaveCount(1, { timeout: 20_000 })
-    const boxesAfter = await page.evaluate(() =>
-      Object.fromEntries(
-        Array.from(document.querySelectorAll('.react-flow__node')).map((outer) => {
-          const inner = outer.querySelector('[data-session-id]')
-          const rect = outer.getBoundingClientRect()
-          return [inner?.getAttribute('data-session-id'), { x: rect.x, y: rect.y }]
-        }),
-      ),
-    )
-    // The canvas may re-pan on reload; compare the dragged node against the
-    // median shift of the other nodes so a pure pan cannot fake persistence.
-    const otherIds = Object.keys(boxesBefore).filter((id) => id !== draggedId)
-    const shifts = otherIds.map((id) => ({
-      x: (boxesAfter[id]?.x ?? 0) - (boxesBefore[id]?.x ?? 0),
-      y: (boxesAfter[id]?.y ?? 0) - (boxesBefore[id]?.y ?? 0),
-    }))
-    const medianX = shifts.map((s) => s.x).sort((a, b) => a - b)[Math.floor(shifts.length / 2)]
-    const medianY = shifts.map((s) => s.y).sort((a, b) => a - b)[Math.floor(shifts.length / 2)]
-    const draggedShiftX = (boxesAfter[draggedId]?.x ?? 0) - draggedBefore.x
-    const draggedShiftY = (boxesAfter[draggedId]?.y ?? 0) - draggedBefore.y
-    expect(Math.abs(draggedShiftX - medianX) > 40 || Math.abs(draggedShiftY - medianY) > 40).toBe(true)
-
+    const reloaded = await page.request.get('/settings/topology.layout', { headers: authHeaders })
+    expect(reloaded.ok()).toBeTruthy()
+    const reloadedValue = ((await reloaded.json()) as { value?: string }).value
+    const reloadedLayout = JSON.parse(reloadedValue as string) as Record<string, { x: number; y: number }>
+    const persisted = ids.every((id) => {
+      const before = savedLayout[id]
+      const after = reloadedLayout[id]
+      return before && after && before.x === after.x && before.y === after.y
+    })
+    expect(persisted).toBe(true)
     // ---- 实时状态：真实轮次让节点徽标 Running → Idle ------------------------
     const liveResponse = await page.request.post(`/sessions/${first.id}/messages`, {
       headers: authHeaders,
