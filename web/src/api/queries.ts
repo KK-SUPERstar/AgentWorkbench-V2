@@ -398,6 +398,15 @@ export function useAllAlerts(limit = 100) {
   })
 }
 
+export function useSupervisorAlerts(supervisorId: string | null) {
+  return useQuery({
+    queryKey: ['supervisor-alerts', supervisorId ?? ''],
+    queryFn: () => api.supervisorAlerts(supervisorId as string).then((r) => r.items),
+    enabled: Boolean(supervisorId),
+    staleTime: 5_000,
+  })
+}
+
 export function useDigest(supervisorId: string | null, targetSessionId?: string) {
   return useQuery({
     queryKey: qk.digest(supervisorId ?? '', targetSessionId),

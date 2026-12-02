@@ -1,6 +1,5 @@
 import {
   BrainCircuit,
-  Eye,
   type LucideIcon,
 } from 'lucide-react'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -8,6 +7,7 @@ import { PageHeader } from '../../components/ui/page'
 export { TasksPage } from '../tasks/TasksPage'
 export { TopologyPage } from '../topology/TopologyPage'
 export { SettingsPage } from '../settings/SettingsPage'
+export { SupervisionPage } from '../supervision/SupervisionPage'
 
 function FeaturePlaceholder({
   icon: Icon,
@@ -31,17 +31,6 @@ function FeaturePlaceholder({
         />
       </div>
     </div>
-  )
-}
-
-export function SupervisionPage() {
-  return (
-    <FeaturePlaceholder
-      icon={Eye}
-      title="监督"
-      phase="S8"
-      detail="监督器、告警流与摘要。"
-    />
   )
 }
 

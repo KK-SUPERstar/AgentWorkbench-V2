@@ -194,7 +194,14 @@
   - 探测需要临时 Key（后端不回读已存密钥），符合“密钥不落日志/不回显”纪律。
   - S8b 监督页与 S8c 记忆中心按同节奏继续接入。
 
-### S8b / S8c — 监督 / 记忆中心
+### S8b — 监督页（2026-12-02）
+
+- `/supervision`：左侧监督器列表（新建/编辑/删除，删除二次确认且保留监督会话本身）；右侧详情：真实摘要（`GET /supervisors/{id}/digest`，内容为后端 Runtime 记录）、本监督器告警（`GET /supervisors/{id}/alerts`，读取失败与空态分开）、提问（`POST /supervisors/sessions/{sid}/supervisor/question`）、全局告警流（`GET /supervisors/alerts/all`，severity 过滤 all/warn/error + 近 7 天柱状）。
+- 创建/编辑对话框：名称、启用模型、模式 remind/auto、自动暂停、目标会话多选；提交 `POST|PATCH /supervisors`（values 包裹）。
+- 真实浏览器验收（端口 8901，`artifacts/web/s8-supervision.png`）：Playwright 1 passed（4.0s）。覆盖：API 建模型+会话 → UI 创建监督器（真实 `POST /supervisors`）→ 列表行 → 选中后摘要含真实 Runtime 记录、本监督器告警空态、全局告警流；删除（alertdialog 确认）后列表行消失（会话保留，符合后端语义）。断言 `apiFailures`/`consoleErrors` 为空。
+- 门禁：`typecheck`/`lint` 0 问题；Vitest 55 用例；`build` 通过。
+
+### S8c — 记忆中心
 
 （待填）
 
