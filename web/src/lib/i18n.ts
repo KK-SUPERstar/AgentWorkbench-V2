@@ -162,6 +162,8 @@ const zh: Dict = {
 
   'composer.placeholder': '输入消息，Enter 发送，Shift+Enter 换行…',
   'composer.send': '发送',
+  'composer.sending': '发送中…',
+  'composer.stopping': '停止中…',
   'composer.stop': '停止',
   'composer.attach': '附件',
   'composer.mention': '@ 成员',
@@ -932,6 +934,8 @@ const en: Dict = {
 
   'composer.placeholder': 'Message the agent. Enter to send, Shift+Enter for newline…',
   'composer.send': 'Send',
+  'composer.sending': 'Sending…',
+  'composer.stopping': 'Stopping…',
   'composer.stop': 'Stop',
   'composer.attach': 'Attach',
   'composer.mention': 'Mention',

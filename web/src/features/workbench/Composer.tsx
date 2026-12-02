@@ -48,6 +48,8 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
   const [references, setReferences] = useState<ComposerReference[]>([])
   const [picker, setPicker] = useState<ReferenceDialogMode | null>(null)
   const [sending, setSending] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [stopHover, setStopHover] = useState(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -111,13 +113,20 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
   }
 
   const stop = async () => {
+    setStopping(true)
     try {
       await api.stopSession(sessionId)
       pushToast({ kind: 'info', title: t('toast.stopped') })
     } catch (error) {
       pushToast({ kind: 'error', title: t('toast.failed'), detail: `${error}` })
+    } finally {
+      setStopping(false)
     }
   }
+
+  const stopBtnStyle = stopping || stopHover
+    ? { background: '#3F2327', color: '#FECACA', borderColor: '#3F2327' }
+    : { background: '#242A33', color: '#F1F5F9', borderColor: '#2A2F38' }
 
   return (
     <div className="shrink-0 border-t border-border bg-[var(--canvas)] px-4 py-3">
@@ -168,8 +177,22 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
             className="resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1 text-[var(--font-size-base)] leading-relaxed focus:ring-0"
             disabled={sending}
           />
-          <div className="flex items-center justify-between gap-2 px-1 pb-0.5 pt-1">
+          <div className="flex items-center justify-between gap-2 px-1 pb-0.5 pt-1.5">
             <div className="flex min-w-0 items-center gap-1">
+              {running ? (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => void stop()}
+                  onMouseEnter={() => setStopHover(true)}
+                  onMouseLeave={() => setStopHover(false)}
+                  className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 text-sm font-semibold text-[#F1F5F9] disabled:cursor-not-allowed"
+                  style={stopBtnStyle}
+                >
+                  <Square className="fill-current" size={14} />
+                  {stopping ? t('composer.stopping') : t('composer.stop')}
+                </div>
+              ) : null}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -199,18 +222,38 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
                 </DropdownMenuContent>
               </DropdownMenu>
               <span className="min-w-0 truncate text-[10px] text-fg-subtle">
-                {running ? t('composer.hint.running') : `${shortId(sessionId, 12)} · ${t('app.tagline')}`}
+                {running ? t('composer.hint.running') : `${shortId(sessionId, 12)} \u00b7 ${t('app.tagline')}`}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex h-9 shrink-0 items-center min-w-[72px] justify-end gap-2">
               {running ? (
-                <Button size="sm" variant="outline" onClick={() => void stop()}>
-                  <Square className="fill-current" /> {t('composer.stop')}
-                </Button>
-              ) : null}
-              <Button size="sm" onClick={() => void send()} disabled={sending || !text.trim()}>
-                <Send /> {t('composer.send')}
-              </Button>
+                <div
+                  className="flex h-9 items-center gap-1.5 rounded-[10px] border border-[#2A2F38] px-3 text-sm font-semibold text-[#F1F5F9]"
+                  style={{ backgroundColor: '#242A33' }}
+                >
+                  <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-[#86EFAC] border-t-transparent" />
+                  {t('composer.running')}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void send()}
+                  disabled={sending || !text.trim()}
+                  className="flex h-9 items-center gap-1.5 rounded-[10px] border px-4 text-sm font-semibold transition-colors"
+                  style={{
+                    backgroundColor: text.trim() && !sending ? '#c8f26b' : '#2A2F38',
+                    color: text.trim() && !sending ? '#102A1A' : '#C4CBD6',
+                    borderColor: text.trim() && !sending ? '#c8f26b' : '#444C59',
+                  }}
+                >
+                  {sending ? (
+                    <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" style={{ borderColor: '#86EFAC' }} />
+                  ) : (
+                    <Send size={14} />
+                  )}
+                  {sending ? t('composer.sending') : t('composer.send')}
+                </button>
+              )}
             </div>
           </div>
         </div>
