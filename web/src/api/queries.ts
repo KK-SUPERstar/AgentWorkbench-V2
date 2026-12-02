@@ -347,6 +347,15 @@ export function useBudgetRequests(id: string | null) {
   })
 }
 
+export function useGroupSessions(groupId: string | null) {
+  return useQuery({
+    queryKey: ['group-sessions', groupId ?? ''],
+    queryFn: () => api.groupSessions(groupId as string).then((r) => r.items),
+    enabled: Boolean(groupId),
+    staleTime: 10_000,
+  })
+}
+
 export function useTaskUsage(id: string | null) {
   return useQuery({
     queryKey: qk.taskUsage(id ?? ''),
