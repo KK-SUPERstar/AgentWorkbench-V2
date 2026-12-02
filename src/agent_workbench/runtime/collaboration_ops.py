@@ -32,6 +32,7 @@ class CollaborationOpsMixin:
         member_session_ids: list[str] | None = None,
         edges: list[tuple[str, str]] | None = None,
         budget: dict[str, Any] | None = None,
+        enqueue_initial: bool = True,
     ) -> Collaboration:
         members = list(dict.fromkeys(member_session_ids or [initiator_session_id, partner_session_id]))
         if self.deleting_sessions.intersection(members):
@@ -107,7 +108,12 @@ class CollaborationOpsMixin:
                 self.repo.collab_edges.add(collab.id, partner_session_id, initiator_session_id)
 
         self.signals.open(collab)
-        self.ensure_worker(initiator_session_id).enqueue_user(initial_task, collaboration_id=collab.id)
+        # 收消息模式（群组 handoff=message）：不自动派发初始目标——
+        # 首棒成员等用户第一条消息才发言（用户是第一个发消息的）。
+        if enqueue_initial:
+            self.ensure_worker(initiator_session_id).enqueue_user(
+                initial_task, collaboration_id=collab.id,
+            )
         for session_id in members:
             self.ensure_worker(session_id)
             self.event_bus.emit("collaboration", session_id, status="started", collaboration=self._collab_dict(collab))

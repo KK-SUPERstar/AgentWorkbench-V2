@@ -499,6 +499,7 @@ class GroupOpsMixin:
             initial_task=objective,
             member_session_ids=contexts,
             budget=budget,
+            enqueue_initial=group.handoff != "message",
         )
         group.collaboration_id = collab.id
         group.task_id = collab.task_id
