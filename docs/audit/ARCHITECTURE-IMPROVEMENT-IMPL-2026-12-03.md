@@ -17,8 +17,7 @@
 | `ac0af64` | R5 | A11 群组读模型 `GroupReadMixin` 提取 |
 | `e6eba70` | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
 | `417804b` | R4 | A10 受控写线程（单元写事务移出事件循环） |
-| （本次） | R4 | A10 审计异步批量写（lag p95 237→21ms，达成 <50ms 目标） |
-| （本次） | R5 | A11 状态写入所有权纳入门禁（group/collab/task） |
+| `66827f3` | R4+R5 | A10 审计异步批量写（lag p95 237→21ms，达成 <50ms 目标）+ A11 状态写入所有权纳入门禁 |
 
 ## R1：正确收尾（A01 / A03）
 
@@ -72,7 +71,7 @@
 `python scripts/check_feature_parity.py`：routes 171 / ui calls（React + Flutter）/ 缺口 0 / 豁免 14 → **PASS**。
 
 全量 `pytest -q`（排除既有挂起的 `tests/integration/test_process_lifecycle_e2e.py`）：
-**639 passed / 1 skipped / 0 failed**（422s）。
+**640 passed / 1 skipped / 0 failed**（418s）。
 
 ## R4（部分）：可靠提交与热路径
 
@@ -117,11 +116,10 @@
   `requirements.lock` 哈希）；`/system/info` 读取并返回 `build` 字段，页面诊断可显示加载版本。
   该文件按构建产物处理（已加入 `.gitignore`，打包时生成）。
 
-## 本轮未做 / 已知问题
+## 已知问题 / 未做项
 
-- `tests/integration/test_process_lifecycle_e2e.py::test_shutdown_drains_inflight_turn` 在干净树 `96e9de9`
-  上同样挂起（已用 `git stash` 对照验证），属既有缺陷，未在本轮修复。
-- R4 的 `transaction()` 整体移入写线程未做（实测对同步调用方无益，已默认关闭）；
-  仓储按域拆文件、GroupLifecycle / RelayPlanner 进一步拆分未做（A11 延续）。
+- `tests/integration/test_process_lifecycle_e2e.py::test_shutdown_drains_inflight_turn` 在干净树 `96e9de9` 上同样挂起（用 `git stash` 对照确认是既有缺陷，非本次引入）。
+- A11 的"仓储按域拆文件"（repositories.py 3.5k 行）未做；GroupLifecycle / RelayPlanner 未进一步拆分。当前 A11 交付的是读模型提取 + 状态写入所有权门禁。
+- A10 的 `transaction()` 整体移入写线程未做（实测对同步调用方无益，已默认关闭）；`repositories.py` 里仍有多语句事务在调用线程执行，但审计这条最频繁的热路径已异步化并达标。
 - 未做真实模型端到端、浏览器截图、强杀恢复与并发压测。
 - 报告第 6 节的"579 passed / 1 skipped"属更早提交，不作为本轮证据。
