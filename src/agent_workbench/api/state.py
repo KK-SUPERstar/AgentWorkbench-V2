@@ -67,6 +67,10 @@ class RuntimeState:
             "data_dir": str(self.data_dir) if self.data_dir else None,
             "log_dir": str(self.log_dir) if self.log_dir else None,
             "parent_pid": self.parent_pid,
+            # 启动契约（A12）：owner 是"谁启动了这个后端"的唯一标识，
+            # 前端诊断与一键启动回归都依赖它，不能在序列化时被丢掉。
+            "owner": self.owner,
+            "web_mode": self.web_mode,
             "ready": self.ready,
             "ws_clients": self.hub.client_count,
             "db_version": self._db_version(),

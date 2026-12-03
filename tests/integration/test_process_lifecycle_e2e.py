@@ -41,13 +41,24 @@ def _dump_logs() -> str:
     return "\n".join(chunks)[-2500:]
 
 
-def _fail_with_server_detail(method: str, path: str) -> None:
-    detail = ""
-    if _PROC is not None and _PROC.stdout is not None:
+def _drain_output(proc: subprocess.Popen | None) -> str:
+    """读取子进程输出；进程仍在运行时先结束它，避免 read() 永久阻塞。"""
+    if proc is None or proc.stdout is None:
+        return ""
+    if proc.poll() is None:
+        proc.kill()
         try:
-            detail = _PROC.stdout.read()[-800:]
+            proc.wait(timeout=5)
         except Exception:
             pass
+    try:
+        return proc.stdout.read()[-800:]
+    except Exception:
+        return ""
+
+
+def _fail_with_server_detail(method: str, path: str) -> None:
+    detail = _drain_output(_PROC)
     pytest.fail(f"{method} {path} failed; stdout:\n{detail}\n--- server logs ---\n{_dump_logs()}")
 
 
@@ -60,7 +71,7 @@ def _start_server(tmp_path: Path) -> tuple[subprocess.Popen, Path]:
         "from agent_workbench.api.server import main;"
         "raise SystemExit(main(['--host','127.0.0.1','--port','0','--token',{tok!r},"
         "'--handshake',r'{hs}','--data-dir',r'{tmp}','--log-dir',r'{logs}',"
-        "'--owner','manual','--log-level','warning']))"
+        "'--log-level','warning']))"
     ).format(src=SRC, tok=TOKEN, hs=handshake, tmp=tmp_path, logs=tmp_path / "logs")
     env = os.environ.copy()
     env.update({
@@ -78,7 +89,7 @@ def _start_server(tmp_path: Path) -> tuple[subprocess.Popen, Path]:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            pytest.fail(f"backend exited early ({proc.returncode}):\n{proc.stdout.read()[-1500:]}")
+            pytest.fail(f"backend exited early ({proc.returncode}):\n{_drain_output(proc)}")
         if handshake.is_file():
             try:
                 payload = json.loads(handshake.read_text(encoding="utf-8"))
