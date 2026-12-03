@@ -2887,7 +2887,7 @@ class AgentGroupRepository:
                     max(0, int(getattr(group, "round_no", 0) or 0)),
                     getattr(group, "verdict", None),
                     getattr(group, "verdict_reason", None),
-                    max(0, int(getattr(group, "retry_limit", 1) or 0)),
+                    max(0, int(getattr(group, "retry_limit", 5) or 0)),
                     max(0, int(getattr(group, "retry_count", 0) or 0)),
                 ),
             )
@@ -2989,7 +2989,7 @@ class AgentGroupRepository:
                 max(0, int(getattr(group, "round_no", 0) or 0)),
                 getattr(group, "verdict", None),
                 getattr(group, "verdict_reason", None),
-                max(0, int(getattr(group, "retry_limit", 1) or 0)),
+                max(0, int(getattr(group, "retry_limit", 5) or 0)),
                 max(0, int(getattr(group, "retry_count", 0) or 0)),
                 utc_now(), group.id,
             ),
@@ -3191,7 +3191,7 @@ def _agent_group(row):
         round_no=int(row["round_no"] or 0) if "round_no" in row.keys() else 0,
         verdict=row["verdict"] if "verdict" in row.keys() else None,
         verdict_reason=row["verdict_reason"] if "verdict_reason" in row.keys() else None,
-        retry_limit=int(row["retry_limit"] or 0) if "retry_limit" in row.keys() else 1,
+        retry_limit=int(row["retry_limit"] or 0) if "retry_limit" in row.keys() else 5,
         retry_count=int(row["retry_count"] or 0) if "retry_count" in row.keys() else 0,
     )
 

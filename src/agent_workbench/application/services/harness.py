@@ -108,19 +108,24 @@ class HarnessService(ServiceBase):
         defaults = {
             "enabled": True,
             "checkpoints_enabled": True,
-            "max_steps": 40,
+            "max_steps": 0,
             "repeat_tool_threshold": 3,
-            "no_progress_turns": 6,
+            "no_progress_turns": 0,
             "repeat_window": 12,
         }
         defaults.update(policy)
+        # Historical installations may still persist max_steps=40 and a
+        # no-progress streak. Both limits are retired; always surface the
+        # effective unlimited policy instead of a misleading saved value.
+        defaults["max_steps"] = 0
+        defaults["no_progress_turns"] = 0
         return defaults
 
     def update_harness_guard_settings(self, **changes: Any) -> dict[str, Any]:
         current = self.harness_guard_settings()
         allowed = {
-            "enabled", "checkpoints_enabled", "max_steps",
-            "repeat_tool_threshold", "no_progress_turns", "repeat_window",
+            "enabled", "checkpoints_enabled",
+            "repeat_tool_threshold", "repeat_window",
         }
         for key, value in changes.items():
             if key not in allowed:

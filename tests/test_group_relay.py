@@ -797,6 +797,51 @@ async def test_successful_turn_resets_retry_counter(tmp_path):
     finally:
         await manager.shutdown()
 
+
+@pytest.mark.asyncio
+async def test_default_group_stops_only_after_five_failed_retries(tmp_path, monkeypatch):
+    import agent_workbench.runtime.group_ops as group_ops
+
+    monkeypatch.setattr(group_ops, "RETRY_BACKOFF_BASE_S", 0.0)
+    repo = _repo(tmp_path)
+    _sessions(repo)
+    manager = _manager(tmp_path, repo)
+    try:
+        group = await _make_group(repo, manager)
+        assert group.retry_limit == 5
+        for attempt in range(5):
+            turn = repo.turns.create(
+                turn_id=f"t_default_retry_{attempt}",
+                session_id="s_a",
+                trigger="delivery",
+                collaboration_id=group.collaboration_id,
+                task_id=group.task_id,
+                chain_depth=1,
+                trace_id=f"trace_default_{attempt}",
+                correlation_id=f"trace_default_{attempt}",
+                root_turn_id=f"t_default_retry_{attempt}",
+                status="failed",
+            )
+            assert await manager.on_group_turn_failed(turn, RuntimeError("模型错误")) == "retried"
+
+        sixth = repo.turns.create(
+            turn_id="t_default_retry_5",
+            session_id="s_a",
+            trigger="delivery",
+            collaboration_id=group.collaboration_id,
+            task_id=group.task_id,
+            chain_depth=1,
+            trace_id="trace_default_5",
+            correlation_id="trace_default_5",
+            root_turn_id="t_default_retry_5",
+            status="failed",
+        )
+        assert await manager.on_group_turn_failed(sixth, RuntimeError("模型错误")) == "stopped"
+        assert repo.groups.get(group.id).ended_reason == "retry_exhausted"
+    finally:
+        await manager.shutdown()
+
+
 @pytest.mark.asyncio
 async def test_retry_backoff_can_be_skipped_and_still_retries(tmp_path, monkeypatch):
     import agent_workbench.runtime.group_ops as group_ops

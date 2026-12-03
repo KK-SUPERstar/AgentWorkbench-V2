@@ -103,6 +103,10 @@
 - 前端适配：无（增量；控制状态不破坏 Task.status 枚举）。
 - 测试：tests/test_execution_control_h11.py 5/5；全量 523 passed；门禁 PASS。
 
+> 2026-12-03 策略修订：取消总工具步数限制。源码审查中的多文件读取、搜索和工具调用
+> 不因累计次数停止；守卫仅拦截同一文件/符号在结果无变化时的重复读取。群组连续失败
+> 默认允许重试 5 次，第 6 次失败才以 `retry_exhausted` 停止。
+
 ## 12. Execution Control Plane H1.2（预算账本 + 进展评估）
 
 - BudgetManager【新增】：harness_budget_accounts 账户（Task 归属，7 维：tool_calls/input_tokens/output_tokens/

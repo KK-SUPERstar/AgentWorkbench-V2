@@ -479,9 +479,8 @@ class ExecutionPipeline:
     ) -> None:
         """Record a guard denial and feed it back to the model as a tool result.
 
-        The denied call never reaches a real external operation. Fatal blocks
-        (loop/step limit, or two consecutive repeat blocks) stop the turn as
-        FAILED with a catalog-sourced ToolExecution error.
+        The denied call never reaches a real external operation. Two
+        consecutive repeated-read blocks stop the turn as FAILED.
         """
         import asyncio
 

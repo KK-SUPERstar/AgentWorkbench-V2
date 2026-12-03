@@ -395,7 +395,7 @@ class AgentGroup:
     round_no: int = 0
     verdict: str | None = None  # None=未验收 | accepted | rejected
     verdict_reason: str | None = None
-    retry_limit: int = 1
+    retry_limit: int = 5
     retry_count: int = 0
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)

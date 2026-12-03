@@ -59,9 +59,12 @@ def _coerce_int(value: Any, default: int) -> int:
 class GuardConfig:
     enabled: bool = True
     checkpoints_enabled: bool = True
-    max_steps: int = 40
+    # Kept in the persisted settings contract for backward compatibility.
+    # Total tool count is intentionally unlimited: broad source reviews can
+    # legitimately require hundreds of distinct reads/searches.
+    max_steps: int = 0
     repeat_tool_threshold: int = 3
-    no_progress_turns: int = 6
+    no_progress_turns: int = 0
     repeat_window: int = 12
 
     @classmethod
@@ -85,9 +88,9 @@ class GuardConfig:
         return cls(
             enabled=bool(raw.get("enabled", True)),
             checkpoints_enabled=bool(raw.get("checkpoints_enabled", True)),
-            max_steps=_coerce_int(raw.get("max_steps"), 40),
+            max_steps=_coerce_int(raw.get("max_steps"), 0),
             repeat_tool_threshold=_coerce_int(raw.get("repeat_tool_threshold"), 3),
-            no_progress_turns=_coerce_int(raw.get("no_progress_turns"), 6),
+            no_progress_turns=_coerce_int(raw.get("no_progress_turns"), 0),
             repeat_window=_coerce_int(raw.get("repeat_window"), 12),
         )
 
@@ -96,11 +99,10 @@ class GuardConfig:
 class GuardDecision:
     allowed: bool
     reason: str
-    kind: str  # allow | repeat_blocked | loop_blocked | step_limit
+    kind: str  # allow | repeat_blocked (legacy values remain readable)
     count: int
     message_zh: str
-    # soft=True：拦截但不停摆——调用方应保存检查点并暂停 Task（paused_budget），
-    # 由审批后新 Worker 续跑；soft=False：硬拦截，直接终止轮次。
+    # Kept for compatibility with persisted guard decisions.
     fatal: bool = True
 
 
@@ -172,19 +174,6 @@ class ExecutionGuard:
         fingerprint = self.tool_fingerprint(tool_name, args)
         self._last_fingerprint = fingerprint
 
-        # Step limit first: an over-long run stops regardless of repetition.
-        # H1.1：步数上限是软限制——保存检查点并暂停 Task（paused_budget），
-        # 审批后新 Worker 续跑；不再直接判轮次失败（冻结决策 §4）。
-        if self._steps > self.config.max_steps:
-            decision = GuardDecision(
-                False, "step limit exceeded", "step_limit", self._steps,
-                f"已执行 {self._steps} 步，超过步数上限 {self.config.max_steps}，"
-                "已保存检查点并暂停任务，等待预算审批后继续。",
-                fatal=False,
-            )
-            self._record_event(decision, tool_name, fingerprint, side_effect)
-            return decision
-
         state = self._fingerprints.setdefault(
             fingerprint,
             _FingerprintState(fingerprint=fingerprint, tool_name=tool_name),
@@ -196,23 +185,16 @@ class ExecutionGuard:
         state.occurrences.append(now)
         count = len(state.occurrences)
 
-        # Repeat detection: the same fingerprint repeats and the previous
-        # result carried no progress. Read-only tools are not exempt.
+        # Only repeated reads of the same file/symbol are blocked. A broad
+        # review may legitimately issue many distinct tools without changing
+        # the workspace, so total steps and generic "no progress" streaks are
+        # deliberately not execution limits.
         threshold = self.config.repeat_tool_threshold
-        if count >= threshold and not state.progressed_last:
+        repeated_read = tool_name in {"read_file", "read_symbol"}
+        if repeated_read and count >= threshold and not state.progressed_last:
             decision = GuardDecision(
                 False, "repeated fingerprint without progress", "repeat_blocked", count,
                 self._repeat_message(side_effect, tool_name, count),
-            )
-            self._record_event(decision, tool_name, fingerprint, side_effect)
-            return decision
-
-        # Stuck-loop detection: consecutive tool/turn results with no progress.
-        if self._progress_streak >= self.config.no_progress_turns:
-            decision = GuardDecision(
-                False, "no progress for consecutive turns", "loop_blocked",
-                self._progress_streak,
-                f"连续 {self._progress_streak} 轮没有取得新进展，疑似无效循环，已暂停。",
             )
             self._record_event(decision, tool_name, fingerprint, side_effect)
             return decision

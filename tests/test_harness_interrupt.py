@@ -134,11 +134,11 @@ async def test_tool_then_close_does_not_replay(tmp_path, monkeypatch):
         await service.shutdown()
 
 
-# --- 8. Guard: repeated same tool blocked; denial visible to the model -------
+# --- 8. Guard: generic repeated tools pass; only repeated file reads block ---
 
 
 @pytest.mark.asyncio
-async def test_guard_repeat_blocked_records_denied_result(tmp_path, monkeypatch):
+async def test_guard_repeated_non_file_tool_is_not_blocked(tmp_path, monkeypatch):
     guard = {"repeat_tool_threshold": 2}
     server, service, session, events = _open(
         tmp_path, monkeypatch, scenario="repeat_tool",
@@ -148,22 +148,18 @@ async def test_guard_repeat_blocked_records_denied_result(tmp_path, monkeypatch)
         service.send_message(session.id, "hello")
         turn = await wait_terminal(service, session.id)
 
-        assert turn.status == "failed"
+        assert turn.status == "completed"
         guard_events = service.harness_guard_events(session.id)
         blocked = [e for e in guard_events if e["kind"] == "repeat_blocked"]
-        assert blocked, "expected at least one repeat_blocked guard event"
+        assert blocked == []
 
-        # Denied calls are persisted as denied tool calls and fed back to the
-        # model as denied tool results.
         tool_rows = service.repo.tool_calls.list_by_turn(turn.id)
         denied = [r for r in tool_rows if r.status == "denied"]
-        assert denied
-        assert all(r.result_text for r in denied)
+        assert denied == []
         denied_results = [
             d for d in events_of(events, "tool_result") if d.get("outcome") == "denied"
         ]
-        assert denied_results
-        assert denied_results[0]["content"]["status"] == "denied"
+        assert denied_results == []
     finally:
         server.stop()
         await service.shutdown()

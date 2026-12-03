@@ -1,6 +1,6 @@
-"""H1.1 Execution Control Plane：步数上限软拦截 + 检查点暂停 + 恢复。
+"""H1.1 Execution Control Plane：检查点暂停 + 恢复。
 
-- step_limit 不再判轮次失败：GuardDecision.fatal=False（软拦截）。
+- 正常工具循环不受总步数限制。
 - pause_for_control：Task → paused + progress.control_status=paused_budget，
   检查点与 execution.checkpoint.created / execution.paused_budget 事件落库。
 - resume_task：清控制状态 + execution.resumed；原 Task ID 不变。
@@ -33,25 +33,15 @@ def _guard(repo, **kw):
     return ExecutionGuard(repo.db, config=GuardConfig(**kw), session_id="s1", turn_id="turn1")
 
 
-def test_step_limit_is_soft_not_fatal(repo):
-    guard = _guard(repo, max_steps=2, repeat_tool_threshold=100, no_progress_turns=100)
-    d1 = guard.before_tool("read_file", {"path": "a.txt"})
-    d2 = guard.before_tool("read_file", {"path": "b.txt"})
-    d3 = guard.before_tool("read_file", {"path": "c.txt"})
-    assert d1.allowed and d2.allowed
-    assert not d3.allowed and d3.kind == "step_limit"
-    assert d3.fatal is False, "步数上限必须是软拦截（检查点暂停），不得直接判失败"
-
-
-def test_loop_blocked_stays_hard(repo):
-    guard = _guard(repo, max_steps=100, repeat_tool_threshold=100, no_progress_turns=2)
-    fp = ExecutionGuard.tool_fingerprint("read_file", {"path": "a"})
-    guard.before_tool("read_file", {"path": "a"})
-    guard.note_tool_result(fp, progressed=False)
-    guard.before_tool("read_file", {"path": "a"})
-    guard.note_tool_result(fp, progressed=False)
-    d = guard.before_tool("read_file", {"path": "a"})
-    assert not d.allowed and d.kind == "loop_blocked" and d.fatal is True
+def test_distinct_tool_steps_are_unlimited(repo):
+    guard = _guard(repo, max_steps=2, repeat_tool_threshold=3, no_progress_turns=2)
+    for index in range(100):
+        decision = guard.before_tool("read_file", {"path": f"file-{index}.py"})
+        assert decision.allowed, f"第 {index + 1} 个不同文件不应触发总步数限制"
+        guard.note_tool_result(
+            ExecutionGuard.tool_fingerprint("read_file", {"path": f"file-{index}.py"}),
+            progressed=False,
+        )
 
 
 def _stack(tmp_path):

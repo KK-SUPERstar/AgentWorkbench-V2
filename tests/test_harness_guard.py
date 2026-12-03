@@ -83,19 +83,28 @@ def test_repeat_not_blocked_when_progress_reported(repo):
         guard.note_tool_result(fp, progressed=True)
 
 
-def test_step_limit_triggers_step_limit(repo):
+def test_repeated_non_file_tools_are_not_blocked(repo):
+    guard = _guard(repo, repeat_tool_threshold=2, repeat_window=100)
+    args = {"query": "same query"}
+    fingerprint = ExecutionGuard.tool_fingerprint("search_files", args)
+    for _ in range(10):
+        decision = guard.before_tool("search_files", args, side_effect="read")
+        assert decision.allowed
+        guard.note_tool_result(fingerprint, progressed=False)
+
+
+def test_total_step_count_does_not_block_distinct_tools(repo):
     guard = _guard(repo, max_steps=2, repeat_tool_threshold=100, no_progress_turns=100)
-    d1 = guard.before_tool("shell", {"cmd": "echo 1"}, side_effect="command")
-    d2 = guard.before_tool("shell", {"cmd": "echo 2"}, side_effect="command")
-    d3 = guard.before_tool("shell", {"cmd": "echo 3"}, side_effect="command")
-    assert d1.allowed and d2.allowed
-    assert not d3.allowed and d3.kind == "step_limit"
-    assert d3.count == 3
+    decisions = [
+        guard.before_tool("shell", {"cmd": f"echo {index}"}, side_effect="command")
+        for index in range(100)
+    ]
+    assert all(decision.allowed for decision in decisions)
     events = repo.db.query("SELECT * FROM harness_guard_events WHERE kind='step_limit'")
-    assert len(events) == 1
+    assert events == []
 
 
-def test_loop_blocked_after_consecutive_no_progress(repo):
+def test_distinct_no_progress_tools_do_not_trigger_generic_loop_block(repo):
     guard = _guard(repo, repeat_tool_threshold=100, no_progress_turns=3)
     # Distinct fingerprints so repetition alone never blocks.
     for i in range(3):
@@ -104,9 +113,9 @@ def test_loop_blocked_after_consecutive_no_progress(repo):
         guard.note_turn_progress(False)
 
     d = guard.before_tool("search", {"query": "q-final"}, side_effect="read")
-    assert not d.allowed and d.kind == "loop_blocked"
+    assert d.allowed
     events = repo.db.query("SELECT * FROM harness_guard_events WHERE kind='loop_blocked'")
-    assert len(events) == 1
+    assert events == []
 
 
 def test_disabled_guard_passes_everything(repo):
@@ -146,7 +155,7 @@ def test_checkpoint_disabled_returns_empty_id(repo):
 
 def test_from_params_falls_back_on_illegal_values():
     cfg = GuardConfig.from_params({"guard": {"max_steps": "not-a-number", "enabled": "yes"}})
-    assert cfg.max_steps == 40
+    assert cfg.max_steps == 0
     assert cfg.enabled is True
     cfg2 = GuardConfig.from_params({"guard": {"enabled": False, "max_steps": 7}})
     assert cfg2.enabled is False and cfg2.max_steps == 7
