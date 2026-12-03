@@ -7,7 +7,7 @@
   "runtime/budget.py::usage_by::query::raw",
   "runtime/guard.py::_record_event::execute::insert",
   "runtime/guard.py::write_checkpoint::execute::insert",
-  "runtime/group_ops.py::group_progress::query::select",
+  "runtime/group_read.py::group_progress::query::select",
   "runtime/manager.py::__init__::query::select",
   "runtime/manager.py::mark_tasks_recovery_required::query::select",
   "runtime/memory.py::list_records::execute::select",
