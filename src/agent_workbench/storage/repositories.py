@@ -634,8 +634,9 @@ class TurnRepository:
                 root_turn_id=root_turn_id,
                 status=status,
             )
-        with self.db.transaction() as conn:
-            return self._insert(
+        # A10：无外部连接时，整个插入事务交给写线程。
+        return self.db.run_transaction(
+            lambda conn: self._insert(
                 conn,
                 turn_id=turn_id,
                 session_id=session_id,
@@ -652,6 +653,7 @@ class TurnRepository:
                 root_turn_id=root_turn_id,
                 status=status,
             )
+        )
 
     def _insert(
         self,
@@ -824,7 +826,7 @@ class MessageRepository:
         content: str,
         metadata: dict[str, Any] | None = None,
     ) -> Message:
-        with self.db.transaction() as conn:
+        def _write(conn):
             row = conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM messages WHERE session_id=?",
                 (session_id,),
@@ -838,6 +840,10 @@ class MessageRepository:
                 """,
                 (message_id, session_id, turn_id, seq, role, kind, content, _dumps(metadata) if metadata else None, now),
             )
+            return seq, now
+
+        # A10：消息序号分配 + 插入是一个事务，整体交给写线程。
+        seq, now = self.db.run_transaction(_write)
         return Message(
             id=message_id, session_id=session_id, turn_id=turn_id, seq=seq,
             role=role, kind=kind, content=content, metadata=metadata, created_at=now,
@@ -877,7 +883,8 @@ class ToolCallRepository:
         task_id: str | None = None,
     ) -> ToolCall:
         now = utc_now()
-        with self.db.transaction() as conn:
+
+        def _write(conn) -> None:
             conn.execute(
                 """
                 INSERT INTO tool_calls(
@@ -890,6 +897,9 @@ class ToolCallRepository:
                 (tool_call_id, session_id, turn_id, call_id, tool_name,
                  _dumps(args) if args else None, task_id, "running", now),
             )
+
+        # A10：整个事务在写线程执行，不占用事件循环。
+        self.db.run_transaction(_write)
         row = self.db.query_one("SELECT * FROM tool_calls WHERE session_id=? AND call_id=?", (session_id, call_id))
         assert row is not None
         return _tool_call(row)
@@ -2057,7 +2067,8 @@ class ExecutionEventRepository:
 
     def add(self, event: ExecutionEvent) -> ExecutionEvent:
         now = event.created_at or utc_now()
-        with self.db.transaction() as conn:
+
+        def _write(conn) -> None:
             conn.execute(
                 """
                 INSERT INTO execution_events(
@@ -2071,8 +2082,42 @@ class ExecutionEventRepository:
                     event.status, _dumps(event.payload), now,
                 ),
             )
+
+        # A10：审计写入是每轮最频繁的热路径之一，交给写线程。
+        self.db.run_transaction(_write)
         event.created_at = now
         return event
+
+    def add_many(self, events: list[ExecutionEvent]) -> int:
+        """A08/A10：批量落库（一个事务、一条多值 INSERT）。
+
+        审计写入由 ``AsyncExecutionEventWriter`` 攒批后调用这里，
+        避免每条事件一次事务。
+        """
+        if not events:
+            return 0
+        rows = [
+            (
+                event.id, event.session_id, event.turn_id, event.task_id,
+                event.collaboration_id, event.kind, event.tool_name,
+                event.status, _dumps(event.payload), event.created_at or utc_now(),
+            )
+            for event in events
+        ]
+        placeholders = ",".join("(?,?,?,?,?,?,?,?,?,?)" for _ in rows)
+        flat = [value for row in rows for value in row]
+
+        def _write(conn) -> None:
+            conn.execute(
+                f"INSERT INTO execution_events("
+                f"id, session_id, turn_id, task_id, collaboration_id, kind,"
+                f" tool_name, status, payload_json, created_at"
+                f") VALUES {placeholders}",
+                flat,
+            )
+
+        self.db.run_transaction(_write)
+        return len(rows)
 
     def list(
         self,

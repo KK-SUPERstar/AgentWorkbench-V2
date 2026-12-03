@@ -207,3 +207,26 @@ def test_lifecycle_keeps_state_write_ownership():
     assert "repo.turns.finish" not in worker
     assert "repo.sessions.set_status" not in worker
 
+
+def test_group_state_write_ownership_is_gated(tmp_path):
+    """A11：执行层直写群组 / 协作 / Task 状态必须被门禁拦住。"""
+    import shutil
+
+    root = tmp_path / "src" / "agent_workbench"
+    shutil.copytree(REPO / "src" / "agent_workbench", root)
+    worker = root / "runtime" / "session_worker.py"
+    worker.write_text(
+        worker.read_text(encoding="utf-8")
+        + "\n\ndef _leak(repo, group_id):\n    repo.groups.update(group_id)\n",
+        encoding="utf-8",
+    )
+
+    result = _run("--json", "--root", str(tmp_path))
+
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert any(
+        "group-state-owner" in item and "session_worker.py" in item
+        for item in payload["state_writes"]
+    ), payload["state_writes"]
+

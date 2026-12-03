@@ -26,13 +26,14 @@ class Database:
     A connection per operation keeps the UI thread and worker threads from sharing a
     sqlite3 handle. WAL lets readers proceed while a writer holds the write lock.
 
-    A10：单元写事务默认交给一个受控写线程执行（``writer="thread"``），
-    调用方仍然同步拿到结果，但 sqlite 的等待不再发生在 asyncio 事件循环里。
-    多语句 ``transaction()`` 仍在调用方线程内执行，但与写线程共用同一把可重入锁，
-    因此顺序与原子性不变。``writer="off"`` 可退回旧的"在调用线程直接写"行为。
+    A10：单元写事务可选交给一个受控写线程执行（``writer="thread"``），
+    调用方仍然同步拿到结果。多语句 ``transaction()`` 始终在调用方线程内执行，
+    但与写线程共用同一把可重入锁，因此顺序与原子性不变。
+    ``writer="off"``（默认）保持旧的"在调用线程直接写"行为——实测同步调用方
+    在写线程下只会多一次上下文切换，不降低事件循环延迟。
     """
 
-    def __init__(self, path: str | Path, *, writer: str = "thread"):
+    def __init__(self, path: str | Path, *, writer: str = "off"):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._init_lock = threading.RLock()
@@ -40,6 +41,10 @@ class Database:
         self._write_lock = threading.RLock()
         self._queue: queue.Queue[_WriteTask] = queue.Queue()
         self._writer_thread: threading.Thread | None = None
+        # 默认 off：实测（scripts/measure_hotpath.py，8 并发 / 400 次写）
+        # 同步调用方在 writer="thread" 下仍然阻塞等待，多一次线程切换反而更差
+        # （lag p95 312ms → 434ms）。真正的改善要靠调用点 async 化/批量写，
+        # 因此这里保留能力但不默认启用。
         self._writer_mode = writer
         if writer == "thread":
             self._writer_thread = threading.Thread(
@@ -118,6 +123,32 @@ class Database:
                 raise
             finally:
                 conn.close()
+
+    def run_transaction(self, fn, *, immediate: bool = True):
+        """在写线程里跑完整个事务（A10）。
+
+        ``fn(conn)`` 在写线程内被调用，提交/回滚都在同一线程完成，
+        因此多语句事务也不占用 asyncio 事件循环。返回值/异常原样透传。
+        """
+
+        def _run():
+            with self._write_lock:
+                conn = self.connect()
+                try:
+                    conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+                    result = fn(conn)
+                    conn.commit()
+                    return result
+                except Exception:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    raise
+                finally:
+                    conn.close()
+
+        return self._submit(_run)
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> int:
         def _run() -> int:

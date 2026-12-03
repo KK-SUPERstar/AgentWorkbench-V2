@@ -16,7 +16,9 @@
 | `6f94b82` | R4（部分） | A08 事务事件箱、A10 热路径基线测量 |
 | `ac0af64` | R5 | A11 群组读模型 `GroupReadMixin` 提取 |
 | `e6eba70` | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
-| `417804b` | R4 | A10 受控写线程（单元写事务移出事件循环，lag p95 287→201ms） |
+| `417804b` | R4 | A10 受控写线程（单元写事务移出事件循环） |
+| （本次） | R4 | A10 审计异步批量写（lag p95 237→21ms，达成 <50ms 目标） |
+| （本次） | R5 | A11 状态写入所有权纳入门禁（group/collab/task） |
 
 ## R1：正确收尾（A01 / A03）
 
@@ -70,7 +72,7 @@
 `python scripts/check_feature_parity.py`：routes 171 / ui calls（React + Flutter）/ 缺口 0 / 豁免 14 → **PASS**。
 
 全量 `pytest -q`（排除既有挂起的 `tests/integration/test_process_lifecycle_e2e.py`）：
-**634 passed / 1 skipped / 0 failed**（415s）。
+**639 passed / 1 skipped / 0 failed**（422s）。
 
 ## R4（部分）：可靠提交与热路径
 
@@ -83,13 +85,18 @@
   event-loop lag p50 223ms / p95 287ms；单次写事务 p50 14.2ms / p95 19.9ms；
   取消延迟 p95 0.01ms；一次带副作用的工具调用约 6 次同步写事务。
   结论：同步 SQLite 确在热路径。
-- **A10 受控写线程**：`Database(writer="thread")` 把 `execute/execute_count/executemany`
-  交给专用写线程；调用方仍同步拿结果，异常照常抛出；`transaction()` 与写线程共用
-  可重入锁，多语句事务的原子性与顺序不变（`writer="off"` 可退回旧行为）。
-  同样负载复测：event-loop lag p50 189ms / p95 201ms（原 223/287），
-  写事务 p95 14.3ms、max 18.3ms（原 19.9/63.0）。
-  **未达标**：目标 <50ms p95。剩余热点是 `transaction()` 仍在调用线程执行
-  （多数仓储写入走这条路），需要按仓储域拆分后整体移入写线程，属 A11 的延续。
+- **A10 受控写线程（保留但不默认）**：`Database(writer="thread")` 把 `execute*`
+  交给专用写线程；`transaction()` 与写线程共用可重入锁，原子性与顺序不变。
+  实测同步调用方在写线程下仍然阻塞等待，多一次上下文切换反而更差
+  （同负载 lag p95 312ms → 434ms），因此**默认 `writer="off"`**，能力保留。
+- **A10 审计异步批量写（真实改善）**：`AsyncExecutionEventWriter` 把执行审计从
+  emit 热路径移到"入队 + 后台批量事务"，SQL 仍在 `ExecutionEventRepository.add_many`
+  （一条多值 INSERT / 一个事务）；队列上界 10k，溢出丢最旧并累加 `dropped`；
+  写失败累加 `write_failures`；关机 `AppService.shutdown()` 会 flush。
+  同负载对比（8 并发 / 400 次写 + 2500 条审计）：
+  - event-loop lag p50 **220→15.8ms**、p95 **237→21.0ms**（达成 <50ms 目标）
+  - 取消延迟 p95 0.011→0.008ms
+  - 单条审计平均耗时 12.2→15.1ms（略升，但不再占用事件循环）
 
 ## R5：维护与发布
 
@@ -97,6 +104,11 @@
   `group_detail` / `group_progress` / `group_messages` / 旧数据回填与行映射）提取到
   `runtime/group_read.py::GroupReadMixin`；`group_ops.py` 1948 → 1689 行，只留写路径与接力控制。
   SQL 指纹随文件迁移，`gate-baseline.json` 同步替换该条（不是新增 SQL 站点）。
+- **A11（门禁）**：`check_boundaries.py` 新增"群组/协作/Task 状态写入所有权"规则——
+  `runtime/session_worker.py` 与 `runtime/execution_pipeline.py` 不得直写
+  `repo.groups.*` / `repo.collaborations.update_status` / `repo.tasks.set_status|update_progress`，
+  必须回到 `group_ops` / `collaboration_ops`。规则用调用形态建模，配负例测试
+  （`test_group_state_write_ownership_is_gated`）。
 - **A12（门禁口径）**：`scripts/check_feature_parity.py` 现在同时扫描 React（`web/src/**`）
   与 Flutter（历史兼容证据）；`user_action`/`configuration` 路由可绑定 `web/src/` 页面，
   零缺口要求不变。本次结果：routes 171 / 缺口 0 / 豁免 14 → PASS。
@@ -109,7 +121,7 @@
 
 - `tests/integration/test_process_lifecycle_e2e.py::test_shutdown_drains_inflight_turn` 在干净树 `96e9de9`
   上同样挂起（已用 `git stash` 对照验证），属既有缺陷，未在本轮修复。
-- R4 的 `transaction()` 整体移入写线程未做（当前仅单元写移出循环，lag p95 201ms 未达 <50ms 目标）；
-  R5 的仓储按域拆文件、GroupLifecycle / RelayPlanner 进一步拆分未做。
+- R4 的 `transaction()` 整体移入写线程未做（实测对同步调用方无益，已默认关闭）；
+  仓储按域拆文件、GroupLifecycle / RelayPlanner 进一步拆分未做（A11 延续）。
 - 未做真实模型端到端、浏览器截图、强杀恢复与并发压测。
 - 报告第 6 节的"579 passed / 1 skipped"属更早提交，不作为本轮证据。

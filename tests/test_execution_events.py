@@ -18,6 +18,8 @@ def test_execution_recorder_maps_final_output(repo):
     bus = EventBus()
     recorder = ExecutionEventRecorder(repo, bus)
     bus.emit("assistant_done", "s1", turn_id="t1", text="FINAL")
+    # A10：审计写入是后台批量的，读之前先同步落盘。
+    recorder.flush_sync()
     event = repo.execution_events.list(session_id="s1", kind="model_output")[0]
     assert event.payload["text"] == "FINAL"
     # A06：没有真实 Task 关联时 task_id 必须留空，不能拿 turn_id 冒充。
@@ -48,6 +50,7 @@ def test_execution_recorder_resolves_real_task_from_turn(repo):
     bus = EventBus()
     recorder = ExecutionEventRecorder(repo, bus)
     bus.emit("assistant_done", "s1", turn_id="t9", text="OUT")
+    recorder.flush_sync()
     event = repo.execution_events.list(session_id="s1", kind="model_output")[0]
     assert event.task_id == "task1"
     assert event.payload["envelope"]["task_id"] == "task1"
@@ -62,8 +65,10 @@ def test_execution_recorder_counts_audit_failures(repo, monkeypatch):
     def _boom(*_args, **_kwargs):
         raise RuntimeError("db down")
 
-    monkeypatch.setattr(repo.execution_events, "add", _boom)
+    # A10：审计经 run_transaction 批量落库。
+    monkeypatch.setattr(repo.db, "run_transaction", _boom)
     bus.emit("assistant_done", "s1", turn_id="t1", text="X")
+    recorder.flush_sync()
     assert recorder.audit_failures == 1
     recorder.close()
 
@@ -94,6 +99,7 @@ def test_execution_recorder_derives_command_file_and_test_events(repo):
             "result_text": '{"status":"success","path":"code.py","added":1,"removed":1}',
         },
     )
+    recorder.flush_sync()
     kinds = {e.kind for e in repo.execution_events.list(session_id="s1")}
     assert {"tool_call", "tool_result", "command", "test_result", "file_change"} <= kinds
     file_event = next(e for e in repo.execution_events.list(session_id="s1", kind="file_change"))

@@ -65,6 +65,22 @@ STATE_WRITER_FILES = ("runtime/execution_pipeline.py",)
 STATE_OWNERS = {"turns", "sessions"}
 STATE_METHODS = {"set_status", "set_running", "finish", "update_status"}
 
+# A11「状态写入所有权」：群组 / 协作 / Task 的终态只能由各自的编排入口写
+# （group_ops / collaboration_ops）。执行层（session_worker / execution_pipeline）
+# 不得直接改这些表，否则又会出现"一处改了、别处不知道"的分裂事实。
+GROUP_STATE_WRITERS = {
+    "runtime/session_worker.py": (
+        ("groups", ("update", "terminate", "delete")),
+        ("collaborations", ("update_status",)),
+        ("tasks", ("set_status", "update_progress")),
+    ),
+    "runtime/execution_pipeline.py": (
+        ("groups", ("update", "terminate", "delete")),
+        ("collaborations", ("update_status",)),
+        ("tasks", ("set_status", "update_progress")),
+    ),
+}
+
 
 @dataclass
 class Report:
@@ -291,6 +307,27 @@ def scan_state_writes() -> list[str]:
                 continue
             if isinstance(func.value, ast.Attribute) and func.value.attr in STATE_OWNERS:
                 findings.append(f"{rel}:{node.lineno} {ast.unparse(func)}")
+
+    # A11：群组 / 协作 / Task 状态写入所有权。
+    for rel, owners in GROUP_STATE_WRITERS.items():
+        path = SRC / rel
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) or func.attr not in {
+                method for _owner, methods in owners for method in methods
+            }:
+                continue
+            if isinstance(func.value, ast.Attribute) and any(
+                func.value.attr == owner for owner, _methods in owners
+            ):
+                findings.append(
+                    f"{rel}:{node.lineno} group-state-owner {ast.unparse(func)}"
+                )
     return sorted(findings)
 
 

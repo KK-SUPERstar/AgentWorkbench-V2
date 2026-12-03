@@ -1,6 +1,20 @@
+"""A08/A10：执行审计的异步批量写。
+
+审计事件在 EventBus 的同步 emit 路径上产生，旧实现每次同步写一次 SQLite，
+把数据库等待压在 asyncio 热路径上（`scripts/measure_hotpath.py` 实测：
+一次工具调用的写入组合 p50 40.7ms）。
+
+这里改成"入队 + 后台批量落库"：
+
+- ``emit`` 只做一次无锁入队，不阻塞事件循环；
+- 后台任务按批（默认 50 条或 200ms）在一个事务里写完，顺序与入队一致；
+- 队列有上界，溢出时丢弃最旧并累加 ``dropped`` 计数（可观测，不静默）；
+- 进程退出前 ``flush()`` 把剩余事件写完。
+"""
+
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
 from typing import Any
 
@@ -15,6 +29,9 @@ logger = logging.getLogger(__name__)
 _MAX_TEXT = 4000
 _WRITE_TOOLS = {"write_file", "apply_patch", "edit_file"}
 _TEST_MARKERS = ("pytest", "npm test", "pnpm test", "cargo test", "go test", "dotnet test")
+DEFAULT_BATCH = 50
+DEFAULT_FLUSH_S = 0.2
+DEFAULT_QUEUE = 10_000
 
 
 def _sanitize(value: Any, depth: int = 0) -> Any:
@@ -31,31 +48,178 @@ def _sanitize(value: Any, depth: int = 0) -> Any:
     return _sanitize(str(value), depth + 1)
 
 
-class ExecutionEventRecorder:
-    """Persists every runtime event that matters for supervision.
+class AsyncExecutionEventWriter:
+    """把执行事件写入从 emit 热路径移到后台批量事务。"""
 
-    This is intentionally independent of any model: it subscribes to the
-    runtime EventBus and writes a durable, redacted audit trail. A future
-    Supervisor Agent reads these rows instead of polling model output.
+    def __init__(
+        self,
+        repo: Repository,
+        *,
+        batch: int = DEFAULT_BATCH,
+        flush_s: float = DEFAULT_FLUSH_S,
+        maxsize: int = DEFAULT_QUEUE,
+    ):
+        self.repo = repo
+        self.batch = max(1, int(batch))
+        self.flush_s = max(0.01, float(flush_s))
+        self._queue: asyncio.Queue[ExecutionEvent] = asyncio.Queue(maxsize=max(1, int(maxsize)))
+        self._task: asyncio.Task | None = None
+        self.dropped = 0
+        self.written = 0
+        self.write_failures = 0
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self) -> None:
+        """启动后台批量写；没有运行中的事件循环时跳过（同步上下文靠 flush）。"""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._task is None or self._task.done():
+            self._task = asyncio.create_task(self._run(), name="audit-writer")
+
+    async def stop(self) -> None:
+        await self.flush()
+        task = self._task
+        self._task = None
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+
+    def stop_sync(self) -> None:
+        """同步上下文：不等待后台任务，直接取消（队列已在 flush 中写空）。"""
+        task = self._task
+        self._task = None
+        if task is not None and not task.done():
+            task.cancel()
+
+    # -- write path --------------------------------------------------------
+
+    def enqueue(self, event: ExecutionEvent) -> None:
+        try:
+            self._queue.put_nowait(event)
+        except asyncio.QueueFull:
+            # 丢最旧：审计是观测面，不能因为队列满而阻塞执行。
+            try:
+                self._queue.get_nowait()
+                self._queue.put_nowait(event)
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                pass
+            self.dropped += 1
+
+    async def flush(self) -> None:
+        while not self._queue.empty():
+            batch = []
+            while not self._queue.empty() and len(batch) < self.batch:
+                batch.append(self._queue.get_nowait())
+            self._write(batch)
+
+    def write_pending_now(self) -> None:
+        """同步把当前队列里的所有事件写完（不等待后台任务）。"""
+        while not self._queue.empty():
+            batch = []
+            while not self._queue.empty() and len(batch) < self.batch:
+                batch.append(self._queue.get_nowait())
+            self._write(batch)
+
+    def _write(self, batch: list[ExecutionEvent]) -> None:
+        if not batch:
+            return
+        # SQL 留在仓储层（A11 的模块边界）：这里只负责攒批与错误计数。
+        try:
+            self.written += int(self.repo.execution_events.add_many(batch) or 0)
+        except Exception as exc:  # noqa: BLE001 - 审计失败不能打断执行
+            self.write_failures += len(batch)
+            logger.warning("执行审计批量写入失败: %s", redact(f"{type(exc).__name__}: {exc}"))
+
+    async def _run(self) -> None:
+        while True:
+            try:
+                event = await asyncio.wait_for(self._queue.get(), timeout=self.flush_s)
+            except asyncio.TimeoutError:
+                await self.flush()
+                continue
+            except asyncio.CancelledError:
+                raise
+            batch = [event]
+            while not self._queue.empty() and len(batch) < self.batch:
+                batch.append(self._queue.get_nowait())
+            self._write(batch)
+
+
+def _dumps(value: Any) -> str:
+    import json
+
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+class ExecutionEventRecorder:
+    """订阅 EventBus，把关键事件写入可查询的审计表。
+
+    写入经 :class:`AsyncExecutionEventWriter` 批量落库：emit 路径只入队，
+    数据库等待不再发生在事件循环里。审计失败/丢弃都有计数，不静默。
     """
 
-    def __init__(self, repo: Repository, event_bus: EventBus):
+    def __init__(
+        self,
+        repo: Repository,
+        event_bus: EventBus,
+        *,
+        writer: AsyncExecutionEventWriter | None = None,
+    ):
         self.repo = repo
         self.event_bus = event_bus
         self._tool_args: dict[tuple[str | None, str], dict[str, Any]] = {}
-        # A06：审计写失败必须可观察（脱敏日志 + 健康计数），不能静默吞掉。
-        self.audit_failures = 0
+        self._writer = writer or AsyncExecutionEventWriter(repo)
+        self._writer.start()
         self.event_bus.subscribe(self._on_event)
 
-    def close(self) -> None:
+    @property
+    def audit_failures(self) -> int:
+        return self._writer.write_failures
+
+    @property
+    def audit_dropped(self) -> int:
+        return self._writer.dropped
+
+    async def flush(self) -> None:
+        await self._writer.flush()
+
+    def flush_sync(self) -> None:
+        """同步把队列写空（无运行中的事件循环时使用）。"""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(self._writer.flush())
+            return
+        self._writer.write_pending_now()
+
+    async def aclose(self) -> None:
         self.event_bus.unsubscribe(self._on_event)
+        await self._writer.stop()
+
+    def close(self) -> None:
+        """同步收尾：有事件循环时交给后台任务，否则当场把队列写完。"""
+        self.event_bus.unsubscribe(self._on_event)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop is None:
+            asyncio.run(self._writer.flush())
+            self._writer.stop_sync()
+        else:
+            loop.create_task(self._writer.stop())
 
     def _on_event(self, event: RuntimeEvent) -> None:
         try:
             self._record(event)
         except Exception as exc:  # noqa: BLE001
-            # Audit failure must never break a running turn, but it must be visible.
-            self.audit_failures += 1
+            self._writer.write_failures += 1
             try:
                 logger.warning("执行审计写入失败: %s", redact(f"{type(exc).__name__}: {exc}"))
             except Exception:  # noqa: BLE001
@@ -64,7 +228,7 @@ class ExecutionEventRecorder:
     def _resolve_task_id(
         self, data: dict[str, Any], turn_id: str | None, collaboration_id: str | None,
     ) -> str | None:
-        """A06：Task 身份只能来自真实关联，禁止用 turn/collab 冒充 task。"""
+        """A06：Task 身份只能来自真实关联，禁止用 turn/collab 冒充。"""
         task_id = data.get("task_id")
         if task_id:
             return str(task_id)
@@ -129,9 +293,7 @@ class ExecutionEventRecorder:
                         "stderr": data.get("stderr") or _result_field(call.get("result_text"), "stderr"),
                     },
                 )
-                command_text = " ".join(
-                    str(args.get(k) or "") for k in ("command",)
-                ) + " " + str(call.get("result_text") or "")
+                command_text = " ".join(str(args.get(k) or "") for k in ("command",)) + " " + str(call.get("result_text") or "")
                 if any(marker in command_text.lower() for marker in _TEST_MARKERS):
                     self._record_derived(
                         "test_result", event, turn_id, task_id, collaboration_id, tool_name, status,
@@ -217,7 +379,7 @@ class ExecutionEventRecorder:
             "causation_id": causation_id,
             "revision": revision,
         }
-        self.repo.execution_events.add(ExecutionEvent(
+        self._writer.enqueue(ExecutionEvent(
             id=new_id("evt"),
             session_id=event.session_id,
             turn_id=turn_id,

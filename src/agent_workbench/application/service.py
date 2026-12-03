@@ -130,6 +130,8 @@ class AppService:
     async def shutdown(self) -> None:
         await self.supervisor.stop()
         await self.runtime.shutdown()
+        # A10：审计是后台批量写，关机前把队列落盘，避免最后一批事件丢失。
+        await self.execution_recorder.aclose()
 
     # ---- frozen signatures (tests and the Flutter client depend on them) --
     def harness_tool_capabilities(self) -> dict[str, Any]:

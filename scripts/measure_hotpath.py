@@ -67,22 +67,113 @@ async def _write_load(repo: Repository, count: int, samples: list[float]) -> Non
         await asyncio.sleep(0)
 
 
-async def main(sessions: int, writes: int) -> dict:
+async def _tool_call_load(repo: Repository, count: int, samples: list[float]) -> None:
+    """真实工具调用的写入组合：tool_calls.start + execution_events.add + finish。"""
+    from agent_workbench.domain.entities import ExecutionEvent
+
+    for index in range(count):
+        started = time.perf_counter()
+        call_id = f"measure-{index}"
+        repo.tool_calls.start(
+            tool_call_id=new_id("tc"), session_id="s1", turn_id=None,
+            call_id=call_id, tool_name="read_file", args={"path": "a.py"},
+        )
+        repo.execution_events.add(ExecutionEvent(
+            id=new_id("evt"), session_id="s1", turn_id=None, task_id=None,
+            collaboration_id=None, kind="tool_call",
+            tool_name="read_file", status="running", payload={"call_id": call_id},
+        ))
+        repo.tool_calls.finish(
+            session_id="s1", call_id=call_id, status="success",
+            result_text='{"status":"success"}', duration_ms=1,
+        )
+        samples.append(time.perf_counter() - started)
+        await asyncio.sleep(0)
+
+
+async def _sync_audit_load(repo: Repository, count: int, samples: list[float]) -> None:
+    """改造前的审计写入：每条事件一次同步事务（热路径阻塞）。"""
+    from agent_workbench.domain.entities import ExecutionEvent
+
+    for index in range(count):
+        started = time.perf_counter()
+        repo.execution_events.add(ExecutionEvent(
+            id=new_id("evt"), session_id="s1", turn_id=None, task_id=None,
+            collaboration_id=None, kind="tool_call", tool_name="read_file",
+            status="running", payload={"i": index},
+        ))
+        samples.append(time.perf_counter() - started)
+        await asyncio.sleep(0)
+
+
+async def _async_audit_load(repo: Repository, count: int, samples: list[float]) -> None:
+    """改造后的审计写入：入队 + 后台批量事务（emit 不阻塞）。"""
+    from agent_workbench.domain.entities import ExecutionEvent
+    from agent_workbench.runtime.execution_recorder import AsyncExecutionEventWriter
+
+    writer = AsyncExecutionEventWriter(repo, batch=50, flush_s=0.05)
+    writer.start()
+    started_all = time.perf_counter()
+    try:
+        for index in range(count):
+            writer.enqueue(ExecutionEvent(
+                id=new_id("evt"), session_id="s1", turn_id=None, task_id=None,
+                collaboration_id=None, kind="tool_call", tool_name="read_file",
+                status="running", payload={"i": index},
+            ))
+            await asyncio.sleep(0)
+        await writer.flush()
+    finally:
+        await writer.stop()
+    # 记录"每条事件的平均耗时"（含最终批量落库），避免把整批时长当成单次调用。
+    samples.append((time.perf_counter() - started_all) / max(1, count))
+
+
+async def main(sessions: int, writes: int, mode: str = "off") -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="aw-hotpath-"))
-    db = Database(tmp / "hotpath.db")
+    # mode=off 复现改造前"在调用线程直接写"的行为，便于同机对比。
+    db = Database(tmp / "hotpath.db", writer=mode)
     apply_migrations(db)
     repo = Repository(db)
+    # tool_calls.session_id 有外键：先建一个真实会话。
+    from agent_workbench.domain.entities import ModelConfig, Session
+
+    model = repo.models.create(ModelConfig(
+        id="m1", display_name="measure", provider="openai",
+        base_url="http://127.0.0.1:1/v1", model_id="local",
+    ))
+    repo.sessions.create(Session(
+        id="s1", name="s1", model_config_id=model.id, model_snapshot=model.snapshot(),
+    ))
     bus = EventBus()
 
     lag: list[float] = []
     write_ms: list[float] = []
+    tool_ms: list[float] = []
     stop = asyncio.Event()
     probe = asyncio.create_task(_lag_probe(stop, lag))
 
-    loads = [
-        asyncio.create_task(_write_load(repo, max(1, writes // max(1, sessions)), write_ms))
-        for _ in range(max(1, sessions))
-    ]
+    per_session = max(1, writes // max(1, sessions))
+    if mode == "sync-audit":
+        # 改造前：审计每次 emit 同步写库（热路径阻塞）。
+        loads = [
+            asyncio.create_task(_write_load(repo, per_session, write_ms))
+            for _ in range(max(1, sessions))
+        ]
+        loads.append(asyncio.create_task(_sync_audit_load(repo, per_session, tool_ms)))
+    elif mode == "async-audit":
+        # 改造后：审计入队 + 后台批量事务。
+        loads = [
+            asyncio.create_task(_write_load(repo, per_session, write_ms))
+            for _ in range(max(1, sessions))
+        ]
+        loads.append(asyncio.create_task(_async_audit_load(repo, per_session * 50, tool_ms)))
+    else:
+        loads = [
+            asyncio.create_task(_write_load(repo, per_session, write_ms))
+            for _ in range(max(1, sessions))
+        ]
+        loads.append(asyncio.create_task(_tool_call_load(repo, per_session, tool_ms)))
     await asyncio.gather(*loads)
     stop.set()
     await probe
@@ -101,11 +192,14 @@ async def main(sessions: int, writes: int) -> dict:
         cancel_ms.append(time.perf_counter() - started)
 
     bus.emit("runtime", None, status="measure_done")
+    db.close_writer()
     return {
         "sessions": sessions,
         "writes": writes,
+        "writer_mode": mode,
         "event_loop_lag": _describe("event_loop_lag", lag),
         "db_write_transaction": _describe("db_write_transaction", write_ms),
+        "tool_call_write_mix": _describe("tool_call_write_mix", tool_ms),
         "cancel_latency": _describe("cancel_latency", cancel_ms),
         "db_writes_per_tool_call": {
             "tool_calls.start": 1,
@@ -122,5 +216,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sessions", type=int, default=8)
     parser.add_argument("--writes", type=int, default=400)
+    parser.add_argument("--mode", choices=("thread", "off", "sync-audit", "async-audit"),
+                        default="async-audit",
+                        help="sync-audit=改造前每条事件同步写；async-audit=批量写（默认）；"
+                             "thread/off=仅单元写线程开关")
     args = parser.parse_args()
-    print(json.dumps(asyncio.run(main(args.sessions, args.writes)), ensure_ascii=False, indent=2))
+    print(json.dumps(asyncio.run(main(args.sessions, args.writes, args.mode)), ensure_ascii=False, indent=2))
