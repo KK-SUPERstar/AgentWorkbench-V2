@@ -1,7 +1,7 @@
-# R1–R3 架构改进实施记录（2026-12-03）
+# R1–R5 架构改进实施记录（2026-12-03）
 
-- 基线：`main@96e9de9`（`docs/audit/ARCHITECTURE-IMPROVEMENT-2026-12-03.md` 的报告提交）。
-- 范围：按报告第 4 节的交付包顺序实施；每包独立提交、独立回归。
+- 基线：`main@96e9de9`（`docs/audit/ARCHITECTURE-IMPROVEMENT-2026-12-03.md` 报告提交）。
+- 范围：按报告第 4 节交付包顺序实施；每包独立提交、独立回归。
 - 验证环境：`G:\AgentWorkbench\.venv`（Python 3.12.16），`AGENT_WORKBENCH_DATA_DIR` 指向独立临时目录。
 - 边界：未做真实模型请求、未改生产库、未重启线上服务；本文数字均为自动化测试与门禁结果。
 
@@ -15,7 +15,7 @@
 | `12faffa` | R3 | A04 内容证据判重、A06 类型化事件信封、A09 丢帧补快照 |
 | `6f94b82` | R4（部分） | A08 事务事件箱、A10 热路径基线测量 |
 | `ac0af64` | R5 | A11 群组读模型 `GroupReadMixin` 提取 |
-| （本次） | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
+| `e6eba70` | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
 
 ## R1：正确收尾（A01 / A03）
 
@@ -65,6 +65,11 @@
 
 `python scripts/check_boundaries.py --strict-size`：SQL 11 站点 / 9 指纹；事件 53 / 未登记 0；
 循环依赖 0；路由 171 / 缺口 0 / 豁免 14；规模：service 201、session_worker 484、manager 500 → **PASS**。
+
+`python scripts/check_feature_parity.py`：routes 171 / ui calls（React + Flutter）/ 缺口 0 / 豁免 14 → **PASS**。
+
+全量 `pytest -q`（排除既有挂起的 `tests/integration/test_process_lifecycle_e2e.py`）：
+**628 passed / 1 skipped / 0 failed**（421s）。
 
 ## R4（部分）：可靠提交与热路径
 
