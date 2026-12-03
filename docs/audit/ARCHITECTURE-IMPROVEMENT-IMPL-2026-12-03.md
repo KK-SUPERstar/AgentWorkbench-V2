@@ -16,6 +16,7 @@
 | `6f94b82` | R4（部分） | A08 事务事件箱、A10 热路径基线测量 |
 | `ac0af64` | R5 | A11 群组读模型 `GroupReadMixin` 提取 |
 | `e6eba70` | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
+| `417804b` | R4 | A10 受控写线程（单元写事务移出事件循环，lag p95 287→201ms） |
 
 ## R1：正确收尾（A01 / A03）
 
@@ -69,7 +70,7 @@
 `python scripts/check_feature_parity.py`：routes 171 / ui calls（React + Flutter）/ 缺口 0 / 豁免 14 → **PASS**。
 
 全量 `pytest -q`（排除既有挂起的 `tests/integration/test_process_lifecycle_e2e.py`）：
-**628 passed / 1 skipped / 0 failed**（421s）。
+**634 passed / 1 skipped / 0 failed**（415s）。
 
 ## R4（部分）：可靠提交与热路径
 
