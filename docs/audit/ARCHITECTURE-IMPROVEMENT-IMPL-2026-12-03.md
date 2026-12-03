@@ -81,7 +81,14 @@
 - **A10 先测**：`scripts/measure_hotpath.py` 基线（8 并发 / 400 次写）：
   event-loop lag p50 223ms / p95 287ms；单次写事务 p50 14.2ms / p95 19.9ms；
   取消延迟 p95 0.01ms；一次带副作用的工具调用约 6 次同步写事务。
-  结论：同步 SQLite 确在热路径。**有序执行/写队列未做**，不在这轮做半程重构。
+  结论：同步 SQLite 确在热路径。
+- **A10 受控写线程**：`Database(writer="thread")` 把 `execute/execute_count/executemany`
+  交给专用写线程；调用方仍同步拿结果，异常照常抛出；`transaction()` 与写线程共用
+  可重入锁，多语句事务的原子性与顺序不变（`writer="off"` 可退回旧行为）。
+  同样负载复测：event-loop lag p50 189ms / p95 201ms（原 223/287），
+  写事务 p95 14.3ms、max 18.3ms（原 19.9/63.0）。
+  **未达标**：目标 <50ms p95。剩余热点是 `transaction()` 仍在调用线程执行
+  （多数仓储写入走这条路），需要按仓储域拆分后整体移入写线程，属 A11 的延续。
 
 ## R5：维护与发布
 
@@ -101,7 +108,7 @@
 
 - `tests/integration/test_process_lifecycle_e2e.py::test_shutdown_drains_inflight_turn` 在干净树 `96e9de9`
   上同样挂起（已用 `git stash` 对照验证），属既有缺陷，未在本轮修复。
-- R4 的"有序数据库执行 / 写队列"未做（仅有基线测量）；R5 的仓储按域拆文件、GroupLifecycle /
-  RelayPlanner 进一步拆分未做。
+- R4 的 `transaction()` 整体移入写线程未做（当前仅单元写移出循环，lag p95 201ms 未达 <50ms 目标）；
+  R5 的仓储按域拆文件、GroupLifecycle / RelayPlanner 进一步拆分未做。
 - 未做真实模型端到端、浏览器截图、强杀恢复与并发压测。
 - 报告第 6 节的"579 passed / 1 skipped"属更早提交，不作为本轮证据。
