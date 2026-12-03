@@ -1049,7 +1049,9 @@ async def test_accepted_closes_collaboration_and_task(tmp_path):
         collab = repo.collaborations.get(group.collaboration_id)
         task = repo.tasks.get(group.task_id)
         assert collab.status == "ended", collab.status
-        assert task is not None and task.status in ("cancelled", "finished"), task.status
+        # A01：验收通过是正常完成，Task 必须写 completed，不能复用"用户停止"的 cancelled。
+        assert task is not None and task.status == "completed", task.status
+        assert task.finished_at is not None, "正常完成必须记录结束时间"
         assert repo.deliveries.list_pending() == [], "验收通过后不得留有排队投递"
     finally:
         await manager.shutdown()

@@ -19,6 +19,7 @@ from agent_workbench.providers.retry import SideEffectState
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.execution_pipeline import ExecutionPipeline
+from agent_workbench.runtime.group_outcome import GroupOutcomeMixin
 from agent_workbench.runtime.turn_errors import GuardBlockedError
 from agent_workbench.runtime.turn_finalizer import TurnFinalizer
 from agent_workbench.runtime.turn_lifecycle import TurnLifecycle
@@ -43,7 +44,7 @@ class TurnRequest:
     trace_id: str | None = None
     correlation_id: str | None = None
     root_turn_id: str | None = None
-class SessionWorker:
+class SessionWorker(GroupOutcomeMixin):
     """One serialized inference loop per session.
 
     The worker owns a queue; it never runs two turns for the same session at
@@ -99,6 +100,8 @@ class SessionWorker:
         self._budget_stop = False
         self._partial_text: list[str] = []
         self._finalized_turn_ids: set[str] = set()
+        # A03：一个 turn 的终态结果只允许通知群组控制器一次。
+        self._group_notified_turns: set[str] = set()
         self._guard: ExecutionGuard | None = None
         self._tool_fingerprints: dict[str, str] = {}
         self._guard_repeat_streak = 0
@@ -304,6 +307,9 @@ class SessionWorker:
                     self.bus.requeue(request.delivery_id, report.reason())
                 self._append_note(f"任务已暂停：{report.reason()}")
                 self._set_status(SessionStatus.PAUSED.value)
+                # A03：预算暂停不是失败，但群组必须知道"为什么停"，
+                # 否则界面会一直显示运行中。
+                self._notify_group_budget_paused(request)
                 return
 
         turn = self._lifecycle.create_turn(request, session, task_id)
@@ -346,13 +352,19 @@ class SessionWorker:
             await self._run_agent(session, model_config, api_key, turn, request)
         except asyncio.CancelledError:
             if self._guard_fatal is not None:
-                self._finalize_error(turn, request, GuardBlockedError(self._guard_fatal))
+                guard_exc = GuardBlockedError(self._guard_fatal)
+                self._finalize_error(turn, request, guard_exc)
+                # A03：守卫取消（重复读取等）也是一次确定的失败结果，
+                # 必须让群组控制器消费；否则群组里表现为"静默停摆"。
+                self._notify_group_outcome(turn, guard_exc)
             else:
                 self._finalize_cancelled(turn, request)
+                # 用户停止：通知一次，由群组控制器判定为 cancelled 不接力。
+                self._notify_group_outcome(turn, asyncio.CancelledError())
             raise
         except Exception as exc:  # noqa: BLE001
             self._finalize_error(turn, request, exc)
-            self._schedule_group_failure(turn, exc)
+            self._notify_group_outcome(turn, exc)
         else:
             self._clear_effects()
 
@@ -413,37 +425,6 @@ class SessionWorker:
     def _finalize_failed(self, turn: Turn, request: TurnRequest, exc: BaseException) -> None:
         """Backward-compatible wrapper over :meth:`_finalize_error`."""
         self._lifecycle.finalize_failed(turn, request, exc)
-
-    def _schedule_group_failure(self, turn: Turn, exc: BaseException) -> None:
-        """把失败轮次交给群组控制器决定"重试还是终止"。
-
-        turn 收尾是同步路径，而重投递是 async（同一个 Session 不能重入执行），
-        因此挂一个后台任务；任务异常只记录事件，不允许反向影响 turn 状态。
-        """
-        hook = getattr(self.manager, "on_group_turn_failed", None)
-        if hook is None:
-            return
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        task = loop.create_task(hook(turn, exc))
-        pending = getattr(self.manager, "_group_retry_tasks", None)
-        if pending is None:
-            pending = set()
-            self.manager._group_retry_tasks = pending
-        pending.add(task)
-        task.add_done_callback(pending.discard)
-        task.add_done_callback(self._log_group_retry_failure)
-
-    def _log_group_retry_failure(self, task: asyncio.Task) -> None:
-        if task.cancelled():
-            return
-        exc = task.exception()
-        if exc is not None:
-            self.event_bus.emit(
-                "error", self.session_id, message=f"群组失败重试调度失败：{redact(str(exc))}"
-            )
 
     def _clear_effects(self) -> None:
         self._tool_effects.clear()

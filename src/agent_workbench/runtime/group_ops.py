@@ -36,6 +36,29 @@ from agent_workbench.utils.ids import new_id
 RETRY_BACKOFF_BASE_S = 2.0
 RETRY_BACKOFF_MAX_S = 30.0
 
+# A01：群组结束原因 → Task 终态的唯一映射。
+# 正常走完（验收通过 / 单发言者 / 达轮次上限）写 completed；
+# 用户停止写 cancelled；失败与额度耗尽写 failed；预算阻塞写 blocked。
+# 禁止把"正常完成"复用成"用户停止"的 task cancelled。
+GROUP_TASK_STATUS_BY_REASON = {
+    "accepted": "completed",
+    "completed": "completed",
+    "single_speaker": "completed",
+    "max_rounds": "completed",
+    "retry_exhausted": "failed",
+    "failed": "failed",
+    "delivery_limit": "failed",
+    "collaboration_closed": "failed",
+    "blocked": "blocked",
+    "stopped": "cancelled",
+    "cancelled": "cancelled",
+    "archived": "cancelled",
+    "deleted": "cancelled",
+}
+
+# 群组终态集合（与 storage.repositories.AgentGroupRepository.terminate 一致）。
+GROUP_TERMINAL_STATUSES = ("stopped", "ended", "archived")
+
 
 class GroupOpsMixin:
     """群组生命周期、确定性接力推进与用户消息调度。"""
@@ -619,12 +642,17 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
-        if group.collaboration_id:
-            self.stop_collaboration(group.collaboration_id, reason=reason)
-        group.status = "archived"
-        group.ended_reason = reason
-        self.repo.groups.update(group)
-        self.event_bus.emit("group", None, status="archived", group_id=group_id, reason=reason)
+        if group.status in GROUP_TERMINAL_STATUSES:
+            # 已终态：只补归档标记，不再改写协作 / Task 终态。
+            group.status = "archived"
+            group.ended_reason = reason
+            group.auto_relay = False
+            self.repo.groups.update(group)
+            self.event_bus.emit("group", None, status="archived", group_id=group_id, reason=reason)
+            return
+        self._terminate_group(
+            group, reason, status="archived", task_status="cancelled",
+        )
 
     # ---- 编排器状态机（V3.4：只调度不执行） ------------------------------
     def orchestrator_advance(self, group_session_id: str, *, next_member: str | None = None) -> dict[str, Any]:
@@ -671,8 +699,12 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
-        if group.collaboration_id:
-            self.stop_collaboration(group.collaboration_id, reason="群组删除")
+        if group.status not in GROUP_TERMINAL_STATUSES:
+            # 先按"用户停止"收口协作 / Task / 投递，再删群组行；
+            # 否则删掉群组后协作与任务会永远挂在 running。
+            self._terminate_group(
+                group, "群组删除", status="stopped", task_status="cancelled",
+            )
         self.repo.groups.delete(group_id)
         self.event_bus.emit("group", None, status="deleted", group_id=group_id)
 
@@ -1217,6 +1249,22 @@ class GroupOpsMixin:
                 "group", None, status="relay_skipped", group_id=group.id,
                 reason=reason, target_session_id=target, message_id=relay_message_id,
             )
+            if reason == "重复投递已忽略":
+                # 幂等重复：这一棒已经派过，不能因此把群组收尾。
+                return
+            # A01：投递额度耗尽 / 协作已关闭 → 群组必须一起进终态，
+            # 不能留下 group=active / collaboration=running / task=running。
+            if reason == "达到最大投递轮数":
+                self._append_round_system_message(
+                    group, "已达到最大投递轮数，停止接力，请人工处理", kind="retry",
+                )
+                self._terminate_group(
+                    group, "delivery_limit", status="stopped", task_status="failed",
+                )
+            else:
+                self._terminate_group(
+                    group, "collaboration_closed", status="stopped", task_status="failed",
+                )
             return
         # 投递确实成功了，才把插话标记为已处理（失败时留在队列等下一次边界）。
         self._mark_interjections_handled(pending_items)
@@ -1692,6 +1740,62 @@ class GroupOpsMixin:
 
     # ---- 控制 ------------------------------------------------------------
 
+    def _terminate_group(
+        self,
+        group: AgentGroup,
+        reason: str,
+        *,
+        status: str,
+        task_status: str | None = None,
+        cancel_deliveries: bool = True,
+        task_completed: bool = False,
+    ) -> str:
+        """群组终态的唯一收尾入口（A01）。
+
+        群组、载体协作、关联 Task、待执行投递在仓储的同一事务里改写；
+        事务提交后才做内存态收尾（关 signal、停当前轮次、发事件）。
+        返回 ``ok`` / ``already_terminal`` / ``missing``。
+
+        幂等：终态群组重复调用只返回 ``already_terminal``，不二次写库、
+        不重复 emit；完成与停止并发时先落库者定终态，终态不回退。
+        """
+        result = self.repo.groups.terminate(
+            group.id,
+            status=status,
+            reason=reason,
+            collaboration_status=CollaborationStatus.ENDED.value,
+            task_status=task_status or GROUP_TASK_STATUS_BY_REASON.get(reason, "cancelled"),
+            cancel_deliveries=cancel_deliveries,
+        )
+        if result is None:
+            return "missing"
+        if not result["changed"]:
+            return "already_terminal"
+        collaboration_id = result["collaboration_id"]
+        if collaboration_id:
+            # signals.close 收的是 collaboration_id（不是 group.id）。
+            self.signals.close(collaboration_id)
+        self._stop_group_workers(collaboration_id, members=result["members"])
+        self.event_bus.emit("group", None, status=status, group_id=group.id, reason=reason)
+        if task_completed:
+            self.event_bus.emit(
+                "group.task_completed", None, group_id=group.id,
+                verdict="accepted", round_no=int(group.round_no or 0),
+            )
+        return "ok"
+
+    def _stop_group_workers(self, collaboration_id: str | None, *, members=()) -> None:
+        """终态收尾：取消仍属于该协作的当前轮次（不新建执行）。"""
+        if not collaboration_id:
+            return
+        for session_id in members:
+            worker = self.workers.get(session_id)
+            if worker is None or not worker.current_turn_id:
+                continue
+            turn = self.repo.turns.get(worker.current_turn_id)
+            if turn is not None and turn.collaboration_id == collaboration_id:
+                worker.stop_current()
+
     def _finish_accepted(self, group: AgentGroup) -> None:
         """验收通过的统一收尾（正常完成 / 空输出 / 失败后补偿三条路径共用）。
 
@@ -1706,12 +1810,10 @@ class GroupOpsMixin:
         )
         # 终态必须彻底：只关 signal 不够，协作与任务会一直显示 running，
         # 已入队的投递也还在跑（宣称"accepted 即停止派活"在这一层不成立）。
-        if group.collaboration_id:
-            self.stop_collaboration(group.collaboration_id, "群组验收通过")
-        self._finish_group(group, "accepted")
-        self.event_bus.emit(
-            "group.task_completed", None, group_id=group.id,
-            verdict="accepted", round_no=int(group.round_no or 0),
+        # 验收通过是正常完成：Task 写 completed，不能复用"用户停止"的 cancelled。
+        self._terminate_group(
+            group, "accepted", status="ended",
+            task_status="completed", task_completed=True,
         )
 
     def _finish_group(self, group: AgentGroup, reason: str, *, status: str = "ended") -> None:
@@ -1719,18 +1821,9 @@ class GroupOpsMixin:
         signal、emit 一次。只有这一处写终态，避免单发言者/达上限/用户停止
         三处各写一遍、漏改 status（契约 §5.2.1 的终态条款）。
 
-        signals.close 收的是 collaboration_id（不是 group.id）。
+        跨表一致性（协作 / Task / 投递）由 :meth:`_terminate_group` 在同一事务内完成。
         """
-        if group.status in ("stopped", "ended"):
-            # 幂等：已是终态直接返回，避免重复 stop 重复写库/重复 emit。
-            return
-        group.status = status
-        group.ended_reason = reason
-        group.auto_relay = False  # 终态群组不再自动接力
-        self.repo.groups.update(group)
-        if group.collaboration_id:
-            self.signals.close(group.collaboration_id)
-        self.event_bus.emit("group", None, status=status, group_id=group.id, reason=reason)
+        self._terminate_group(group, reason, status=status)
 
     async def start_group(self, group_id: str) -> dict[str, Any]:
         group = self.repo.groups.get(group_id)
@@ -1784,6 +1877,8 @@ class GroupOpsMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             raise KeyError("群组不存在")
-        if group.collaboration_id:
-            self.stop_collaboration(group.collaboration_id, reason=reason)
-        self._finish_group(group, reason, status="stopped")
+        # 用户停止：群组 stopped / 协作 ended / Task cancelled / 投递取消，
+        # 四张表在同一事务里落库（A01）。
+        self._terminate_group(
+            group, reason, status="stopped", task_status="cancelled",
+        )

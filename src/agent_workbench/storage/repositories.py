@@ -2997,6 +2997,117 @@ class AgentGroupRepository:
         group.updated_at = utc_now()
         return group
 
+    def terminate(
+        self,
+        group_id: str,
+        *,
+        status: str,
+        reason: str,
+        collaboration_status: str,
+        task_status: str,
+        cancel_deliveries: bool = True,
+    ) -> dict[str, Any] | None:
+        """群组终态的唯一事务写入口（A01）。
+
+        群组、载体协作、关联 Task 与待执行投递必须在同一事务里一起收尾：
+        只写 ``agent_groups`` 会留下 ``collaboration=running / task=running``
+        的孤儿运行态（重试耗尽复现），而"验收通过"复用"用户停止"又会把
+        正常完成写成 ``task=cancelled``。
+
+        幂等与并发：``WHERE status NOT IN (终态)`` 保证重复命令不二次写；
+        完成与停止并发时，先落库者定终态，后到者不改写（终态不回退）。
+        返回 ``changed=False`` 表示已是终态，调用方只补做内存态收尾。
+        """
+        terminal = ("stopped", "ended", "archived")
+        with self.db.transaction() as conn:
+            row = conn.execute("SELECT * FROM agent_groups WHERE id=?", (group_id,)).fetchone()
+            if row is None:
+                return None
+            collab_id = row["collaboration_id"]
+            task_id = row["task_id"]
+            members = [
+                r["session_id"]
+                for r in conn.execute(
+                    "SELECT session_id FROM group_members WHERE group_id=? ORDER BY speak_order ASC",
+                    (group_id,),
+                ).fetchall()
+            ]
+            if row["status"] in terminal:
+                return {
+                    "changed": False,
+                    "group_id": group_id,
+                    "group_status": row["status"],
+                    "collaboration_id": collab_id,
+                    "task_id": task_id,
+                    "members": members,
+                    "cancelled_delivery_ids": [],
+                }
+
+            now = utc_now()
+            cur = conn.execute(
+                """
+                UPDATE agent_groups SET status=?, ended_reason=?, auto_relay=0, updated_at=?
+                WHERE id=? AND status NOT IN ('stopped','ended','archived')
+                """,
+                (status, reason, now, group_id),
+            )
+            if cur.rowcount == 0:
+                # 并发下别的写入者已经定过终态：本次不改写。
+                fresh = conn.execute(
+                    "SELECT status FROM agent_groups WHERE id=?", (group_id,)
+                ).fetchone()
+                return {
+                    "changed": False,
+                    "group_id": group_id,
+                    "group_status": fresh["status"] if fresh else status,
+                    "collaboration_id": collab_id,
+                    "task_id": task_id,
+                    "members": members,
+                    "cancelled_delivery_ids": [],
+                }
+
+            if collab_id:
+                conn.execute(
+                    """
+                    UPDATE collaborations SET status=?, ended_reason=COALESCE(?, ended_reason), updated_at=?
+                    WHERE id=? AND status IN ('running','paused')
+                    """,
+                    (collaboration_status, reason, now, collab_id),
+                )
+            if task_id:
+                conn.execute(
+                    """
+                    UPDATE tasks SET status=?, started_at=COALESCE(started_at, ?),
+                        finished_at=?, updated_at=?
+                    WHERE id=? AND finished_at IS NULL
+                    """,
+                    (task_status, now, now, now, task_id),
+                )
+
+            cancelled: list[str] = []
+            if collab_id and cancel_deliveries:
+                pending = conn.execute(
+                    "SELECT id FROM deliveries WHERE collaboration_id=? AND status IN ('queued','claimed')",
+                    (collab_id,),
+                ).fetchall()
+                cancelled = [r["id"] for r in pending]
+                conn.execute(
+                    """
+                    UPDATE deliveries SET status='failed', completed_at=?, error=?
+                    WHERE collaboration_id=? AND status IN ('queued','claimed')
+                    """,
+                    (now, reason, collab_id),
+                )
+        return {
+            "changed": True,
+            "group_id": group_id,
+            "group_status": status,
+            "collaboration_id": collab_id,
+            "task_id": task_id,
+            "members": members,
+            "cancelled_delivery_ids": cancelled,
+        }
+
     def delete(self, group_id: str) -> None:
         with self.db.transaction() as conn:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
