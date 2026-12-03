@@ -160,6 +160,7 @@ class TurnLifecycle:
         host._budget_stop = False
         host._partial_text = []
         host._tool_fingerprints = {}
+        host._tool_args.clear()
         host._guard_repeat_streak = 0
         host._guard_fatal = None
         host._side_effects = SideEffectManager(

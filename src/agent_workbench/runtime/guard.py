@@ -123,6 +123,11 @@ class _FingerprintState:
     occurrences: list[float] = field(default_factory=list)
     progressed_last: bool = True
     consecutive_no_progress: int = 0
+    # A04：内容证据。request_key 是"请求读什么"（路径 + 范围/符号），
+    # content_digest 是"实际读到了什么"。只有两者都没变才算重复读取。
+    request_key: str | None = None
+    content_digest: str | None = None
+    same_content_streak: int = 0
 
 
 class ExecutionGuard:
@@ -153,6 +158,33 @@ class ExecutionGuard:
     def tool_fingerprint(tool_name: str, args: dict[str, Any]) -> str:
         payload = f"{tool_name}\x1f{_canonical_args(args)}"
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    # -- A04: content evidence ----------------------------------------------
+
+    @staticmethod
+    def read_request_key(tool_name: str, args: dict[str, Any]) -> str | None:
+        """归一化的"读取目标"：路径 + 范围/符号。
+
+        不同文件、不同段落、不同符号都得到不同 key，因此分段阅读与多文件
+        扫描不会被误判为重复读取。
+        """
+        if tool_name not in {"read_file", "read_symbol"}:
+            return None
+        clean = {
+            key: value
+            for key, value in (args or {}).items()
+            if isinstance(key, str) and key.lower() not in _VOLATILE_ARG_KEYS
+        }
+        return f"{tool_name}\x1f" + json.dumps(
+            clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+        )
+
+    @staticmethod
+    def content_digest(text: str | None) -> str | None:
+        """读取结果的内容摘要；内容变了摘要就变，视为获得了新证据。"""
+        if text is None:
+            return None
+        return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
     # -- public decision API ----------------------------------------------
 
@@ -191,7 +223,18 @@ class ExecutionGuard:
         # deliberately not execution limits.
         threshold = self.config.repeat_tool_threshold
         repeated_read = tool_name in {"read_file", "read_symbol"}
-        if repeated_read and count >= threshold and not state.progressed_last:
+        # A04：两条独立判据——
+        # 1) 内容证据：同一读取目标 + 同一内容摘要连续出现 threshold 次；
+        # 2) 兼容旧行为：同一指纹在窗口内重复且上一次没有进展（仅在还没有
+        #    内容证据时生效，否则"文件已修改"会被旧规则误杀）。
+        # 文件被修改（摘要变化）或换段/换文件（request_key 变化）都会重置计数。
+        evidence_active = state.request_key is not None or state.content_digest is not None
+        same_content_block = repeated_read and state.same_content_streak >= threshold
+        legacy_block = (
+            repeated_read and not evidence_active
+            and count >= threshold and not state.progressed_last
+        )
+        if repeated_read and (same_content_block or legacy_block):
             decision = GuardDecision(
                 False, "repeated fingerprint without progress", "repeat_blocked", count,
                 self._repeat_message(side_effect, tool_name, count),
@@ -207,18 +250,44 @@ class ExecutionGuard:
         *,
         progressed: bool,
         summary: str | None = None,
+        request_key: str | None = None,
+        content_digest: str | None = None,
     ) -> None:
         state = self._fingerprints.get(fingerprint)
         if state is None:
             state = _FingerprintState(fingerprint=fingerprint, tool_name="")
             self._fingerprints[fingerprint] = state
-        state.progressed_last = bool(progressed)
-        if progressed:
-            self._progress_streak = 0
-            state.consecutive_no_progress = 0
-        else:
-            self._progress_streak += 1
+
+        if request_key is None and content_digest is None:
+            # 兼容旧调用：只给 progressed 时沿用原来的"有无进展"语义。
+            state.progressed_last = bool(progressed)
+            if progressed:
+                self._progress_streak = 0
+                state.consecutive_no_progress = 0
+            else:
+                self._progress_streak += 1
+                state.consecutive_no_progress += 1
+            return
+
+        same_content = (
+            request_key is not None
+            and request_key == state.request_key
+            and content_digest is not None
+            and content_digest == state.content_digest
+        )
+        state.request_key = request_key
+        state.content_digest = content_digest
+        if same_content:
+            state.same_content_streak += 1
+            state.progressed_last = False
             state.consecutive_no_progress += 1
+            self._progress_streak += 1
+        else:
+            # 新文件 / 新范围 / 内容更新 = 获得了新证据。
+            state.same_content_streak = 1 if content_digest is not None else 0
+            state.progressed_last = True
+            state.consecutive_no_progress = 0
+            self._progress_streak = 0
 
     def note_turn_progress(self, progressed: bool, *, summary: str | None = None) -> None:
         if progressed:

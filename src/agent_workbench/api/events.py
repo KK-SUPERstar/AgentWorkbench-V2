@@ -178,6 +178,21 @@ class EventHub:
                     client.queue.put_nowait(payload)
                 except (asyncio.QueueEmpty, asyncio.QueueFull):
                     pass
+                # A09：丢帧必须显式告知前端，否则连接仍然"正常"而状态已经陈旧，
+                # 重连补快照不会触发。控制终态优先于流式增量。
+                self._send_resync(client)
+
+    def _send_resync(self, client: "_Client") -> None:
+        """A09：通知单个客户端需要补快照（resync_required）。"""
+        message = {"type": "resync_required", "reason": "queue_overflow"}
+        try:
+            client.queue.put_nowait(message)
+        except asyncio.QueueFull:
+            try:
+                client.queue.get_nowait()
+                client.queue.put_nowait(message)
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                pass
 
     @property
     def client_count(self) -> int:

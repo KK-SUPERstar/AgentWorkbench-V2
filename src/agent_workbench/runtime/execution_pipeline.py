@@ -434,6 +434,8 @@ class ExecutionPipeline:
             )
             fingerprint = ExecutionGuard.tool_fingerprint(tool_name, args)
             host._tool_fingerprints[call_id] = fingerprint
+            # A04：结果回调需要原始 args 才能算"读取目标"，这里按 call_id 暂存。
+            host._tool_args[call_id] = args
             if not decision.allowed:
                 self.handle_guard_denied(turn, call_id, tool_name, args, decision, fingerprint)
                 return
@@ -505,6 +507,7 @@ class ExecutionPipeline:
             error=decision.reason,
         )
         host._tool_started.pop(call_id, None)
+        host._tool_args.pop(call_id, None)
         if host._guard is not None:
             host._guard.note_tool_result(fingerprint, progressed=False)
 
@@ -605,8 +608,20 @@ class ExecutionPipeline:
         if host._guard is not None:
             fingerprint = host._tool_fingerprints.pop(call_id, None)
             if fingerprint is not None:
-                progressed = status == ToolCallStatus.SUCCESS.value and bool(text.strip())
-                host._guard.note_tool_result(fingerprint, progressed=progressed)
+                # A04：把"工具调用成功"与"获得了新证据"分开。
+                # 读取类工具用 请求目标 + 内容摘要 判定；其它工具沿用成功且有输出。
+                args = host._tool_args.pop(call_id, None) or {}
+                tool_name = str(payload.get("tool") or data.get("tool_name") or "unknown")
+                request_key = host._guard.read_request_key(tool_name, args)
+                if request_key is not None:
+                    digest = host._guard.content_digest(text) if status == ToolCallStatus.SUCCESS.value else None
+                    host._guard.note_tool_result(
+                        fingerprint, progressed=bool(digest), request_key=request_key,
+                        content_digest=digest,
+                    )
+                else:
+                    progressed = status == ToolCallStatus.SUCCESS.value and bool(text.strip())
+                    host._guard.note_tool_result(fingerprint, progressed=progressed)
         # The next event in a Pydantic AI run is another model request. Check
         # here, not only after the whole Turn, so a tool loop cannot continue
         # indefinitely past the Task budget.

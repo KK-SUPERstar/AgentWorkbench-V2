@@ -104,6 +104,8 @@ class SessionWorker(GroupOutcomeMixin):
         self._group_notified_turns: set[str] = set()
         self._guard: ExecutionGuard | None = None
         self._tool_fingerprints: dict[str, str] = {}
+        # A04：call_id -> 原始 args，供结果回调计算读取证据。
+        self._tool_args: dict[str, dict[str, Any]] = {}
         self._guard_repeat_streak = 0
         self._guard_fatal: AgentError | None = None
         self._note_write_failures = 0

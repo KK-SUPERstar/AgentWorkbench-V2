@@ -102,6 +102,19 @@ export class WsClient {
       this.send({ type: 'pong' })
       return
     }
+    // A09：服务端因队列溢出丢帧时显式要求补快照。连接本身仍然正常，
+    // 只靠序号倒退无法发现这种陈旧状态。
+    if ((decoded as { type?: string }).type === 'resync_required') {
+      const reason = (decoded as { reason?: string }).reason ?? 'server_dropped'
+      if (!this.resyncing) {
+        this.resyncing = true
+        this.onResync(reason)
+        setTimeout(() => {
+          this.resyncing = false
+        }, 3000)
+      }
+      return
+    }
     if (decoded.type !== 'event') return
     if (decoded.event_id) {
       if (this.seen.has(decoded.event_id)) return
