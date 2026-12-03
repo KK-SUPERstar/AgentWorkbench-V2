@@ -3125,6 +3125,21 @@ class AgentGroupRepository:
                     """,
                     (now, reason, collab_id),
                 )
+            # A08：群组终态事件与上面的业务状态同事务落库；提交后由运行时分发。
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO event_outbox(
+                    id, event_id, kind, session_id, task_id, turn_id,
+                    collaboration_id, group_id, status, payload_json, created_at
+                ) VALUES (?,?,?,?,?,?,?,?, 'pending', ?, ?)
+                """,
+                (
+                    new_id("obx"), new_id("evt"), "group", None, task_id, None,
+                    collab_id, group_id, json.dumps(
+                        {"status": status, "reason": reason}, ensure_ascii=False,
+                    ), now,
+                ),
+            )
         return {
             "changed": True,
             "group_id": group_id,
@@ -3416,6 +3431,90 @@ class SdkBindingRepository:
         }
 
 
+class OutboxRepository:
+    """A08：事务事件箱。业务状态与事件在同一事务落库，提交后分发。
+
+    写入必须传入调用方已经打开的连接（``conn``），否则就失去"同事务"的意义。
+    """
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def append(
+        self,
+        conn,
+        *,
+        event_id: str,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        session_id: str | None = None,
+        task_id: str | None = None,
+        turn_id: str | None = None,
+        collaboration_id: str | None = None,
+        group_id: str | None = None,
+    ) -> str:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO event_outbox(
+                id, event_id, kind, session_id, task_id, turn_id,
+                collaboration_id, group_id, status, payload_json, created_at
+            ) VALUES (?,?,?,?,?,?,?,?, 'pending', ?, ?)
+            """,
+            (
+                new_id("obx"), event_id, kind, session_id, task_id, turn_id,
+                collaboration_id, group_id,
+                json.dumps(payload or {}, ensure_ascii=False), utc_now(),
+            ),
+        )
+        return event_id
+
+    def claim_batch(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM event_outbox WHERE status='pending' "
+                "ORDER BY created_at ASC, rowid ASC LIMIT ?",
+                (max(1, int(limit)),),
+            ).fetchall()
+            ids = [row["id"] for row in rows]
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                conn.execute(
+                    f"UPDATE event_outbox SET status='publishing' WHERE id IN ({placeholders})",
+                    tuple(ids),
+                )
+        return [
+            {
+                "id": row["id"], "event_id": row["event_id"], "kind": row["kind"],
+                "session_id": row["session_id"], "task_id": row["task_id"],
+                "turn_id": row["turn_id"], "collaboration_id": row["collaboration_id"],
+                "group_id": row["group_id"],
+                "payload": json.loads(row["payload_json"] or "{}"),
+            }
+            for row in rows
+        ]
+
+    def mark_published(self, ids: list[str]) -> None:
+        if not ids:
+            return
+        placeholders = ",".join("?" for _ in ids)
+        self.db.execute(
+            f"UPDATE event_outbox SET status='published', published_at=? WHERE id IN ({placeholders})",
+            (utc_now(), *ids),
+        )
+
+    def requeue_publishing(self) -> int:
+        """进程在"已认领未发布"之间崩溃：回到 pending，重启后重发。"""
+        return self.db.execute_count(
+            "UPDATE event_outbox SET status='pending' WHERE status='publishing'"
+        )
+
+    def pending_count(self) -> int:
+        row = self.db.query_one(
+            "SELECT COUNT(*) AS n FROM event_outbox WHERE status IN ('pending','publishing')"
+        )
+        return int(row["n"]) if row else 0
+
+
 class Repository:
     """Facade used by application/runtime; sections mirror the schema."""
 
@@ -3432,6 +3531,7 @@ class Repository:
         self.collab_edges = CollaborationEdgeRepository(db)
         self.deliveries = DeliveryRepository(db)
         self.groups = AgentGroupRepository(db)
+        self.outbox = OutboxRepository(db)
         self.tasks = TaskRepository(db)
         self.budget = BudgetRepository(db)
         self.recovery = RecoveryRepository(db)

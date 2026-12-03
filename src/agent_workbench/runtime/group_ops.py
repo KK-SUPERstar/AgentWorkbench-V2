@@ -1825,13 +1825,28 @@ class GroupOpsMixin:
             # signals.close 收的是 collaboration_id（不是 group.id）。
             self.signals.close(collaboration_id)
         self._stop_group_workers(collaboration_id, members=result["members"])
-        self.event_bus.emit("group", None, status=status, group_id=group.id, reason=reason)
+        # A08：终态事件已在同事务写入 event_outbox，这里提交后统一分发。
+        if self._drain_outbox() == 0:
+            self.event_bus.emit("group", None, status=status, group_id=group.id, reason=reason)
         if task_completed:
             self.event_bus.emit(
                 "group.task_completed", None, group_id=group.id,
                 verdict="accepted", round_no=int(group.round_no or 0),
             )
         return "ok"
+
+    def _drain_outbox(self) -> int:
+        """提交后分发事务事件箱；没有运行时排水口时退回直接 emit。"""
+        drain = getattr(self, "drain_outbox", None)
+        if drain is None:
+            return 0
+        try:
+            return int(drain() or 0)
+        except Exception as exc:  # noqa: BLE001 - 分发失败不能回滚已提交的终态
+            self.event_bus.emit(
+                "error", None, message=f"事件箱分发失败：{type(exc).__name__}",
+            )
+            return 0
 
     def _stop_group_workers(self, collaboration_id: str | None, *, members=()) -> None:
         """终态收尾：取消仍属于该协作的当前轮次（不新建执行）。"""

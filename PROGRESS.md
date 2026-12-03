@@ -4,12 +4,13 @@
 
 ## 当前状态
 
-- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201`）；R3 群组会话 + 统一消息 R3-MSG 一期已入库**
+- 当前阶段：**P0–P9 通过（P5 A05/A06/A09 待补测；P8 模型回合已用本机 Codex 真实通过）；Session-Centric R0–R6 通过；Flutter 迁移 R1 + R2 通过并冻结（`r2-freeze-20261201`）；R3 群组会话 + 统一消息 R3-MSG 一期已入库；架构精进 R1–R3 已实施（`docs/audit/ARCHITECTURE-IMPROVEMENT-IMPL-2026-12-03.md`）**
 - 工作树（2026-12-02 起单树）：`G:\AgentWorkbench` + `main`；`G:\AW-GROUP` 双线已结束
 - 当前分支：`main`
-- 最近更新：2026-12-02
+- 最近更新：2026-12-03
 - 最近提交：以 `git log -1` 为准；工作树 `src/`、`frontend/`、`tests/`、`docs/` 应为 clean，仅 `artifacts/` 为未跟踪证据
 - 最近提交：以 `git log -1` 为准（R2.6 联合验收）；R2 冻结后工作树 `src/`、`frontend/`、`tests/`、`docs/` 应为 clean，仅 `artifacts/` 与 `.tmp-*` 为未跟踪证据
+- 架构精进（2026-12-03）：R1 群组终态跨表一致 + 取消分支通知（A01/A03）、R2 重试/恢复共用持久化执行输入 + 恢复闸门 + 重试语义（A02/A05/A07）、R3 内容证据判重 + 类型化事件信封 + 丢帧补快照（A04/A06/A09）、R5 第一批启动契约修复（A12）；R4 事务事件箱（A08）已落地，热路径有序执行仍待做
 - 架构：事件驱动多会话 Runtime + 统一 `AgentAdapter` + 有向通信拓扑 + 执行事件审计 + Task/Turn/Delivery 分离 + 外部副作用幂等边界 + 独立会话窗口 + Supervisor 规则引擎（见 `docs/ARCHITECTURE-V2.md`、`docs/RELIABILITY-P0.md`、`docs/RELIABILITY-P1.md`、`docs/WEB-AGENT.md`）
 - 运行方式：**Flutter 外壳**（`frontend/`，Windows Release 已真实运行，见 `docs/audit/R2.6-ACCEPTANCE.md`）；Qt GUI（`start-gui.cmd`）是迁移前历史，安装包与安装向导开发仍暂停
 - 约束：四条路线并存（API / Web / Native / A2A）；Web 已作为普通 Agent 接入 Runtime（P9），仅 Open WebUI 预设；Native 用官方 Codex + ChatGPT 账号，不引入第三方模型 Key；A2A 仅保留路线
@@ -249,6 +250,7 @@
 ## 下一步
 
 0. **多 Agent 群组会话已交付（2026-12-01）**：见上方群组小节；后续可扩展 R3 Scheduler 发言策略、H4 Task Planner 自动建群、工作组/自动化工作流。
+0b. **架构精进（2026-12-03）剩余项**：R4 有序数据库执行（把单元写事务移出 asyncio 热路径，先按 `scripts/measure_hotpath.py` 的基线验证改善）；R5 职责拆分（GroupLifecycle / RelayPlanner / RetryContextBuilder 已部分落地，GroupReadModel 与仓储按域拆文件待做）与 React 门禁口径、发布链（构建产物记录 commit / 迁移版本 / 前端构建版本 / 依赖哈希）。详见 `docs/audit/ARCHITECTURE-IMPROVEMENT-IMPL-2026-12-03.md`。
 1. 真实桌面补测 A05/A06/A09：多 Agent 协作、长任务暂停/恢复/停止、记忆查看/编辑/删除。
 2. 监督告警跳转与删除配置归档已补（`61c803d`）；剩余摘要消息展示优化。
 3. **安装包与安装向导：暂停**（干净 Win11、卸载、签名、SmartScreen 一并冻结；不做无收益投入）。

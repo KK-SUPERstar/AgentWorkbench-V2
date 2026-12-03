@@ -30,6 +30,7 @@ from agent_workbench.runtime.events import EventBus
 from agent_workbench.runtime.group_ops import GroupOpsMixin
 from agent_workbench.runtime.index_builder import IndexBuildCoordinator
 from agent_workbench.runtime.memory import MemoryService
+from agent_workbench.runtime.outbox import OutboxMixin
 from agent_workbench.runtime.signal_hub import CollaborationSignalHub
 from agent_workbench.runtime.subscriptions import SubscriptionRuntime
 from agent_workbench.security.credentials import CredentialStore
@@ -40,12 +41,11 @@ logger = logging.getLogger(__name__)
 
 
 class RuntimeManager(
-    CollaborationOpsMixin, GroupOpsMixin, ControlPlaneMixin,
+    CollaborationOpsMixin, GroupOpsMixin, ControlPlaneMixin, OutboxMixin,
 ):
     """Owns session workers, the global inference limit and collaboration relay.
 
-    协作编排（启动/暂停/恢复/结束/成员消息/视角查询）在
-    `runtime/collaboration_ops.py` 的 `CollaborationOpsMixin` 里；
+    协作编排在 `runtime/collaboration_ops.py` 的 `CollaborationOpsMixin` 里；
     这里只保留会话调度主干与进程级生命周期。
     """
 
@@ -123,6 +123,10 @@ class RuntimeManager(
         if uncertain:
             self.event_bus.emit("delivery", None, status="recovered_uncertain", count=uncertain)
         self.mark_tasks_recovery_required()
+        # A08：认领后未发布的事件退回 pending，重启后重发（不会重复执行模型）。
+        requeued = self.repo.outbox.requeue_publishing()
+        if requeued:
+            self.event_bus.emit("runtime", None, status="outbox_requeued", count=requeued)
         self.signals.start()
         self.subscriptions.start()
         # 回放宕机期间生产的持久事件；订阅游标随 inbox 写事务推进，不重放已处理事件。

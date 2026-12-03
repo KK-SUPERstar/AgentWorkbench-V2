@@ -1047,6 +1047,28 @@ MIGRATIONS: list[tuple[int, str]] = [
         DELETE FROM conversations
         WHERE type='group' AND substr(ref_id, 1, 4) = 'gse_';
     """),
+    (25, """
+        -- A08：事务事件箱（outbox）。业务状态与关键事件在同一事务落库，
+        -- 提交后由运行时可靠分发；消费者用 event_id 去重。
+        CREATE TABLE IF NOT EXISTS event_outbox (
+            id TEXT PRIMARY KEY,
+            event_id TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            session_id TEXT,
+            task_id TEXT,
+            turn_id TEXT,
+            collaboration_id TEXT,
+            group_id TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            published_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_outbox_pending
+            ON event_outbox(status, created_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_event_outbox_event
+            ON event_outbox(event_id);
+    """),
 ]
 
 

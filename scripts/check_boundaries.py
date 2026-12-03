@@ -45,6 +45,10 @@ ALLOWED_DYNAMIC_EMIT = {
     # ``IndexBuildCoordinator._emit(kind, ...)`` fans out the four harness_index_* kinds;
     # the caller label is the bare method name because the AST walker tracks functions only.
     ("runtime/index_builder.py", "_emit"),
+    # ``OutboxMixin.drain_outbox`` republishes whatever kind was committed in the
+    # event_outbox row; the kind is data, not a literal, so it cannot be registered
+    # statically. Rows are only written by the same transaction as the business state.
+    ("runtime/outbox.py", "drain_outbox"),
 }
 SIZE_TARGETS = {
     "application/service.py": 400,

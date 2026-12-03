@@ -42,7 +42,11 @@ LEGACY_CRITICAL = {
 }
 
 #: 唯一的动态 emit 点：索引协调器按 phase 分发四种 harness 事件。
-DYNAMIC_EMIT_ALLOWED = {("runtime/index_builder.py", "_emit")}
+DYNAMIC_EMIT_ALLOWED = {
+    ("runtime/index_builder.py", "_emit"),
+    # A08 事务事件箱：事件类型由落库的业务行决定，无法静态登记（见 scripts/check_boundaries.py 同一条豁免）。
+    ("runtime/outbox.py", "drain_outbox"),
+}
 
 
 def _emit_sites() -> tuple[set[str], list[str], list[str]]:
@@ -115,6 +119,14 @@ def test_all_dynamic_kinds_are_documented():
     ):
         assert is_registered(kind)
         assert not is_critical(kind), "索引进度属于可丢的观测事件"
+
+
+def test_outbox_dynamic_kinds_are_registered():
+    """A08：事件箱重发的事件类型必须在目录里（动态 kind 也要可查）。"""
+    _, _dynamic, unknown = _emit_sites()
+    assert unknown == []
+    # 目前事件箱只落库群组生命周期事件。
+    assert is_registered("group")
 
 
 def test_helpers():
