@@ -17,6 +17,9 @@ from agent_workbench.messaging.conversations import ConversationStore, split_con
 
 router = APIRouter(tags=["messaging"])
 
+# task:<session_id> 是群组接力的内部 inbox，不对外暴露消息接口。
+_EXPOSED_TYPES = frozenset({"group", "direct"})
+
 # 契约状态 ← 一期落地状态（STATE-MACHINE.md 第 3 节）
 _STAGE = {
     "queued": "queued",
@@ -90,6 +93,8 @@ async def create_message(
     if resolved is None:
         raise KeyError("会话不存在")
     kind, ref = split_conversation_id(resolved)
+    if kind not in _EXPOSED_TYPES:
+        raise KeyError("该会话类型暂不开放消息接口")
 
     if kind == "group":
         if not payload.sender_session_id:
@@ -140,6 +145,8 @@ async def list_messages(
     if resolved is None:
         raise KeyError("会话不存在")
     kind, ref = split_conversation_id(resolved)
+    if kind not in _EXPOSED_TYPES:
+        raise KeyError("该会话类型暂不开放消息接口")
 
     if kind == "group":
         if service.group_detail(ref) is None:

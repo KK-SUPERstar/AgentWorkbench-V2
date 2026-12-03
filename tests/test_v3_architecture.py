@@ -99,6 +99,30 @@ async def test_g02_group_members_anchor_agents(repo, runtime):
 
 
 @pytest.mark.asyncio
+async def test_group_conversation_uses_group_id_not_group_session_id(repo, runtime):
+    """P0：群组时间线 ref 必须是 AgentGroup id，不得再建 GroupSession 孤儿会话。"""
+    _agent(repo, "agent_a")
+    _agent(repo, "agent_b")
+
+    result = await runtime.create_group_v3(
+        name="会话归属", objective="讨论",
+        member_agent_ids=["agent_a", "agent_b"],
+    )
+    group_id = result["group"].id
+    group_session_id = result["group_session"].id
+    conversation_ids = {
+        row["id"] for row in repo.db.query(
+            "SELECT id FROM conversations WHERE type='group'"
+        )
+    }
+
+    assert f"group:{group_id}" in conversation_ids
+    assert f"group:{group_session_id}" not in conversation_ids
+    assert not any(item.startswith("group:gse_") for item in conversation_ids)
+    await runtime.shutdown()
+
+
+@pytest.mark.asyncio
 async def test_g05_group_member_contexts_isolated_from_task_sessions(repo, runtime):
     """群组成员执行上下文独立：context_kind=group_member，任务会话不受影响。"""
     _agent(repo, "agent_a", workspace="D:/ws/a")

@@ -3,8 +3,9 @@
 `ConversationStore` 是 ``conversation_messages`` 的**唯一写入入口**：用户发送、
 Agent 接力回写、系统消息都经 ``append()`` 落库，``sequence`` 在事务内分配。
 
-契约：``docs/messaging/MESSAGE-CONTRACT.md``。一期只服务 Group 会话；
-Direct 会话保持现有 ``messages`` 表，不迁移历史。
+契约：``docs/messaging/MESSAGE-CONTRACT.md``。当前只服务 Group 会话；
+Direct 会话保持既有 ``messages`` 表，不迁移历史。会话类型白名单为
+``group | direct | task``，未知类型在写入前直接拒绝。
 """
 
 from __future__ import annotations
@@ -20,10 +21,24 @@ from agent_workbench.utils.ids import new_id
 
 GROUP = "group"
 DIRECT = "direct"
+TASK = "task"
+
+# 会话类型白名单：建会话与写消息必须显式声明类型，避免再出现
+# ``group:<gse_...>`` 这类未声明的 ref。``task:<session_id>`` 是 R3 接力
+# 注入的临时 inbox 命名，任务会话统一用 ``task:<task_id>`` 前不得再扩展。
+CONVERSATION_TYPES = frozenset({GROUP, DIRECT, TASK})
+
+
+def validate_conversation_type(conversation_type: str) -> str:
+    if conversation_type not in CONVERSATION_TYPES:
+        raise ValueError(f"未知会话类型：{conversation_type!r}")
+    return conversation_type
 
 
 def conversation_id_for(conversation_type: str, ref_id: str) -> str:
-    return f"{conversation_type}:{ref_id}"
+    if not ref_id:
+        raise ValueError("会话 ref_id 不能为空")
+    return f"{validate_conversation_type(conversation_type)}:{ref_id}"
 
 
 def split_conversation_id(conversation_id: str) -> tuple[str, str]:
@@ -104,7 +119,11 @@ class ConversationStore:
         """
         if not raw:
             return None
-        if raw.startswith(f"{GROUP}:") or raw.startswith(f"{DIRECT}:"):
+        kind, sep, ref = raw.partition(":")
+        if sep:
+            # 只接受白名单类型；未知前缀不落库、不猜测。
+            if kind not in CONVERSATION_TYPES or not ref:
+                return None
             return raw
         if raw.startswith("grp_"):
             return self.ensure_conversation(GROUP, raw)
@@ -143,7 +162,10 @@ class ConversationStore:
         ``client_message_id`` 命中既有记录时返回既有消息且 ``created=False``，
         不新建、不抛异常（HTTP 层据此返回 200 而不是 201）。
         """
-        conversation_type, _ = split_conversation_id(conversation_id)
+        conversation_type, ref_id = split_conversation_id(conversation_id)
+        if not ref_id:
+            raise ValueError("conversation_id 缺少 ref_id")
+        validate_conversation_type(conversation_type)
         now = created_at or utc_now()
         payload = json.dumps(metadata, ensure_ascii=False) if metadata else None
         for _attempt in range(2):

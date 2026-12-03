@@ -28,8 +28,8 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `message_id` | string | 是 | `msg_` + 12 位 hex，全局唯一 |
-| `conversation_id` | string | 是 | `group:<group_id>` 或 `direct:<session_id>`；**对外统一此格式**，避免 group/session id 冲突 |
-| `conversation_type` | `group` \| `direct` | 是 | 由 conversation 主体决定 |
+| `conversation_id` | string | 是 | `group:<group_id>`、`direct:<session_id>`；任务会话规划为 `task:<task_id>`（当前 `task:<session_id>` 是接力 inbox 临时命名，见 §5）；**对外统一此格式**，避免 group/session id 冲突 |
+| `conversation_type` | `group` \| `direct` \| `task` | 是 | 由 conversation 主体决定；未知类型在写入前拒绝 |
 | `sequence` | int | 是 | 会话内单调递增，从 1 开始，不跳号（删除不回收） |
 | `sender_id` | string | 是 | 用户消息为 `user`；Agent 消息为 session_id |
 | `sender_type` | `user` \| `agent` \| `system` | 是 | |
@@ -75,3 +75,8 @@ GET /conversations/{id}/messages?limit=50&before=<sequence>
 ## 5. 兼容
 
 一期 Direct 消息仍走 `messages` 表，`GET /conversations/direct:<session_id>/messages` 内部转读 session 消息并映射为同 DTO（`sequence` 用 `messages.seq`，`message_id` 用 `msg_` + 原 id 派生值并记忆映射）。二期迁移后切换数据源，DTO 不变。
+
+P0 补充：
+
+- 会话类型只允许 `group | direct | task`；`group:<group_id>` 的 ref 必须是 `AgentGroup` id，`group:<gse_...>` 属于早期孤儿数据，由 Migration 24 清理。
+- `task:<session_id>` 目前是群组接力注入的临时 inbox 命名，不是任务会话。任务会话统一使用 `task:<task_id>` 前，该命名不得继续扩散。

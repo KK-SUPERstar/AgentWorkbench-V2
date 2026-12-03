@@ -484,7 +484,8 @@ class GroupOpsMixin:
             })
         # V3.4：会话开始时快照成员名单；之后改 Group 成员只影响新会话（G12 同理）。
         # 必须在 start_collaboration 之前完成，避免与协作唤醒的 DB 争用。
-        self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
+        # 会话 ref 必须是群组 id：群组可含多个 GroupSession，时间线按群组共享。
+        self._conversations.ensure_conversation("group", group.id, title=group_session.title)
         self.repo.groups.snapshot_group_session_members(
             group_session.id,
             [
@@ -503,7 +504,8 @@ class GroupOpsMixin:
             raise ValueError("群组至少需要一个可执行的 Agent 成员")
         # 接力协作需要 ≥2 个发言成员；单成员群组只建执行上下文（隔离验证场景）。
         if len(speakers) < 2:
-            self._conversations.ensure_conversation("group", group_session.id, title=group_session.title)
+            # 单成员群组也要有可读的群组时间线，ref 同样是 group.id。
+            self._conversations.ensure_conversation("group", group.id, title=group_session.title)
             self.event_bus.emit(
                 "group", None, status="created", group_id=group.id, name=group.name,
                 member_agent_ids=members, single_member=True,

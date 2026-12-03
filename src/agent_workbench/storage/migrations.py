@@ -1036,6 +1036,17 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_group_routes_target
             ON group_routes(group_id, target_session_id);
     """),
+    (24, """
+        -- P0：清理 R3-MSG 早期把 GroupSession id 当群组 id 建出的孤儿会话。
+        -- 正确 ref 是 AgentGroup id（grp_*）；gse_* 会话没有任何读取路径。
+        DELETE FROM conversation_messages
+        WHERE conversation_id IN (
+            SELECT id FROM conversations
+            WHERE type='group' AND substr(ref_id, 1, 4) = 'gse_'
+        );
+        DELETE FROM conversations
+        WHERE type='group' AND substr(ref_id, 1, 4) = 'gse_';
+    """),
 ]
 
 
