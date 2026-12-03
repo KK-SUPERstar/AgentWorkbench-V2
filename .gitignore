@@ -24,6 +24,9 @@ tmp/
 .env.*
 !.env.example
 
+# 构建元数据（A12）：由 scripts/build_metadata.py 在打包时生成，不入库
+build-metadata.json
+
 # Acceptance evidence logs are versioned even though logs generally are not.
 !artifacts/acceptance/**/*.log
 

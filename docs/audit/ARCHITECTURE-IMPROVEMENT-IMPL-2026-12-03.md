@@ -13,6 +13,9 @@
 | `10e4a6d` | R2 | A02 持久化执行输入、A05 恢复闸门、A07 重试语义 |
 | `5072842` | R5（第一批） | A12 启动契约坏例：`/system/info` 暴露 owner、去掉非法 `--owner`、失败诊断不再阻塞读 |
 | `12faffa` | R3 | A04 内容证据判重、A06 类型化事件信封、A09 丢帧补快照 |
+| `6f94b82` | R4（部分） | A08 事务事件箱、A10 热路径基线测量 |
+| `ac0af64` | R5 | A11 群组读模型 `GroupReadMixin` 提取 |
+| （本次） | R5 | A12 React 门禁口径 + 构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希） |
 
 ## R1：正确收尾（A01 / A03）
 
@@ -63,9 +66,37 @@
 `python scripts/check_boundaries.py --strict-size`：SQL 11 站点 / 9 指纹；事件 53 / 未登记 0；
 循环依赖 0；路由 171 / 缺口 0 / 豁免 14；规模：service 201、session_worker 484、manager 500 → **PASS**。
 
+## R4（部分）：可靠提交与热路径
+
+- **A08 事务事件箱**：Migration 25 新增 `event_outbox`（`event_id` 唯一，消费者按它去重）与
+  `OutboxRepository`。群组终态在写 group/collab/task/delivery 的同一事务内落 outbox 行；
+  提交后由 `OutboxMixin.drain_outbox()`（`runtime/outbox.py`）认领并 emit，成功再标记 published。
+  进程在"认领后未发布"之间崩溃时，启动阶段 `requeue_publishing()` 退回 pending 重发
+  （只发事件，不触发模型执行）。
+- **A10 先测**：`scripts/measure_hotpath.py` 基线（8 并发 / 400 次写）：
+  event-loop lag p50 223ms / p95 287ms；单次写事务 p50 14.2ms / p95 19.9ms；
+  取消延迟 p95 0.01ms；一次带副作用的工具调用约 6 次同步写事务。
+  结论：同步 SQLite 确在热路径。**有序执行/写队列未做**，不在这轮做半程重构。
+
+## R5：维护与发布
+
+- **A11**：群组读模型（`_group_for_collaboration` / `list_groups` / `get_group` /
+  `group_detail` / `group_progress` / `group_messages` / 旧数据回填与行映射）提取到
+  `runtime/group_read.py::GroupReadMixin`；`group_ops.py` 1948 → 1689 行，只留写路径与接力控制。
+  SQL 指纹随文件迁移，`gate-baseline.json` 同步替换该条（不是新增 SQL 站点）。
+- **A12（门禁口径）**：`scripts/check_feature_parity.py` 现在同时扫描 React（`web/src/**`）
+  与 Flutter（历史兼容证据）；`user_action`/`configuration` 路由可绑定 `web/src/` 页面，
+  零缺口要求不变。本次结果：routes 171 / 缺口 0 / 豁免 14 → PASS。
+- **A12（发布链）**：新增 `scripts/build_metadata.py`，生成 `build-metadata.json`
+  （commit、branch、dirty、migration_version、前端 dist 的 index 哈希与资源清单、
+  `requirements.lock` 哈希）；`/system/info` 读取并返回 `build` 字段，页面诊断可显示加载版本。
+  该文件按构建产物处理（已加入 `.gitignore`，打包时生成）。
+
 ## 本轮未做 / 已知问题
 
 - `tests/integration/test_process_lifecycle_e2e.py::test_shutdown_drains_inflight_turn` 在干净树 `96e9de9`
   上同样挂起（已用 `git stash` 对照验证），属既有缺陷，未在本轮修复。
+- R4 的"有序数据库执行 / 写队列"未做（仅有基线测量）；R5 的仓储按域拆文件、GroupLifecycle /
+  RelayPlanner 进一步拆分未做。
 - 未做真实模型端到端、浏览器截图、强杀恢复与并发压测。
 - 报告第 6 节的"579 passed / 1 skipped"属更早提交，不作为本轮证据。

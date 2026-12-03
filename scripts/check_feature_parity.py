@@ -156,8 +156,11 @@ class Layout:
         self.root = Path(root).resolve()
         self.routers = self.root / "src" / "agent_workbench" / "api" / "routers"
         self.app_file = self.root / "src" / "agent_workbench" / "api" / "app.py"
+        # Flutter 是历史兼容证据（A12）；当前发布界面是 React Web。
         self.flutter = self.root / "frontend" / "lib"
         self.api_client = self.flutter / "core" / "api_client.dart"
+        self.web = self.root / "web" / "src"
+        self.web_endpoints = self.web / "api" / "endpoints.ts"
 
     def rel(self, path: Path) -> str:
         return path.relative_to(self.root).as_posix()
@@ -293,6 +296,90 @@ def scan_flutter(layout: Layout) -> list[Call]:
 METHOD_DECL = re.compile(r"(?:Future|Stream)<.+?>\s+(\w+)\s*\(")
 
 
+TS_CALL_HEAD = re.compile(r"\b(?:api)?(?:get|post|patch|put|delete)\s*\(")
+
+
+def _read_ts_literal(line: str, start: int) -> str | None:
+    """读一个 TS 字符串字面量（单引号 / 双引号 / 反引号）。"""
+    if start >= len(line) or line[start] not in "'\"`":
+        return None
+    quote = line[start]
+    out: list[str] = []
+    i = start + 1
+    while i < len(line):
+        ch = line[i]
+        if ch == "\\" and i + 1 < len(line):
+            out.append(line[i + 1])
+            i += 2
+            continue
+        if ch == quote:
+            return "".join(out)
+        out.append(ch)
+        i += 1
+    return None
+
+
+def ts_literals(text: str) -> list[str]:
+    out: list[str] = []
+    for line in text.splitlines():
+        index = 0
+        while True:
+            positions = [line.find(q, index) for q in "'\"`"]
+            positions = [p for p in positions if p >= 0]
+            if not positions:
+                break
+            start = min(positions)
+            literal = _read_ts_literal(line, start)
+            if literal is None:
+                index = start + 1
+                continue
+            out.append(literal)
+            index = start + len(literal) + 2
+    return out
+
+
+def scan_react(layout: Layout) -> list[Call]:
+    """A12：React Web 是当前发布界面，页面/查询里的路由调用同样算真实入口。"""
+    calls: list[Call] = []
+    if not layout.web.exists():
+        return calls
+    for path in sorted(layout.web.rglob("*.ts*")):
+        if path.name.endswith(".test.ts") or path.name.endswith(".test.tsx"):
+            continue
+        text = path.read_text(encoding="utf-8-sig")
+        rel = layout.rel(path)
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if line.strip().startswith("//"):
+                continue
+            for match in TS_CALL_HEAD.finditer(line):
+                pos = match.end()
+                while pos < len(line) and line[pos] == " ":
+                    pos += 1
+                literal = _read_ts_literal(line, pos)
+                if literal is None or not literal.startswith("/"):
+                    continue
+                calls.append(Call(match.group(0).split("(")[0].upper(), literal, rel, lineno))
+    return calls
+
+
+def scan_web_api_methods(layout: Layout) -> dict[str, tuple[str, str]]:
+    """``web/src/api/endpoints.ts`` 的导出函数 → (verb, normalized path)。"""
+    if not layout.web_endpoints.exists():
+        return {}
+    text = layout.web_endpoints.read_text(encoding="utf-8-sig")
+    out: dict[str, tuple[str, str]] = {}
+    pattern = re.compile(
+        r"export\s+(?:async\s+)?function\s+(\w+)\s*\([^)]*\)[^{]*\{([\s\S]{0,400}?)\n\}",
+    )
+    for match in pattern.finditer(text):
+        name, body = match.group(1), match.group(2)
+        verb_match = re.search(r"\b(get|post|patch|put|delete)\s*\(", body, re.IGNORECASE)
+        path_match = re.search(r"['\"`]([^'\"`]*)['\"`]", body)
+        if verb_match and path_match:
+            out[name] = (verb_match.group(1).upper(), normalize(path_match.group(1)))
+    return out
+
+
 def scan_api_client_methods(layout: Layout) -> dict[str, tuple[str, str]]:
     """``ApiClient`` 方法名 → (verb, normalized path)。
 
@@ -352,7 +439,7 @@ def _route_called_in(text: str, route: Route, api_methods: dict[str, tuple[str, 
         if verb == route.method and template_match(segments(path), route_segs):
             if re.search(rf"\b{re.escape(name)}\s*\(", text):
                 return True
-    for literal in dart_literals(text):
+    for literal in dart_literals(text) + ts_literals(text):
         if not literal.startswith("/"):
             continue
         if template_match(segments(literal), route_segs):
@@ -392,7 +479,8 @@ def _bridge_ok(layout: Layout, route: Route, via: str, api_methods: dict[str, tu
 def evaluate(layout: Layout, manifest_path: Path) -> Report:
     report = Report()
     report.routes = scan_backend(layout)
-    report.calls = scan_flutter(layout)
+    # A12：Flutter 调用是历史兼容证据，React Web 调用是当前发布界面的真实入口。
+    report.calls = scan_flutter(layout) + scan_react(layout)
     manifest = load_manifest(manifest_path)
     if not manifest:
         report.violations.append(f"manifest missing: {manifest_path}")
@@ -405,7 +493,8 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
     }
     report.registered_gap_count = len(registered)
 
-    api_methods = scan_api_client_methods(layout)
+    api_methods = dict(scan_api_client_methods(layout))
+    api_methods.update(scan_web_api_methods(layout))
     text_cache: dict[str, str] = {}
 
     def file_text(rel: str) -> str:
@@ -462,12 +551,16 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
 
         ui = str(entry.get("ui") or "").strip()
         if not ui:
-            report.violations.append(f"{kind} route has no Flutter entry: {route.label} ({route.file}:{route.line})")
+            report.violations.append(f"{kind} route has no UI entry: {route.label} ({route.file}:{route.line})")
             report.missing_routes.append(f"{'-':8s} {kind:12s} {route.label}")
             continue
-        if kind in INTERACTIVE and not ui.startswith("frontend/lib/ui/"):
+        # A12：发布界面是 React Web（web/src/**）；frontend/lib/ui/ 作为历史兼容证据保留。
+        if kind in INTERACTIVE and not (
+            ui.startswith("frontend/lib/ui/") or ui.startswith("web/src/")
+        ):
             report.violations.append(
-                f"{kind} route must bind a page/dialog under frontend/lib/ui/: {route.label} -> {ui}"
+                f"{kind} route must bind a page under web/src/ (or legacy frontend/lib/ui/): "
+                f"{route.label} -> {ui}"
             )
             report.missing_pages.append(f"{route.label} -> {ui} (not a UI file)")
             continue
@@ -528,7 +621,7 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
         if key in declared or call.label in declared:
             continue
         detail = ", ".join(route.label for route in hits) or "no backend route"
-        report.violations.append(f"flutter call not mapped: {key} ({call.file}:{call.line}) -> {detail}")
+        report.violations.append(f"ui call not mapped: {key} ({call.file}:{call.line}) -> {detail}")
 
     for item in dynamic:
         for raw in item.get("routes") or []:
@@ -571,13 +664,13 @@ def evaluate(layout: Layout, manifest_path: Path) -> Report:
 
 def render(report: Report) -> str:
     lines = [
-        f"routes: {len(report.routes)}  flutter calls: {len(report.calls)}  "
+        f"routes: {len(report.routes)}  ui calls: {len(report.calls)}  "
         f"known gaps: {report.known_gap_count} detected / {report.registered_gap_count} registered",
         f"missing routes: {len(report.missing_routes)}  missing pages: {len(report.missing_pages)}  "
         f"missing event consumers: {len(report.missing_events)}  exemptions: {len(report.exemptions)}",
     ]
     for title, items in (
-        ("MISSING ROUTE (no Flutter entry)", report.missing_routes),
+        ("MISSING ROUTE (no UI entry)", report.missing_routes),
         ("MISSING PAGE", report.missing_pages),
         ("MISSING EVENT CONSUMER", report.missing_events),
         ("EXEMPTION", report.exemptions),

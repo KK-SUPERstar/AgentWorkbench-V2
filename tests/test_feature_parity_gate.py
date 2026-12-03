@@ -164,7 +164,7 @@ def test_unclassified_route_fails(tmp_path: Path):
 
 
 def test_interactive_route_without_flutter_entry_fails(tmp_path: Path):
-    """后端加了用户动作、前端没入口：这正是门禁存在的理由。"""
+    """后端加了用户动作、前端没入口：这正是门禁存在的理由（React 或 Flutter 皆算入口）。"""
     root = _copy_tree(tmp_path)
     _inject_route(
         root,
@@ -179,7 +179,7 @@ def test_interactive_route_without_flutter_entry_fails(tmp_path: Path):
     )
     report = _evaluate(root)
     assert not report.passed
-    assert any("no Flutter entry" in item and "parity-action-probe" in item for item in report.violations)
+    assert any("no UI entry" in item and "parity-action-probe" in item for item in report.violations)
 
 
 def test_wrong_http_method_fails(tmp_path: Path):
@@ -226,7 +226,7 @@ def test_interactive_route_must_bind_a_ui_file(tmp_path: Path):
     )
     report = _evaluate(root)
     assert not report.passed
-    assert any("must bind a page/dialog" in item for item in report.violations)
+    assert any("must bind a page under web/src/" in item for item in report.violations)
 
 
 # --------------------------------------------------------------- bypass paths
@@ -440,7 +440,7 @@ def test_dynamic_call_must_be_declared(tmp_path: Path):
     _patch_manifest(root, lambda payload: payload.update({"dynamic_calls": []}))
     report = _evaluate(root)
     assert not report.passed
-    assert any("flutter call not mapped" in item for item in report.violations)
+    assert any("ui call not mapped" in item for item in report.violations)
 
 
 def test_report_lists_exemptions_for_audit():

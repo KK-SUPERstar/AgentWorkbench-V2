@@ -74,7 +74,34 @@ class RuntimeState:
             "ready": self.ready,
             "ws_clients": self.hub.client_count,
             "db_version": self._db_version(),
+            # A12：构建元数据（commit / 迁移版本 / 前端构建 / 依赖哈希），
+            # 用于区分"源码已修"与"线上仍是旧产物"。
+            "build": self._build_metadata(),
         }
+
+    def _build_metadata(self) -> dict[str, Any] | None:
+        """A12：构建元数据只来自显式位置（web dist 或环境变量），缺失就返回 None。"""
+        cached = getattr(self, "_build_cache", None)
+        if cached is not None:
+            return cached or None
+        import json
+
+        candidates = []
+        if self.web_dist:
+            candidates.append(Path(self.web_dist) / "build-metadata.json")
+        env_path = os.environ.get("AGENT_WORKBENCH_BUILD_METADATA", "").strip()
+        if env_path:
+            candidates.append(Path(env_path))
+        for path in candidates:
+            try:
+                if path.is_file():
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    self._build_cache = data
+                    return data
+            except Exception:  # noqa: BLE001 - 元数据缺失不应影响 /system/info
+                continue
+        self._build_cache = {}
+        return None
 
     def _db_version(self) -> int | None:
         try:
