@@ -719,6 +719,15 @@ class TurnRepository:
         )
         return row["session_id"] if row else None
 
+    def last_completed(self, collaboration_id: str) -> Turn | None:
+        """协作里最后一棒成功完成的轮次（恢复锚点，A02 用它取原始输入）。"""
+        row = self.db.query_one(
+            "SELECT * FROM turns WHERE collaboration_id=? AND status=? "
+            "ORDER BY COALESCE(finished_at, created_at) DESC, rowid DESC LIMIT 1",
+            (collaboration_id, "completed"),
+        )
+        return _turn(row) if row else None
+
     def list_by_session(self, session_id: str, limit: int = 100) -> list[Turn]:
         rows = self.db.query(
             "SELECT * FROM turns WHERE session_id=? ORDER BY seq DESC LIMIT ?",
@@ -1911,6 +1920,24 @@ class ExternalEffectRepository:
             "SELECT * FROM external_effects WHERE delivery_id=? ORDER BY created_at", (delivery_id,)
         )
         return [_external_effect(r) for r in rows]
+
+    def count_uncertain(self, session_ids: list[str] | None = None) -> int:
+        """待人工核验的不确定外部副作用数量（A05 恢复闸门）。
+
+        不传 ``session_ids`` 时统计全部；传入时只统计这些会话的条目。
+        """
+        if session_ids:
+            placeholders = ",".join("?" for _ in session_ids)
+            row = self.db.query_one(
+                f"SELECT COUNT(*) AS n FROM external_effects WHERE status='uncertain' "
+                f"AND session_id IN ({placeholders})",
+                tuple(session_ids),
+            )
+        else:
+            row = self.db.query_one(
+                "SELECT COUNT(*) AS n FROM external_effects WHERE status='uncertain'"
+            )
+        return int(row["n"]) if row else 0
 
 
 class TurnErrorRepository:

@@ -28,6 +28,11 @@ from agent_workbench.domain.enums import (
 )
 from agent_workbench.messaging.conversations import ConversationMessage, ConversationStore
 from agent_workbench.providers.errors import is_cancellation
+from agent_workbench.runtime.retry_context import (
+    DEFAULT_BATON_RETRY_LIMIT,
+    RetryContextBuilder,
+    baton_retry_decision,
+)
 from agent_workbench.utils.ids import new_id
 
 
@@ -330,6 +335,15 @@ class GroupOpsMixin:
             store = ConversationStore(self.repo.db)
             self._conversation_store = store
         return store
+
+    @property
+    def _retry_contexts(self) -> RetryContextBuilder:
+        """A02：重试/恢复共用的持久化执行输入构造器（懒建，无额外状态）。"""
+        builder = getattr(self, "_retry_context_builder", None)
+        if builder is None:
+            builder = RetryContextBuilder(self.repo)
+            self._retry_context_builder = builder
+        return builder
 
     # ---- 创建 / 编辑 / 归档 / 删除 ----------------------------------------
     async def create_group(
@@ -1580,17 +1594,23 @@ class GroupOpsMixin:
             self._finish_accepted(group)
             return "stopped:accepted"
 
-        limit = max(0, int(group.retry_limit or 0))
+        # A07：retry_limit=0 表示"不允许整棒重试"（首次失败即结束）；
+        # 未设置（None）时用 DEFAULT_BATON_RETRY_LIMIT。
+        raw_limit = getattr(group, "retry_limit", None)
+        limit = DEFAULT_BATON_RETRY_LIMIT if raw_limit is None else max(0, int(raw_limit or 0))
         used = max(0, int(group.retry_count or 0))
         sender = self.repo.sessions.get(turn.session_id)
         speaker = sender.name if sender else turn.session_id
-        if used >= limit:
+        decision = baton_retry_decision(used=used, limit=limit, cancelled=False)
+        if decision.startswith("stop:"):
             self._append_round_system_message(
                 group,
                 f"{speaker} 连续失败 {used} 次（上限 {limit}），停止接力，请人工处理",
                 kind="retry",
             )
-            self._finish_group(group, "retry_exhausted", status="stopped")
+            self._terminate_group(
+                group, "retry_exhausted", status="stopped", task_status="failed",
+            )
             return "stopped"
 
         group.retry_count = used + 1
@@ -1600,14 +1620,9 @@ class GroupOpsMixin:
             f"{speaker} 本轮执行失败，第 {group.retry_count}/{limit} 次重试",
             kind="retry",
         )
-        error_text = str(exc).strip().splitlines()[0][:300] if str(exc).strip() else "未知错误"
-        body = (
-            f"【群组接力·重试】群组：{group.name}\n"
-            f"群组目标：{group.objective or '（无）'}\n"
-            f"当前轮次：第 {int(group.round_no or 0)} 轮\n"
-            f"你上一次执行失败：{error_text}\n"
-            "请重新完成你这一棒的任务；完成后照常交给你后面的成员。"
-        )
+        # A02：重试正文必须携带失败轮次的原始输入（原文 / 任务修订 / 来源投递 /
+        # 失败 turn / 最近有效交接），与恢复共用同一构造器。
+        body = self._retry_contexts.build(group, row, exc, attempt=group.retry_count).render()
         # 指数退避：给上游限流/瞬时故障留恢复窗口，避免失败即重试的死循环。
         delay = min(
             RETRY_BACKOFF_MAX_S,
@@ -1653,6 +1668,29 @@ class GroupOpsMixin:
         )
         return "retried"
 
+    def _recovery_blocked_reason(self, group, collab) -> str | None:
+        """A05：恢复前的人工核验闸门。
+
+        有待核验的不确定外部副作用、或任务已被标记需要人工恢复时，
+        不得新建一棒——否则会在旧操作未核验时又派新工作，绕开人工核验意图。
+        返回阻塞原因（可展示）；返回 ``None`` 表示可以安全继续。
+        """
+        task = self.repo.tasks.get(group.task_id) if group.task_id else None
+        if task is not None and (task.progress or {}).get("recovery_required"):
+            return "task_recovery_required"
+        uncertain_effects = 0
+        try:
+            uncertain_effects = int(
+                self.repo.external_effects.count_uncertain(
+                    self.repo.groups.member_session_ids(group.id)
+                ) or 0
+            )
+        except Exception:  # noqa: BLE001 - 统计失败不阻断恢复
+            uncertain_effects = 0
+        if uncertain_effects:
+            return "uncertain_external_effect"
+        return None
+
     async def recover_active_groups(self) -> list[str]:
         """启动恢复：active 群组若没有在跑的轮次也没有 pending 投递，重新接上一棒。"""
         recovered: list[str] = []
@@ -1661,6 +1699,14 @@ class GroupOpsMixin:
                 continue
             collab = self.repo.collaborations.get(group.collaboration_id)
             if collab is None or collab.status != CollaborationStatus.RUNNING.value:
+                continue
+            # A05：有待核验项时进入明确等待状态，不新增执行。
+            blocked = self._recovery_blocked_reason(group, collab)
+            if blocked is not None:
+                self.event_bus.emit(
+                    "group", None, status="recover_waiting_manual", group_id=group.id,
+                    reason=blocked,
+                )
                 continue
             members = [m.session_id for m in self.repo.groups.members(group.id) if m.role != "user"]
             if not members:
@@ -1684,13 +1730,16 @@ class GroupOpsMixin:
             causation = f"recover:{group.id}:{int(group.round_no or 0)}:{target}"
             if self._delivery_exists(collab.id, causation):
                 continue
-            body = (
-                f"【群组恢复】群组：{group.name}\n"
-                f"群组目标：{group.objective or '（无）'}\n"
-                f"当前轮次：第 {int(group.round_no or 0)} 轮\n"
-                "上一次执行被进程中断，系统已恢复编排。请从你的职责继续执行；"
-                "如果你不是末位成员，完成后照常交接。\n"
+            # A02：恢复正文与重试共用同一构造器，携带原始输入与最近交接。
+            anchor = self.repo.turns.last_completed(collab.id) if hasattr(self.repo.turns, "last_completed") else None
+            context = self._retry_contexts.build(
+                group, anchor, None, kind="recover",
             )
+            context.continue_instruction = (
+                "上一次执行被进程中断，系统已恢复编排。请从你的职责继续执行；"
+                "如果你不是末位成员，完成后照常交接。"
+            )
+            body = context.render() + "\n"
             delivery, reason = await self.bus.enqueue(
                 collaboration_id=collab.id,
                 sender_session_id="system",
