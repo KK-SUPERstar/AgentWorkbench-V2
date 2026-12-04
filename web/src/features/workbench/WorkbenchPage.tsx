@@ -19,6 +19,8 @@ import { Button } from '../../components/ui/button'
 import { LoadingBlock } from '../../components/ui/spinner'
 import { Composer } from './Composer'
 import { InspectorPanel } from './InspectorPanel'
+import { CanvasPanel } from '../canvas/CanvasPanel'
+import { RightDock } from '../canvas/RightDock'
 import { MessageDetailDialog } from './MessageDetailDialog'
 import { MessageTimeline } from './MessageTimeline'
 
@@ -212,7 +214,13 @@ export function WorkbenchPage() {
         <Composer sessionId={activeId} running={running} />
       </div>
 
-      {inspectorVisible ? <InspectorPanel sessionId={activeId} live={live} /> : null}
+      {inspectorVisible ? (
+        <RightDock
+          sessionId={activeId}
+          inspector={<InspectorPanel sessionId={activeId} live={live} />}
+          canvas={<CanvasPanel sessionId={activeId} />}
+        />
+      ) : null}
 
       <MessageDetailDialog
         message={detailMessage}

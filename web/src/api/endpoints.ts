@@ -102,6 +102,25 @@ export const api = {
     http.get<{ items: TurnError[]; latest: TurnError | null }>(`/sessions/${id}/errors`, { limit }),
   sessionToolCalls: (id: string) => http.get<{ items: ToolCall[] }>(`/sessions/${id}/tool-calls`),
   sessionSignals: (id: string) => http.get<{ items: Json[] }>(`/sessions/${id}/signals`),
+  // ---- canvas（会话右侧代码图谱/业务思维导图，规格 §8）--------------------
+  canvasIndex: (id: string) => http.get<Json>(`/sessions/${id}/canvas/index`),
+  canvasRequestIndex: (id: string, force = false) =>
+    http.post<Json>(`/sessions/${id}/canvas/index`, { force }),
+  canvasDocuments: (id: string) => http.get<{ items: Json[] }>(`/sessions/${id}/canvas/documents`),
+  canvasCreateDocument: (id: string, body: Json) =>
+    http.post<Json>(`/sessions/${id}/canvas/documents`, body),
+  canvasDocument: (id: string, docId: string) =>
+    http.get<Json>(`/sessions/${id}/canvas/documents/${docId}`),
+  canvasPatchDocument: (id: string, docId: string, body: Json) =>
+    http.patch<Json>(`/sessions/${id}/canvas/documents/${docId}`, body),
+  canvasPatchView: (id: string, docId: string, body: Json) =>
+    http.patch<Json>(`/sessions/${id}/canvas/documents/${docId}/view`, body),
+  canvasDeleteDocument: (id: string, docId: string) =>
+    http.del<Json>(`/sessions/${id}/canvas/documents/${docId}`),
+  canvasSource: (id: string, docId: string, nodeId: string) =>
+    http.get<{ path: string; lines: string[]; generation_id: string | null }>(
+      `/sessions/${id}/canvas/documents/${docId}/source/${nodeId}`,
+    ),
   sessionCollaborations: (id: string) =>
     http.get<{ items: Collaboration[] }>(`/sessions/${id}/collaborations`),
 

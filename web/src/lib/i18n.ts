@@ -478,6 +478,10 @@ const zh: Dict = {
   'group.dialog.member.policy.hint': '这里定义的能力只在群组内生效（临时授权，可放大会话权限）；不保存则保持原样。',
   'group.member.role.speaker': '发言者',
   'group.member.role.user': '用户',
+  'canvas.noDocument': '选择或生成一个画布',
+  'canvas.emptyHint': 'AI 生成代码结构/依赖图或业务思维导图后，画布会出现在这里。',
+  'canvas.failed': '画布生成失败（CGC 未安装或不可用）。',
+  'canvas.loading': '画布加载中…',
 
   'topology.title': '协作拓扑',
   'topology.subtitle': '{nodes} 个节点 · {collabs} 条协作 · {edges} 条有向边',
@@ -1349,6 +1353,10 @@ const en: Dict = {
   'group.dialog.member.policy.hint': 'Capabilities defined here apply only inside this group (temporary, may widen session permissions); leave unchanged to keep as is.',
   'group.member.role.speaker': 'Speaker',
   'group.member.role.user': 'User',
+  'canvas.noDocument': 'Pick or generate a canvas',
+  'canvas.emptyHint': 'Once the AI generates a code structure/dependency graph or business mind map, the canvas appears here.',
+  'canvas.failed': 'Canvas failed (CGC not installed or unavailable).',
+  'canvas.loading': 'Loading canvas…',
 
   'topology.title': 'Collaboration topology',
   'topology.subtitle': '{nodes} nodes · {collabs} collaborations · {edges} directed edges',
