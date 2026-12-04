@@ -1,0 +1,17 @@
+# CodeGraphContext 锁定依赖（G0 验证环境，2026-12-04）
+# 独立 venv：%LOCALAPPDATA%\AgentWorkbench\tools\cgc-venv（Python 3.12.16）
+# pip freeze 摘录；完整环境不入 Git。
+codegraphcontext==0.6.13
+FalkorDB==1.2.0
+fastapi==0.165.1
+kuzu==0.11.3
+ladybug==0.19.1
+mcp==1.30.0
+neo4j==6.4.1
+pydantic==2.14.4
+tree-sitter==0.25.2
+tree-sitter-c-sharp==0.24.0
+tree-sitter-language-pack==1.29.0
+
+# 实测数据库后端：falkordb（配置）→ 实际全局嵌入式 Kuzu DB
+# %USERPROFILE%\.codegraphcontext\global\db\kuzudb（非按工作区隔离，见 cgc-compatibility.md B3）
