@@ -39,3 +39,8 @@ class SessionDeps:
     group_handoff: str | None = None
     group_verdict: Callable[[bool, str], Awaitable[dict[str, Any]]] | None = None
     group_is_last_speaker: bool = False
+    # 人工定义的成员分工（26）：本成员在群组内的职责/交付物，非空时注入系统提示。
+    member_intent: str = ""
+    # 群组范围内人工定义的工具执行能力（26）：可放大会话权限（临时、仅群组内），
+    # allow/deny 复用 tool_policy 白名单语义。
+    group_tool_policy: dict[str, Any] | None = None

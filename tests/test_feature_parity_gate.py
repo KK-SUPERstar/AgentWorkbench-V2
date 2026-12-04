@@ -37,9 +37,15 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _copy_tree(tmp_path: Path) -> Path:
-    """只用 API 层与 Flutter 源码做副本：负例不该依赖整个后端数据目录。"""
+    """只用 API 层、Flutter 与 React 源码做副本：负例不该依赖整个后端数据目录。
+
+    A12 之后 React Web 是发布界面，清单里的 ui 条目可能指向 web/src/**，
+    副本必须带上它，否则"文件缺失"会被误判成缺口。
+    """
     shutil.copytree(REPO / "src" / "agent_workbench" / "api", tmp_path / "src" / "agent_workbench" / "api")
     shutil.copytree(REPO / "frontend" / "lib", tmp_path / "frontend" / "lib")
+    if (REPO / "web" / "src").exists():
+        shutil.copytree(REPO / "web" / "src", tmp_path / "web" / "src")
     shutil.copy(MANIFEST, tmp_path / "feature-parity.json")
     return tmp_path
 

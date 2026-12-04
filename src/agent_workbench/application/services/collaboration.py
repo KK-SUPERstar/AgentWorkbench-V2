@@ -269,6 +269,12 @@ class CollaborationService(ServiceBase):
     def set_group_workspace(self, group_id: str, workspace_path: str | None):
         return self.runtime.set_group_workspace(group_id, workspace_path)
 
+    def set_member_policy(self, group_id: str, session_id: str, **kwargs):
+        return self.runtime.set_member_policy(group_id, session_id, **kwargs)
+
+    def set_member_intents(self, group_id: str, intents: dict[str, str]):
+        return self.runtime.set_member_intents(group_id, intents)
+
     async def send_group_message(self, group_id: str, sender_session_id: str, text: str,
                                  mention_session_ids: list[str] | None = None,
                                  client_message_id: str | None = None,

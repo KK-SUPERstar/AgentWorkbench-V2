@@ -18,6 +18,41 @@ import {
 import { Input } from '../../components/ui/input'
 import { Switch } from '../../components/ui/switch'
 
+type MemberRow = {
+  session_id: string
+  name: string
+  role: string
+  intent: string
+  read: boolean
+  write: boolean
+  terminal: boolean
+  dangerous: boolean
+}
+
+/** 群组范围内人工定义的工具执行能力与成员分工（26）。 */
+function memberRows(group: Group): MemberRow[] {
+  const base = group.members ?? []
+  return base
+    .filter((member) => member.role !== 'user')
+    .map((member) => {
+      const policy = member.tool_policy as
+        | { permissions?: Record<string, boolean>; allow?: string[]; deny?: string[] }
+        | null
+        | undefined
+      const permissions = policy?.permissions ?? {}
+      return {
+        session_id: member.session_id,
+        name: member.name || member.session_id,
+        role: member.role,
+        intent: String(member.member_intent ?? ''),
+        read: Boolean(permissions.read),
+        write: Boolean(permissions.write),
+        terminal: Boolean(permissions.terminal),
+        dangerous: Boolean(permissions.dangerous),
+      }
+    })
+}
+
 export function EditGroupDialog({
   group,
   running,
@@ -34,6 +69,7 @@ export function EditGroupDialog({
   const [objective, setObjective] = useState(group.objective ?? '')
   const [maxRounds, setMaxRounds] = useState(String(group.max_rounds ?? 0))
   const [autoRelay, setAutoRelay] = useState(Boolean(group.auto_relay))
+  const [rows, setRows] = useState<MemberRow[]>(() => memberRows(group))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,6 +87,14 @@ export function EditGroupDialog({
         max_rounds: Math.max(0, Number.parseInt(maxRounds, 10) || 0),
         auto_relay: autoRelay,
       })
+      // 26：成员分工（群组目标之外，每成员各自的职责/交付物）
+      const intents: Record<string, string> = {}
+      for (const row of rows) {
+        if (row.intent.trim()) intents[row.session_id] = row.intent.trim()
+      }
+      if (Object.keys(intents).length) {
+        await api.setMemberIntents(group.id, intents)
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: qk.groups }),
         queryClient.invalidateQueries({ queryKey: qk.group(group.id) }),
@@ -58,6 +102,31 @@ export function EditGroupDialog({
       ])
       pushToast({ kind: 'success', title: t('toast.saved') })
       onOpenChange(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 26：保存某成员在群组范围内的工具执行能力（可放大、仅群组内生效）。 */
+  const savePolicy = async (row: MemberRow) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.setMemberPolicy(group.id, row.session_id, {
+        permissions: {
+          read: row.read,
+          write: row.write,
+          terminal: row.terminal,
+          dangerous: row.dangerous,
+        },
+      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.group(group.id) }),
+        queryClient.invalidateQueries({ queryKey: qk.groupProgress(group.id) }),
+      ])
+      pushToast({ kind: 'success', title: t('toast.saved') })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -118,6 +187,75 @@ export function EditGroupDialog({
           {running ? (
             <div className="rounded-md border border-warning/35 bg-warning-dim px-3 py-2 text-[11px] text-fg-muted">
               {t('group.dialog.edit.desc')}
+            </div>
+          ) : null}
+          {/* 26：群组人工定义的成员分工 + 群组范围内的工具执行能力 */}
+          {!running && rows.length > 0 ? (
+            <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+              <span className="text-[11px] font-medium text-fg-muted">
+                {t('group.dialog.member.intent.title')}
+              </span>
+              <div className="flex flex-col gap-3">
+                {rows.map((row) => (
+                  <div key={row.session_id} className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[10px] text-fg-subtle">{row.name}（{t('group.member.role.' + row.role)}）</span>
+                      <Input
+                        value={row.intent}
+                        onChange={(event) =>
+                          setRows((prev) =>
+                            prev.map((item) =>
+                              item.session_id === row.session_id
+                                ? { ...item, intent: event.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        placeholder={t('group.dialog.member.intent.placeholder')}
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {([
+                        ['read', 'read'],
+                        ['write', 'write'],
+                        ['terminal', 'terminal'],
+                        ['dangerous', 'dangerous'],
+                      ] as const).map(([key, label]) => (
+                        <label
+                          key={key}
+                          className="flex items-center gap-1 text-[10px] text-fg-muted"
+                        >
+                          <Switch
+                            checked={row[key]}
+                            onCheckedChange={(checked) =>
+                              setRows((prev) =>
+                                prev.map((item) =>
+                                  item.session_id === row.session_id
+                                    ? { ...item, [key]: checked }
+                                    : item,
+                                ),
+                              )
+                            }
+                            aria-label={t('group.dialog.member.perm.' + label)}
+                          />
+                          {t('group.dialog.member.perm.' + label)}
+                        </label>
+                      ))}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void savePolicy(row)}
+                      >
+                        {t('group.dialog.member.savePolicy')}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[10px] text-fg-subtle">
+                {t('group.dialog.member.policy.hint')}
+              </p>
             </div>
           ) : null}
           {error ? (

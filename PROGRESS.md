@@ -247,6 +247,17 @@
 - 监督会话把本地记录摘要作为用户消息注入，内容正确但呈现方式可进一步收敛。
 - Native Agent（Codex）协议与 Runtime 集成已过：真实握手/账号读取/建线程/停止可用；模型回合已由本机 Codex 真实回合验收（`R5_E2E.md`），`chatgpt.com` 网页登录回调仍未验证；审批目前按会话权限自动裁决并留痕，不是逐次弹窗；Codex 若不发 `thread/tokenUsage/updated`，预算只统计回合与工具调用。
 
+## 群组任务模式统一与人工定义工具执行能力（2026-12-04）
+
+- **任务模式（handoff=task）**：除"人工创建定义"外，其余逻辑与收消息模式相同；**人工定义工作区为必选项**（`create_group` / `create_group_v3` 在 handoff=task 且无 workspace_path 时直接拒绝）。
+- **Migration 26**：`group_member_policy`（群组内人工定义的成员权限 / allow / deny / expires_at）+ `agent_groups.member_intents_json`（人工定义的成员分工）。
+- **权限放大**：群组内可给成员开比会话更高的权限——临时授权、只在群组内生效、**不写回会话表**（`agent_builder._effective_session` 构造临时视图；离开群组后成员仍是原会话权限）。
+- **allow/deny**：复用会话 `tool_policy` 白名单语义，保存时合并去重。
+- **成员分工**：`member_intent` 按成员注入系统提示（群组目标之外的专属职责/交付物）。
+- **API/UI**：`PATCH /groups/{id}/members/{sid}/policy`、`PUT /groups/{id}/member-intents`；React `EditGroupDialog` 增加成员分工输入 + 读/写/终端/危险开关 + 保存能力（中英双语）。
+- **门禁**：`check_feature_parity` 的 web 方法扫描支持对象字面量与泛型；负例副本树同时复制 `web/src`（A12 后 React 是发布界面）。
+- 回归：`tests/test_group_member_policy.py` 9 例；group 相关套件 74 passed；`npm run build` 通过。
+
 ## 下一步
 
 0. **多 Agent 群组会话已交付（2026-12-01）**：见上方群组小节；后续可扩展 R3 Scheduler 发言策略、H4 Task Planner 自动建群、工作组/自动化工作流。

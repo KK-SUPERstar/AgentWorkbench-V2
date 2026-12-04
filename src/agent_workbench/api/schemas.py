@@ -153,6 +153,23 @@ class GroupCreatePayload(BaseModel):
     budget: dict[str, Any] | None = None
 
 
+class GroupMemberPolicyPayload(BaseModel):
+    """群组范围内人工定义的成员工具执行能力（26）。
+
+    permissions 可放大会话权限（临时、仅群组内生效，不写回会话表）；
+    allow/deny 复用 tool_policy 白名单语义；expires_at 到期后自动失效。
+    """
+    permissions: dict[str, bool] = Field(default_factory=dict)
+    allow: list[str] = Field(default_factory=list)
+    deny: list[str] = Field(default_factory=list)
+    expires_at: str | None = None
+
+
+class GroupMemberIntentsPayload(BaseModel):
+    """群组人工定义的成员分工（session_id -> 职责/交付物）。"""
+    intents: dict[str, str] = Field(default_factory=dict)
+
+
 class GroupRoutePayload(BaseModel):
     source_session_id: str
     target_session_id: str

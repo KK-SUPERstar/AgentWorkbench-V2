@@ -54,6 +54,7 @@ class GroupReadMixin:
         group = self.repo.groups.get(group_id)
         if group is None:
             return None
+        member_intents = self.repo.groups.member_intents(group_id)
         members = []
         for member in self.repo.groups.members(group_id):
             session = self.repo.sessions.get(member.session_id)
@@ -68,6 +69,9 @@ class GroupReadMixin:
                 "connection_state": session.connection_state if session else "offline",
                 "model_display_name": session.model_display_name if session else "",
                 "workspace_path": session.workspace_path if session else None,
+                # 人工定义的成员分工 + 群组范围内可用的工具执行能力。
+                "member_intent": member_intents.get(member.session_id, ""),
+                "tool_policy": self.repo.groups.get_member_policy(group_id, member.session_id),
             })
         group_sessions = [
             {

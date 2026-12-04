@@ -363,11 +363,12 @@ def scan_react(layout: Layout) -> list[Call]:
 
 
 def scan_web_api_methods(layout: Layout) -> dict[str, tuple[str, str]]:
-    """``web/src/api/endpoints.ts`` 的导出函数 → (verb, normalized path)。"""
+    """``web/src/api/endpoints.ts`` 的导出函数/对象方法 → (verb, normalized path)。"""
     if not layout.web_endpoints.exists():
         return {}
     text = layout.web_endpoints.read_text(encoding="utf-8-sig")
     out: dict[str, tuple[str, str]] = {}
+    # export function name(...) { ... http.verb('path') ... }
     pattern = re.compile(
         r"export\s+(?:async\s+)?function\s+(\w+)\s*\([^)]*\)[^{]*\{([\s\S]{0,400}?)\n\}",
     )
@@ -377,6 +378,14 @@ def scan_web_api_methods(layout: Layout) -> dict[str, tuple[str, str]]:
         path_match = re.search(r"['\"`]([^'\"`]*)['\"`]", body)
         if verb_match and path_match:
             out[name] = (verb_match.group(1).upper(), normalize(path_match.group(1)))
+    # 对象字面量方法：name: (args) => http.verb<T>(...'path'...)（泛型里可能含 >，用 [^()\n]* 跳过）
+    arrow = re.compile(
+        r"\b(\w+):\s*(?:async\s*)?\([^)]*\)\s*=>\s*http\.(get|post|patch|put|delete)[^()\n]*\s*\(\s*['\"`]([^'\"`]*)['\"`]",
+    )
+    for match in arrow.finditer(text):
+        name, verb, path = match.group(1), match.group(2).upper(), match.group(3)
+        if name not in out:
+            out[name] = (verb, normalize(path))
     return out
 
 

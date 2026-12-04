@@ -8,6 +8,11 @@ from __future__ import annotations
 
 import pytest
 
+import tempfile
+
+# 26：任务模式（handoff=task）必须有人工定义的工作区；测试用临时目录。
+_GROUP_TEST_WS = tempfile.mkdtemp(prefix="aw-group-test-")
+
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
@@ -60,7 +65,7 @@ async def _make_group(repo, manager, *, name="接力群", objective="把关键�
     return await manager.create_group(
         name=name, objective=objective,
         member_session_ids=list(members), roles=roles or {"s_user": "user"},
-        max_rounds=max_rounds, budget=budget, handoff=handoff,
+        max_rounds=max_rounds, budget=budget, handoff=handoff, workspace_path=_GROUP_TEST_WS,
     )
 
 

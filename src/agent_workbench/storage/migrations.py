@@ -1069,6 +1069,23 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX IF NOT EXISTS idx_event_outbox_event
             ON event_outbox(event_id);
     """),
+    (26, """
+        -- 群组工具执行能力：人工为每个成员定义在群组范围内可用的操作。
+        -- 权限可与会话权限"放大"（临时授权，仅在群组内生效，不写回会话表）；
+        -- allow/deny 复用会话 tool_policy 的工具白名单语义；expires_at 到期自动失效。
+        CREATE TABLE IF NOT EXISTS group_member_policy (
+            group_id TEXT NOT NULL REFERENCES agent_groups(id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL,
+            permissions_json TEXT NOT NULL DEFAULT '{}',
+            allow_json TEXT NOT NULL DEFAULT '[]',
+            deny_json TEXT NOT NULL DEFAULT '[]',
+            expires_at TEXT,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, session_id)
+        );
+        -- 人工定义的成员分工（群组目标之外，每个成员各自的职责/交付物）。
+        ALTER TABLE agent_groups ADD COLUMN member_intents_json TEXT NOT NULL DEFAULT '{}';
+    """),
 ]
 
 

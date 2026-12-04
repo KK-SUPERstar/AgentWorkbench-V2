@@ -134,6 +134,15 @@ export const api = {
     http.post<Group>(`/groups/${id}/speak-order`, { ordered_session_ids: ordered }),
   groupWorkspace: (id: string, path: string | null) =>
     http.post<Group>(`/groups/${id}/workspace`, { workspace_path: path }),
+  // 26：群组范围内人工定义成员工具执行能力（可放大、仅群组内生效）
+  setMemberPolicy: (
+    id: string,
+    sessionId: string,
+    body: { permissions?: Record<string, boolean>; allow?: string[]; deny?: string[]; expires_at?: string },
+  ) => http.patch<Json>(`/groups/${id}/members/${sessionId}/policy`, body),
+  // 26：群组人工定义的成员分工（群组目标之外，每成员各自的职责/交付物）
+  setMemberIntents: (id: string, intents: Record<string, string>) =>
+    http.put<{ group_id: string; member_intents: Record<string, string> }>(`/groups/${id}/member-intents`, { intents }),
   groupMessages: (id: string, limit = 500) =>
     http.get<{ items: Json[] }>(`/groups/${id}/messages`, { limit }),
   sendGroupMessage: (

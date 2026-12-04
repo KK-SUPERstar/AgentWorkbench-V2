@@ -15,6 +15,11 @@ from __future__ import annotations
 
 import pytest
 
+import tempfile
+
+# 26：任务模式（handoff=task）必须有人工定义的工作区；测试用临时目录。
+_GROUP_TEST_WS = tempfile.mkdtemp(prefix="aw-group-test-")
+
 from agent_workbench.domain.entities import ExternalEffect, ModelConfig, Session
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
@@ -71,7 +76,7 @@ async def _make_group(repo, manager, **kwargs):
     params = dict(
         name="连续性群", objective="把任务原意传下去",
         member_session_ids=["s_user", "s_a", "s_b"], roles={"s_user": "user"},
-        handoff="task",
+        handoff="task", workspace_path=_GROUP_TEST_WS,
     )
     params.update(kwargs)
     return await manager.create_group(**params)

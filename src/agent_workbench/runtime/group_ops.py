@@ -108,6 +108,10 @@ class GroupOpsMixin(GroupReadMixin):
             raise ValueError("群组至少需要两个成员（含用户）")
         if not name.strip():
             raise ValueError("群组名称不能为空")
+        # 任务模式（消息当任务执行）必须有人工定义的工作区：收消息模式只需聊天，
+        # 任务模式要真正读写文件/执行命令，没有工作区就无法干活。
+        if handoff == "task" and not str(workspace_path or "").strip():
+            raise ValueError("任务模式（handoff=task）必须指定群组工作区")
         sessions: dict[str, Any] = {}
         for session_id in members:
             session = self.repo.sessions.get(session_id)
@@ -200,6 +204,9 @@ class GroupOpsMixin(GroupReadMixin):
             raise ValueError("群组至少需要一个 Agent 成员")
         if not name.strip():
             raise ValueError("群组名称不能为空")
+        # 任务模式必须有人工定义的工作区（与 create_group 同一规则）。
+        if handoff == "task" and not str(workspace_path or "").strip():
+            raise ValueError("任务模式（handoff=task）必须指定群组工作区")
         agents: dict[str, Any] = {}
         for agent_id in members:
             agent = self.repo.agents.get(agent_id)
@@ -326,6 +333,53 @@ class GroupOpsMixin(GroupReadMixin):
 
     def _is_user_role(self, session_id: str, role_map: dict[str, str]) -> bool:
         return role_map.get(session_id) == "user"
+
+    def set_member_policy(
+        self,
+        group_id: str,
+        session_id: str,
+        *,
+        permissions: dict[str, bool] | None = None,
+        allow: list[str] | None = None,
+        deny: list[str] | None = None,
+        expires_at: str | None = None,
+    ) -> dict[str, Any]:
+        """26：群组范围内人工定义某成员的工具执行能力。
+
+        权限可"放大"会话权限（临时、仅群组内生效，不写回会话表）；
+        allow/deny 复用 tool_policy 白名单语义；expires_at 到期后自动失效。
+        """
+        group = self.repo.groups.get(group_id)
+        if group is None:
+            raise KeyError("群组不存在")
+        if session_id not in self.repo.groups.member_session_ids(group_id):
+            raise ValueError("成员不属于该群组")
+        self.repo.groups.set_member_policy(
+            group_id, session_id,
+            permissions=permissions, allow=allow, deny=deny, expires_at=expires_at,
+        )
+        self.event_bus.emit(
+            "group", None, status="member_policy_updated", group_id=group_id,
+            member_session_id=session_id,
+        )
+        return self.repo.groups.get_member_policy(group_id, session_id) or {}
+
+    def set_member_intents(self, group_id: str, intents: dict[str, str]) -> dict[str, str]:
+        """26：群组人工定义的成员分工（群组目标之外，每成员各自的职责/交付物）。"""
+        group = self.repo.groups.get(group_id)
+        if group is None:
+            raise KeyError("群组不存在")
+        member_ids = set(self.repo.groups.member_session_ids(group_id))
+        unknown = set(intents) - member_ids
+        if unknown:
+            raise ValueError(f"成员不属于该群组：{sorted(unknown)}")
+        cleaned = {sid: text.strip()[:4000] for sid, text in intents.items() if text and text.strip()}
+        self.repo.groups.set_member_intents(group_id, cleaned)
+        self.event_bus.emit(
+            "group", None, status="member_intents_updated", group_id=group_id,
+            count=len(cleaned),
+        )
+        return cleaned
 
     def update_group(self, group_id: str, *, name: str | None = None, objective: str | None = None,
                      speak_policy: str | None = None, max_rounds: int | None = None,

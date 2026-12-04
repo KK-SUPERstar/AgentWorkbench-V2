@@ -3195,6 +3195,85 @@ class AgentGroupRepository:
             "cancelled_delivery_ids": cancelled,
         }
 
+    def get_member_policy(self, group_id: str, session_id: str) -> dict[str, Any] | None:
+        """群组范围内人工定义的成员工具执行能力（26）。"""
+        row = self.db.query_one(
+            "SELECT permissions_json, allow_json, deny_json, expires_at FROM group_member_policy "
+            "WHERE group_id=? AND session_id=?",
+            (group_id, session_id),
+        )
+        if row is None:
+            return None
+        return {
+            "permissions": _loads(row["permissions_json"], {}),
+            "allow": _loads(row["allow_json"], []),
+            "deny": _loads(row["deny_json"], []),
+            "expires_at": row["expires_at"],
+        }
+
+    def set_member_policy(
+        self,
+        group_id: str,
+        session_id: str,
+        *,
+        permissions: dict[str, Any] | None = None,
+        allow: list[str] | None = None,
+        deny: list[str] | None = None,
+        expires_at: str | None = None,
+    ) -> None:
+        current = self.get_member_policy(group_id, session_id) or {}
+        merged_perms = dict(current.get("permissions") or {})
+        if permissions is not None:
+            merged_perms.update({str(k): bool(v) for k, v in permissions.items()})
+        # allow/deny 是白名单语义：保存时合并去重，不是覆盖。
+        base_allow = [str(item) for item in (current.get("allow") or [])]
+        base_deny = [str(item) for item in (current.get("deny") or [])]
+        for item in (allow or []):
+            value = str(item)
+            if value not in base_allow:
+                base_allow.append(value)
+        for item in (deny or []):
+            value = str(item)
+            if value not in base_deny:
+                base_deny.append(value)
+        merged_allow, merged_deny = base_allow, base_deny
+        now = utc_now()
+        self.db.run_transaction(
+            lambda conn: conn.execute(
+                """
+                INSERT INTO group_member_policy(
+                    group_id, session_id, permissions_json, allow_json, deny_json, expires_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT(group_id, session_id) DO UPDATE SET
+                    permissions_json=excluded.permissions_json,
+                    allow_json=excluded.allow_json, deny_json=excluded.deny_json,
+                    expires_at=excluded.expires_at, updated_at=excluded.updated_at
+                """,
+                (
+                    group_id, session_id,
+                    _dumps(merged_perms), _dumps(merged_allow), _dumps(merged_deny),
+                    expires_at, now,
+                ),
+            )
+        )
+
+    def member_intents(self, group_id: str) -> dict[str, str]:
+        """人工定义的成员分工（26）。"""
+        row = self.db.query_one(
+            "SELECT member_intents_json FROM agent_groups WHERE id=?", (group_id,)
+        )
+        if row is None:
+            return {}
+        return _loads(row["member_intents_json"], {}) if "member_intents_json" in row.keys() else {}
+
+    def set_member_intents(self, group_id: str, intents: dict[str, str]) -> None:
+        self.db.run_transaction(
+            lambda conn: conn.execute(
+                "UPDATE agent_groups SET member_intents_json=?, updated_at=? WHERE id=?",
+                (_dumps({str(k): str(v) for k, v in intents.items()}), utc_now(), group_id),
+            )
+        )
+
     def delete(self, group_id: str) -> None:
         with self.db.transaction() as conn:
             conn.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))

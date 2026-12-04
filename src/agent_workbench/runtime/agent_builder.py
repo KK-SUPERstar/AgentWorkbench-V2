@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import WindowsWorkspace
@@ -18,6 +19,36 @@ def _read_tools() -> list[str]:
     return ["read_file", "list_files", "search_files"]
 
 
+class _EffectiveSession:
+    """只带"群组范围内生效"后的权限与工具策略的轻量会话视图。"""
+
+    def __init__(self, session: Session, permissions: dict[str, bool], tool_policy: dict[str, Any]):
+        self.id = session.id
+        self.name = session.name
+        self.workspace_path = session.workspace_path
+        self.system_prompt = session.system_prompt
+        self.adapter_type = session.adapter_type
+        self.permissions = permissions
+        self.tool_policy = tool_policy
+
+
+def _effective_session(session: Session, deps: SessionDeps) -> _EffectiveSession:
+    """群组范围内人工定义的工具执行能力（26）。
+
+    权限可以"放大"会话权限——但只在群组内生效、不写回会话表，是临时授权；
+    allow/deny 复用 tool_policy 白名单语义。离开群组后成员仍是原来的会话权限。
+    """
+    permissions = dict(session.permissions)
+    tool_policy = dict(getattr(session, "tool_policy", None) or {})
+    policy = getattr(deps, "group_tool_policy", None)
+    if policy:
+        for key, value in (policy.get("permissions") or {}).items():
+            permissions[str(key)] = bool(value)
+        tool_policy.setdefault("allow", []).extend(str(item) for item in (policy.get("allow") or []))
+        tool_policy.setdefault("deny", []).extend(str(item) for item in (policy.get("deny") or []))
+    return _EffectiveSession(session, permissions, tool_policy)
+
+
 def build_agent(
     session: Session,
     model_config: ModelConfig,
@@ -27,6 +58,8 @@ def build_agent(
     model = build_model(model_config, api_key)
     capabilities = []
 
+    # 26：群组范围内人工定义的工具执行能力（可放大会话权限，仅群组内生效）。
+    session = _effective_session(session, deps)
     workspace = Path(session.workspace_path).expanduser() if session.workspace_path else None
     if workspace is not None:
         capabilities.append(WindowsWorkspace(str(workspace)))
@@ -133,6 +166,15 @@ def build_agent(
         )
     if session.system_prompt.strip():
         instructions += "\nSession-specific instructions:\n" + session.system_prompt.strip() + "\n"
+    # 26：人工定义的成员分工（群组目标之外，本成员自己的职责/交付物）。
+    if getattr(deps, "member_intent", "").strip():
+        instructions += (
+            "\n<member-intent>\n"
+            "群组人工为你定义的职责/交付物（群组目标之外的分工）：\n"
+            f"{deps.member_intent.strip()}\n"
+            "这是你在本群组内的专属任务说明；与群组目标和当前消息冲突时，以当前消息为准。\n"
+            "</member-intent>\n"
+        )
     if deps.group_handoff == "message":
         # 放在会话自定义提示之后：message 是用户显式选择的产品模式，必须压住
         # 编码 Agent 常见的“先检查 workspace/git”惯性，避免闲聊被改造成验收任务。

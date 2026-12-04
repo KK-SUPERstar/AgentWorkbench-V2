@@ -14,6 +14,11 @@ from __future__ import annotations
 
 import pytest
 
+import tempfile
+
+# 26：任务模式（handoff=task）必须有人工定义的工作区；测试用临时目录。
+_GROUP_TEST_WS = tempfile.mkdtemp(prefix="aw-group-test-")
+
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
@@ -81,7 +86,7 @@ async def test_group_terminal_event_is_committed_with_state(tmp_path):
         group = await manager.create_group(
             name="事件箱群", objective="验证 outbox",
             member_session_ids=["s_user", "s_a", "s_b"],
-            roles={"s_user": "user"}, handoff="task",
+            roles={"s_user": "user"}, handoff="task", workspace_path=_GROUP_TEST_WS,
         )
         manager.stop_group(group.id)
 
@@ -104,7 +109,7 @@ async def test_outbox_republishes_after_crash_between_claim_and_publish(tmp_path
         group = await manager.create_group(
             name="补发群", objective="验证补发",
             member_session_ids=["s_user", "s_a", "s_b"],
-            roles={"s_user": "user"}, handoff="task",
+            roles={"s_user": "user"}, handoff="task", workspace_path=_GROUP_TEST_WS,
         )
         # 手工造一条"已认领未发布"的行，模拟分发前崩溃。
         repo.db.execute(

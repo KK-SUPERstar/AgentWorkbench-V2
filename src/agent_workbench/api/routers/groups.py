@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, Query
 from agent_workbench.api.deps import get_log, get_service
 from agent_workbench.api.schemas import (
     GroupCreatePayload,
+    GroupMemberIntentsPayload,
     GroupMemberPayload,
+    GroupMemberPolicyPayload,
     GroupMessagePayload,
     GroupReorderPayload,
     GroupUpdatePayload,
@@ -114,6 +116,41 @@ async def add_member(group_id: str, payload: GroupMemberPayload, service: AppSer
     service.add_member(group_id, payload.session_id, payload.role)
     log.write("agent", "group_member_added", group_id=group_id, session_id=payload.session_id)
     return service.group_detail(group_id)
+
+
+@router.patch("/groups/{group_id}/members/{session_id}/policy")
+async def set_member_policy(
+    group_id: str,
+    session_id: str,
+    payload: GroupMemberPolicyPayload,
+    service: AppService = Depends(get_service),
+    log=Depends(get_log),
+) -> dict:
+    """26：群组范围内人工定义某成员的工具执行能力（可放大、仅群组内生效）。"""
+    result = service.set_member_policy(
+        group_id, session_id,
+        permissions=payload.permissions, allow=payload.allow,
+        deny=payload.deny, expires_at=payload.expires_at,
+    )
+    log.write(
+        "agent", "group_member_policy_updated", group_id=group_id,
+        session_id=session_id, permissions=payload.permissions,
+        allow=payload.allow, deny=payload.deny,
+    )
+    return result
+
+
+@router.put("/groups/{group_id}/member-intents")
+async def set_member_intents(
+    group_id: str,
+    payload: GroupMemberIntentsPayload,
+    service: AppService = Depends(get_service),
+    log=Depends(get_log),
+) -> dict:
+    """26：群组人工定义的成员分工（群组目标之外，每成员各自的职责/交付物）。"""
+    result = service.set_member_intents(group_id, payload.intents)
+    log.write("agent", "group_member_intents_updated", group_id=group_id, count=len(result))
+    return {"group_id": group_id, "member_intents": result}
 
 
 @router.delete("/groups/{group_id}/members/{session_id}")

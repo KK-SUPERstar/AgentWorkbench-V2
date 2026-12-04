@@ -1093,6 +1093,20 @@
    "forced_kind_reason": "Web 前端工作区选择器只读目录浏览",
    "owner": "web",
    "reason": "仅列子目录，拒绝相对/UNC/设备路径"
+  },
+  {
+   "method": "PATCH",
+   "path": "/groups/{}/members/{}/policy",
+   "kind": "configuration",
+   "ui": "web/src/features/groups/EditGroupDialog.tsx",
+   "via": "setMemberPolicy"
+  },
+  {
+   "method": "PUT",
+   "path": "/groups/{}/member-intents",
+   "kind": "configuration",
+   "ui": "web/src/features/groups/EditGroupDialog.tsx",
+   "via": "setMemberIntents"
   }
  ],
  "exemptions": [],

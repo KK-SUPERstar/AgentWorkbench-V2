@@ -16,6 +16,11 @@ import asyncio
 
 import pytest
 
+import tempfile
+
+# 26：任务模式（handoff=task）必须有人工定义的工作区；测试用临时目录。
+_GROUP_TEST_WS = tempfile.mkdtemp(prefix="aw-group-test-")
+
 from agent_workbench.domain.entities import ModelConfig, Session
 from agent_workbench.runtime.conversation import ConversationManager
 from agent_workbench.runtime.events import EventBus
@@ -69,7 +74,7 @@ async def _make_group(repo, manager, *, members=("s_user", "s_a", "s_b"), max_ro
     return await manager.create_group(
         name="收尾群", objective="验证终态跨表一致",
         member_session_ids=list(members), roles={"s_user": "user"},
-        max_rounds=max_rounds, handoff="task",
+        max_rounds=max_rounds, handoff="task", workspace_path=_GROUP_TEST_WS,
     )
 
 

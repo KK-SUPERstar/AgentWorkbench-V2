@@ -248,6 +248,12 @@ class ExecutionPipeline:
                 return self.manager.record_group_verdict(group.id, session.id, accepted, reason)
 
             group_verdict = _report
+        # 26：群组范围内人工定义的工具执行能力（可放大、仅群组内生效）与成员分工。
+        group_tool_policy = None
+        member_intent = ""
+        if group is not None:
+            group_tool_policy = self.repo.groups.get_member_policy(group.id, session.id)
+            member_intent = (self.repo.groups.member_intents(group.id).get(session.id) or "")
 
         deps = SessionDeps(
             session_id=session.id,
@@ -269,6 +275,8 @@ class ExecutionPipeline:
             group_handoff=group.handoff if group is not None else None,
             group_verdict=group_verdict,
             group_is_last_speaker=group_is_last_speaker,
+            member_intent=member_intent,
+            group_tool_policy=group_tool_policy,
         )
         host._read_advice_seen = set()
         conversation = (
