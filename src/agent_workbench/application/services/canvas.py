@@ -94,6 +94,10 @@ class CanvasService:
         }
 
     async def request_index(self, session_id: str, *, force: bool = False) -> dict[str, Any]:
+        """R4 完整状态机：queued→snapshotting→indexing→validating→ready（原子发布）。
+
+        索引失败/取消/崩溃进入终态；旧 active 保持可读；空工作区明确 EMPTY。
+        """
         info = self._require(session_id)
         ws_id = str(info.get("workspace_id") or "")
         active = self.repo.active_generation(ws_id)
@@ -102,15 +106,16 @@ class CanvasService:
         if self.provider is None:
             raise ProviderUnavailable("CGC 未安装或未配置（503 CGC_UNAVAILABLE）")
         root = Path(str(info["workspace_root"])).resolve()
-        manifest_hash = self._manifest_hash(root)
         repo = self.repo
         repo.upsert_workspace(ws_id, str(root))
+        manifest_hash = self._manifest_hash(root)
         generation_id = repo.create_generation(
             ws_id, manifest_hash, "cgc-0.6.13", "falkordb",
             str(self._store_dir(ws_id, "db")),
         )
         job_id = repo.create_job(ws_id, generation_id, str(info["conversation_id"]))
-        provider_job_id = ""
+        repo.update_job(job_id, "snapshotting")
+        repo.update_job(job_id, "indexing")
         try:
             spec = IndexGenerationSpec(
                 workspace_id=ws_id, generation_id=generation_id,
@@ -118,13 +123,88 @@ class CanvasService:
                 manifest_hash=manifest_hash,
             )
             provider_info = await self.provider.start(spec)
-            provider_job_id = provider_info.provider_job_id
         except Exception as exc:  # noqa: BLE001
             repo.update_job(job_id, "failed", error=str(exc))
             repo.finish_generation(generation_id, "failed")
+            self.event_bus.emit(
+            "codegraph.index.finished", None,
+            workspace_id=ws_id, job_id=job_id, status="failed",
+        )
             raise
-        repo.update_job(job_id, "queued", provider_job_id=provider_job_id)
-        return {"job_id": job_id, "generation_id": generation_id, "state": "queued"}
+        # validating：真实事实读回 + AW 完整性校验（不发布无事实代）
+        try:
+            snapshot = await self.provider.project({
+                "generation_id": generation_id, "workspace_id": ws_id,
+                "mode": "structure", "limit": 100,
+            })
+            from agent_workbench.codegraph.integrity import verify_readback
+
+            facts = {
+                "files": [n for n in snapshot.nodes if n.get("kind") == "file"],
+                "functions": [n for n in snapshot.nodes if n.get("kind") == "function"],
+                "classes": [n for n in snapshot.nodes if n.get("kind") == "class"],
+                "calls": [{"src": e.get("source", "")[-12:], "dst": e.get("target", "")[-12:]}
+                         for e in snapshot.edges if e.get("kind") == "calls"],
+            }
+            manifest = self._manifest(root)
+            evidence = verify_readback(
+                manifest=manifest, snapshot_root=root, facts=facts,
+                expected_symbols=[], expected_calls=[],
+            )
+        except Exception as exc:  # noqa: BLE001 - INDEX_INCOMPLETE
+            repo.update_job(job_id, "failed", error=f"INDEX_INCOMPLETE: {exc}")
+            repo.finish_generation(generation_id, "failed")
+            self.event_bus.emit(
+                "codegraph.index.finished", None,
+                workspace_id=ws_id, job_id=job_id, status="failed",
+            )
+            raise RuntimeError(f"INDEX_INCOMPLETE: {exc}") from exc
+        repo.update_job(job_id, "validating",
+                        progress={"indexed_files": evidence.get("indexed_files")})
+        if evidence.get("verdict") == "empty":
+            repo.update_job(job_id, "ready", progress={"verdict": "empty"})
+            return {"job_id": job_id, "generation_id": generation_id,
+                    "state": "ready", "coverage": evidence}
+        # 原子发布：job=ready、generation=ready、active=new 同一事务
+        if not repo.publish_generation(ws_id, generation_id, job_id):
+            repo.update_job(job_id, "failed", error="atomic publish lost")
+            raise RuntimeError("原子发布失败")
+        self.event_bus.emit(
+            "codegraph.index.finished", None,
+            workspace_id=ws_id, job_id=job_id, status="ready",
+            generation_id=generation_id,
+        )
+        return {
+            "job_id": job_id, "generation_id": generation_id, "state": "ready",
+            "coverage": evidence,
+        }
+
+    def cancel_index(self, session_id: str, job_id: str) -> dict[str, Any]:
+        """R4 取消：非终态作业可取消；终态返回 conflict。"""
+        info = self._require(session_id)
+        job = self.repo.get_job(job_id)
+        if not job or job["workspace_id"] != str(info.get("workspace_id") or ""):
+            raise KeyError("作业不存在或跨工作区")
+        if job["state"] in ("ready", "failed", "cancelled", "interrupted"):
+            return {"ok": False, "code": "INDEX_ALREADY_TERMINAL", "state": job["state"]}
+        self.repo.update_job(job_id, "cancelled")
+        self.event_bus.emit(
+            "codegraph.index.finished", None,
+            workspace_id=job["workspace_id"], job_id=job_id, status="cancelled",
+        )
+        return {"ok": True, "state": "cancelled"}
+
+    def recover_interrupted(self) -> int:
+        """R4 重启恢复：非终态作业标 interrupted（不伪造 ready）。"""
+        jobs = self.repo.list_unfinished_jobs()
+        for job in jobs:
+            self.repo.mark_job_interrupted(job["id"])
+        return len(jobs)
+
+    def _manifest(self, root: Path) -> dict[str, Any]:
+        from agent_workbench.codegraph.snapshot import build_manifest
+
+        return build_manifest(root)
 
     def _manifest_hash(self, root: Path) -> str:
         from agent_workbench.codegraph.snapshot import build_manifest
@@ -161,6 +241,17 @@ class CanvasService:
         if self.provider is None:
             self.repo.update_document(doc["id"], status="failed")
             raise ProviderUnavailable("CGC 未安装或未配置（503 CGC_UNAVAILABLE）")
+        # stale：active generation 的 manifest 与当前工作树不一致 → 明确标 stale，不投影旧代。
+        root_now = Path(str(info["workspace_root"])).resolve()
+        active = self.repo.active_generation(ws_id)
+        if active and active.get("manifest_hash") and \
+                active["manifest_hash"] != self._manifest_hash(root_now):
+            self.repo.update_document(doc["id"], status="stale")
+            return {
+                "id": doc["id"], "kind": kind, "title": doc["title"],
+                "status": "stale", "revision": doc["revision"],
+                "reason": "INDEX_STALE：工作区已变更，请刷新索引",
+            }
         if job_id:
             job = self.repo.get_job(job_id)
             if not job or job["workspace_id"] != ws_id:

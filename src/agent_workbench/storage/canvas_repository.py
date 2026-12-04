@@ -22,17 +22,27 @@ class CanvasRepository:
 
     def upsert_workspace(self, workspace_id: str, canonical_root: str) -> None:
         now = utc_now()
-        self.db.run_transaction(
-            lambda conn: conn.execute(
-                """
-                INSERT INTO codegraph_workspaces(workspace_id, canonical_root, created_at, updated_at)
-                VALUES (?,?,?,?)
-                ON CONFLICT(workspace_id) DO UPDATE SET
-                    canonical_root=excluded.canonical_root, updated_at=excluded.updated_at
-                """,
-                (workspace_id, canonical_root, now, now),
+        if self.db.execute_count(
+            "UPDATE codegraph_workspaces SET canonical_root=?, updated_at=? "
+            "WHERE workspace_id=?",
+            (canonical_root, now, workspace_id),
+        ):
+            return
+        try:
+            self.db.run_transaction(
+                lambda conn: conn.execute(
+                    """
+                    INSERT INTO codegraph_workspaces(workspace_id, canonical_root, created_at, updated_at)
+                    VALUES (?,?,?,?)
+                    """,
+                    (workspace_id, canonical_root, now, now),
+                )
             )
-        )
+        except Exception:  # noqa: BLE001 - canonical_root 唯一冲突 = 已存在
+            self.db.execute(
+                "UPDATE codegraph_workspaces SET updated_at=? WHERE workspace_id=?",
+                (now, workspace_id),
+            )
 
     def get_workspace(self, workspace_id: str) -> dict[str, Any] | None:
         row = self.db.query_one(
@@ -49,6 +59,57 @@ class CanvasRepository:
             )
         )
 
+    def publish_generation(self, workspace_id: str, generation_id: str, job_id: str) -> bool:
+        """R4：原子发布（规格 §8.3）——同一事务内 job=ready、generation=ready、
+        active_generation=new。任一失败整体回滚，不发 ready。"""
+        now = utc_now()
+
+        def _tx(conn):
+            cur = conn.execute(
+                "UPDATE codegraph_generations SET state='ready', completed_at=? WHERE id=?",
+                (now, generation_id),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("generation 不存在")
+            cur = conn.execute(
+                "UPDATE codegraph_workspaces SET active_generation_id=?, updated_at=? "
+                "WHERE workspace_id=?",
+                (generation_id, now, workspace_id),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("workspace 不存在")
+            cur = conn.execute(
+                "UPDATE codegraph_jobs SET state='ready', updated_at=? WHERE id=?",
+                (now, job_id),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("job 不存在")
+            return True
+        return self.db.run_transaction(_tx)
+
+    def list_unfinished_jobs(self, workspace_id: str | None = None) -> list[dict[str, Any]]:
+        """R4 重启恢复：扫描非终态作业（queued/snapshotting/indexing/validating）。"""
+        if workspace_id:
+            rows = self.db.query(
+                "SELECT * FROM codegraph_jobs WHERE workspace_id=? AND state IN "
+                "('queued','snapshotting','indexing','validating')",
+                (workspace_id,),
+            )
+        else:
+            rows = self.db.query(
+                "SELECT * FROM codegraph_jobs WHERE state IN "
+                "('queued','snapshotting','indexing','validating')",
+            )
+        return [dict(row) for row in rows]
+
+    def mark_job_interrupted(self, job_id: str) -> None:
+        self.db.run_transaction(
+            lambda conn: conn.execute(
+                "UPDATE codegraph_jobs SET state='interrupted', updated_at=? WHERE id=?",
+                (utc_now(), job_id),
+            )
+        )
+
     def create_generation(self, workspace_id: str, manifest_hash: str,
                           provider_version: str, backend: str, relative_store_path: str,
                           git_head: str | None = None) -> str:
@@ -60,7 +121,7 @@ class CanvasRepository:
                 INSERT INTO codegraph_generations(
                     id, workspace_id, manifest_hash, state, provider_version,
                     backend, relative_store_path, git_head, stats_json, created_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,'{}',?)
+                ) VALUES (?,?,?,?,?,?,?,?,'{}',?)
                 """,
                 (generation_id, workspace_id, manifest_hash, "building",
                  provider_version, backend, relative_store_path, git_head, now),
@@ -112,7 +173,7 @@ class CanvasRepository:
         return dict(row) if row else None
 
     def update_job(self, job_id: str, state: str, **extra: Any) -> None:
-        cols = []
+        cols = ["state=?"]
         params: list[Any] = [state]
         if "progress" in extra:
             cols.append("progress_json=?")
