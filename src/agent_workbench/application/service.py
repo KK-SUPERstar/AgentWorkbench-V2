@@ -206,9 +206,11 @@ class AppService:
         await self.supervisor.start()
         await self.runtime.start()
 
-    async def shutdown(self) -> None:
+    async def shutdown(self, drain_timeout: float = 30.0) -> None:
+        # drain_timeout 转发给 RuntimeManager（在途轮次排空时限）；
+        # 此前缺失该参数导致 shutdown(drain_timeout=…) TypeError + teardown 挂起。
         await self.supervisor.stop()
-        await self.runtime.shutdown()
+        await self.runtime.shutdown(drain_timeout=drain_timeout)
         # A10：审计是后台批量写，关机前把队列落盘，避免最后一批事件丢失。
         await self.execution_recorder.aclose()
 

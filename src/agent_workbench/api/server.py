@@ -77,6 +77,30 @@ def _write_handshake(path: Path, payload: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _cleanup_stale_handshakes(data_dir: Path | str) -> list[str]:
+    """启动孤儿清理：删除 pid 已死的心跳文件；存活的外来 pid 一律保留。
+
+    崩溃的运行会留下 backend.json；启动时若 pid 已死则移除，避免端口/身份误认。
+    """
+    import glob
+
+    removed: list[str] = []
+    runtime_dir = Path(data_dir) / "runtime"
+    for path in sorted(glob.glob(str(runtime_dir / "*.json"))):
+        try:
+            payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        pid = int(payload.get("pid") or 0)
+        if pid and not _pid_alive(pid):
+            try:
+                Path(path).unlink()
+                removed.append(str(path))
+            except OSError:
+                pass
+    return removed
+
+
 async def _run(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -97,6 +121,12 @@ async def _run(args: argparse.Namespace) -> int:
             print(f"web build not found: {web_dist / 'index.html'} (run npm run build in web/)", file=sys.stderr)
             return 2
     config.ensure_dirs()
+
+    # 启动孤儿清理：删除 pid 已死的心跳文件（存活的外来 pid 保留）
+    data_root = Path(args.data_dir).expanduser() if args.data_dir else config.data_dir()
+    stale = _cleanup_stale_handshakes(data_root)
+    if stale:
+        print(f"startup: removed stale handshakes: {stale}", file=sys.stderr)
 
     log_dir = Path(args.log_dir) if args.log_dir else config.logs_dir()
     log = LogHub(log_dir, side="backend")
