@@ -378,12 +378,15 @@ def scan_web_api_methods(layout: Layout) -> dict[str, tuple[str, str]]:
         path_match = re.search(r"['\"`]([^'\"`]*)['\"`]", body)
         if verb_match and path_match:
             out[name] = (verb_match.group(1).upper(), normalize(path_match.group(1)))
-    # 对象字面量方法：name: (args) => http.verb<T>(...'path'...)（泛型里可能含 >，用 [^()\n]* 跳过）
+    # 对象字面量方法：name: (args) => http.verb<T>(... 'path' ...)（泛型里可能含 >，
+    # 且参数与路径可能分行；用非贪婪匹配到动词后的第一个字符串字面量）。
     arrow = re.compile(
-        r"\b(\w+):\s*(?:async\s*)?\([^)]*\)\s*=>\s*http\.(get|post|patch|put|delete)[^()\n]*\s*\(\s*['\"`]([^'\"`]*)['\"`]",
+        r"\b(\w+):\s*(?:async\s*)?\([^)]*\)\s*=>\s*http\.(get|post|patch|put|del|delete)[^'\"`]*['\"`]([^'\"`]*)['\"`]",
     )
     for match in arrow.finditer(text):
         name, verb, path = match.group(1), match.group(2).upper(), match.group(3)
+        if verb == "DEL":
+            verb = "DELETE"
         if name not in out:
             out[name] = (verb, normalize(path))
     return out

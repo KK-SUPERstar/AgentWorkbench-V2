@@ -1107,6 +1107,69 @@
    "kind": "configuration",
    "ui": "web/src/features/groups/EditGroupDialog.tsx",
    "via": "setMemberIntents"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/canvas/index",
+   "kind": "status",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasIndex"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/canvas/index",
+   "kind": "user_action",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasIndex"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/canvas/documents",
+   "kind": "status",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasDocuments"
+  },
+  {
+   "method": "POST",
+   "path": "/sessions/{}/canvas/documents",
+   "kind": "user_action",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasCreateDocument"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/canvas/documents/{}",
+   "kind": "status",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasDocument"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sessions/{}/canvas/documents/{}",
+   "kind": "configuration",
+   "ui": "web/src/features/canvas/MindMapView.tsx",
+   "via": "canvasPatchDocument"
+  },
+  {
+   "method": "PATCH",
+   "path": "/sessions/{}/canvas/documents/{}/view",
+   "kind": "configuration",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasPatchView"
+  },
+  {
+   "method": "DELETE",
+   "path": "/sessions/{}/canvas/documents/{}",
+   "kind": "user_action",
+   "ui": "web/src/features/canvas/CanvasPanel.tsx",
+   "via": "canvasDelete"
+  },
+  {
+   "method": "GET",
+   "path": "/sessions/{}/canvas/documents/{}/source/{}",
+   "kind": "status",
+   "ui": "web/src/features/canvas/CodeGraphView.tsx",
+   "via": "canvasSource"
   }
  ],
  "exemptions": [],

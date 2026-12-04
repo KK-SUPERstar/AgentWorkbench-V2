@@ -188,6 +188,21 @@ _SPECS: tuple[EventSpec, ...] = (
     _spec("harness_index_progress", "harness", owner="runtime/index_builder", summary="后台索引进度（节流 1s）"),
     _spec("harness_index_completed", "harness", owner="runtime/index_builder", summary="后台索引完成计数"),
     _spec("harness_index_failed", "harness", owner="runtime/index_builder", summary="后台索引失败；旧索引仍可用"),
+    # ---- 画布 / 代码图谱（规格 §10）--------------------------------------
+    _spec("codegraph.index.started", "canvas", owner="application/services/canvas",
+          summary="索引作业受理（AW 落库 queued）"),
+    _spec("codegraph.index.progress", "canvas", owner="application/services/canvas",
+          summary="索引进度（真实进度来自 provider）"),
+    _spec("codegraph.index.finished", "canvas", owner="application/services/canvas",
+          summary="索引终态（ready/failed/cancelled/interrupted，不暗示成功）"),
+    _spec("canvas.opened", "canvas", owner="application/services/canvas",
+          summary="画布文档建立/就绪（open_intent=true 才自动打开）"),
+    _spec("canvas.updated", "canvas", owner="application/services/canvas",
+          summary="画布文档 revision 变更"),
+    _spec("canvas.view.updated", "canvas", owner="application/services/canvas",
+          summary="画布视图 CAS 更新"),
+    _spec("canvas.deleted", "canvas", owner="application/services/canvas",
+          summary="画布文档删除"),
 )
 
 CATALOG: dict[str, EventSpec] = {spec.kind: spec for spec in _SPECS}

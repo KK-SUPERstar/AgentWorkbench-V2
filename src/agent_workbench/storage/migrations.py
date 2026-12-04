@@ -1086,6 +1086,84 @@ MIGRATIONS: list[tuple[int, str]] = [
         -- 人工定义的成员分工（群组目标之外，每个成员各自的职责/交付物）。
         ALTER TABLE agent_groups ADD COLUMN member_intents_json TEXT NOT NULL DEFAULT '{}';
     """),
+    (27, """
+        -- 画布（会话右侧代码图谱/业务思维导图，规格 §7）。
+        CREATE TABLE IF NOT EXISTS codegraph_workspaces (
+            workspace_id TEXT PRIMARY KEY,
+            canonical_root TEXT NOT NULL UNIQUE,
+            active_generation_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS codegraph_generations (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES codegraph_workspaces(workspace_id),
+            manifest_hash TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('building','ready','stale','superseded','failed','cancelled','interrupted')),
+            provider_version TEXT NOT NULL,
+            backend TEXT NOT NULL,
+            relative_store_path TEXT NOT NULL,
+            git_head TEXT,
+            stats_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS ix_cg_generation_workspace
+            ON codegraph_generations(workspace_id, state);
+        CREATE TABLE IF NOT EXISTS codegraph_jobs (
+            id TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES codegraph_workspaces(workspace_id),
+            generation_id TEXT NOT NULL REFERENCES codegraph_generations(id),
+            owner_conversation_id TEXT NOT NULL,
+            provider_job_id TEXT,
+            state TEXT NOT NULL CHECK(state IN ('queued','snapshotting','indexing','validating','ready','failed','cancelled','interrupted')),
+            progress_json TEXT NOT NULL DEFAULT '{}',
+            error_json TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_cg_one_active_job ON codegraph_jobs(workspace_id)
+            WHERE state IN ('queued','snapshotting','indexing','validating');
+        CREATE TABLE IF NOT EXISTS canvas_documents (
+            id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL,
+            workspace_id TEXT NOT NULL REFERENCES codegraph_workspaces(workspace_id),
+            generation_id TEXT REFERENCES codegraph_generations(id),
+            kind TEXT NOT NULL CHECK(kind IN ('structure','dependency','mindmap')),
+            title TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('loading','ready','stale','failed')),
+            revision INTEGER NOT NULL CHECK(revision >= 1),
+            schema_version INTEGER NOT NULL DEFAULT 1,
+            graph_json TEXT,
+            projection_json TEXT,
+            pending_job_id TEXT REFERENCES codegraph_jobs(id),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_canvas_owner
+            ON canvas_documents(conversation_id, workspace_id, updated_at);
+        CREATE TABLE IF NOT EXISTS canvas_views (
+            canvas_id TEXT PRIMARY KEY REFERENCES canvas_documents(id) ON DELETE CASCADE,
+            view_revision INTEGER NOT NULL DEFAULT 1,
+            state_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS canvas_operations (
+            conversation_id TEXT NOT NULL,
+            request_id TEXT NOT NULL,
+            request_hash TEXT NOT NULL,
+            response_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(conversation_id, request_id)
+        );
+        CREATE TABLE IF NOT EXISTS canvas_revisions (
+            canvas_id TEXT NOT NULL REFERENCES canvas_documents(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL,
+            graph_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(canvas_id, revision)
+        );
+    """),
 ]
 
 

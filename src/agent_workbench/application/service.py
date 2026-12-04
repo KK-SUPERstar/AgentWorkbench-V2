@@ -19,6 +19,7 @@ from typing import Any
 
 from agent_workbench.config import (
     DEFAULT_MAX_CONCURRENT_INFERENCE,
+    app_data_dir,
     conversations_db_path,
     db_path,
     ensure_dirs,
@@ -37,6 +38,39 @@ from agent_workbench.security.credentials import CredentialStore
 from agent_workbench.storage.database import Database
 from agent_workbench.storage.migrations import apply_migrations
 from agent_workbench.storage.repositories import Repository
+
+
+class _CanvasResolver:
+    """把 session_id 解析成画布所需的会话/工作区/权限（服务端重新核验）。"""
+
+    def __init__(self, repo: Repository):
+        self.repo = repo
+
+    def resolve(self, session_id: str) -> dict:
+        session = self.repo.sessions.get(session_id)
+        if session is None or session.archived:
+            raise KeyError("会话不存在或已归档")
+        if not session.workspace_path:
+            raise ValueError("会话没有工作区，不允许图谱/画布操作")
+        permissions = dict(session.permissions or {})
+        return {
+            "conversation_id": f"direct:{session.id}",
+            "workspace_id": _workspace_id(session.workspace_path),
+            "workspace_root": session.workspace_path,
+            "permissions": permissions,
+        }
+
+
+def _workspace_id(workspace_root: str | None) -> str:
+    """canonical root → 确定性 workspace_id（规格 §6.1）。"""
+    import hashlib
+
+    from agent_workbench.codegraph.snapshot import build_manifest
+    from pathlib import Path
+
+    root = Path(str(workspace_root)).resolve()
+    digest = hashlib.sha256(str(root).lower().encode()).hexdigest()[:16]
+    return "w_" + digest
 
 
 class AppService:
@@ -77,6 +111,27 @@ class AppService:
             send_message=lambda sid, text: self.services.session.send_message(sid, text),
             memory=self.memory, memory_policy=self.memory_policy, deletions=self.deletions,
         )
+        # 画布（会话右侧代码图谱/业务思维导图，规格 §7/§8）。
+        from agent_workbench.application.services.canvas import CanvasService
+        from agent_workbench.storage.canvas_repository import attach as attach_canvas
+
+        attach_canvas(repo)
+        self.canvas_repo = repo.canvas  # type: ignore[attr-defined]
+        self.canvas = CanvasService(
+            self.canvas_repo, provider=None,
+            resolver=_CanvasResolver(repo), data_root=app_data_dir(),
+        )
+
+    def canvas_resolver(self, session_id: str) -> dict:
+        """REST 用的会话解析（列表类接口无需 read 门禁，但必须真实存在）。"""
+        session = self.repo.sessions.get(session_id)
+        if session is None or session.archived:
+            raise KeyError("会话不存在或已归档")
+        return {
+            "conversation_id": f"direct:{session.id}",
+            "workspace_id": _workspace_id(session.workspace_path),
+            "workspace_root": session.workspace_path,
+        }
 
     @classmethod
     def create(cls) -> "AppService":

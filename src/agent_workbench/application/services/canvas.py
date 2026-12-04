@@ -1,0 +1,299 @@
+"""画布应用服务（规格 §6/§8）：文档 CRUD、CAS、授权、幂等、引用校验。
+
+状态机：文档 loading→ready→stale/failed；generation building→ready→stale/superseded。
+provider 注入（Protocol），真实 CGC 集成受 G0 阻塞；AW 侧逻辑全部可单测。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Protocol
+
+from agent_workbench.codegraph.contracts import (
+    CodeGraphProvider,
+    GraphSnapshot,
+    IndexGenerationSpec,
+    ProviderUnavailable,
+)
+from agent_workbench.codegraph.normalize import normalize
+from agent_workbench.storage.canvas_repository import CanvasRepository
+
+MAX_NODES_PER_SNAPSHOT = 100
+MAX_EDGES_PER_SNAPSHOT = 200
+MAX_OPS_PER_PATCH = 50
+MAX_CANVAS_NODES = 500
+MAX_CANVAS_EDGES = 1000
+SOURCE_PREVIEW_LIMIT = 200
+SOURCE_PREVIEW_BYTES = 32 * 1024
+
+
+class ConversationResolver(Protocol):
+    """把 session_id 解析成 (conversation_id, workspace_root, permissions)。"""
+
+    def resolve(self, session_id: str) -> dict[str, Any]: ...
+
+
+class CanvasService:
+    def __init__(
+        self,
+        repo: CanvasRepository,
+        provider: CodeGraphProvider | None,
+        resolver: ConversationResolver,
+        *,
+        data_root: Path,
+    ):
+        self.repo = repo
+        self.provider = provider
+        self.resolver = resolver
+        self.data_root = Path(data_root)
+
+    # ---- helpers -----------------------------------------------------------
+
+    @staticmethod
+    def _hash_request(payload: dict[str, Any]) -> str:
+        body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(body.encode()).hexdigest()
+
+    def _workspace(self, workspace_id: str) -> dict[str, Any] | None:
+        return self.repo.get_workspace(workspace_id)
+
+    def _require(self, session_id: str) -> dict[str, Any]:
+        info = self.resolver.resolve(session_id)
+        if not info or not info.get("conversation_id"):
+            raise KeyError("会话不存在或已归档")
+        if not info.get("workspace_root"):
+            raise ValueError("会话没有工作区，不允许图谱/画布操作")
+        if not info.get("permissions", {}).get("read"):
+            raise PermissionError("会话缺少 read 权限，不能访问画布")
+        ws_id = str(info.get("workspace_id") or "")
+        if ws_id:
+            # 文档/代次表都有 workspace 外键；先确保工作区行存在（幂等）。
+            self.repo.upsert_workspace(ws_id, str(info["workspace_root"]))
+        return info
+
+    def _require_canvas_edit(self, session_id: str) -> None:
+        info = self._require(session_id)
+        if not info.get("permissions", {}).get("canvas_edit"):
+            raise PermissionError("会话缺少 canvas_edit 权限，不能编辑业务画布")
+
+    # ---- index -------------------------------------------------------------
+
+    def index_status(self, session_id: str) -> dict[str, Any]:
+        info = self._require(session_id)
+        ws_id = str(info.get("workspace_id") or "")
+        ws = self.repo.get_workspace(ws_id) if ws_id else None
+        active = self.repo.active_generation(ws_id) if ws else None
+        return {
+            "workspace_id": ws_id,
+            "active_generation_id": (active or {}).get("id"),
+            "state": (active or {}).get("state"),
+            "provider_ready": self.provider is not None,
+        }
+
+    async def request_index(self, session_id: str, *, force: bool = False) -> dict[str, Any]:
+        info = self._require(session_id)
+        ws_id = str(info.get("workspace_id") or "")
+        active = self.repo.active_generation(ws_id)
+        if active and active["state"] == "ready" and not force:
+            return {"reused": True, "generation_id": active["id"], "state": "ready"}
+        if self.provider is None:
+            raise ProviderUnavailable("CGC 未安装或未配置（503 CGC_UNAVAILABLE）")
+        root = Path(str(info["workspace_root"])).resolve()
+        manifest_hash = self._manifest_hash(root)
+        repo = self.repo
+        repo.upsert_workspace(ws_id, str(root))
+        generation_id = repo.create_generation(
+            ws_id, manifest_hash, "cgc-0.6.13", "falkordb",
+            str(self._store_dir(ws_id, "db")),
+        )
+        job_id = repo.create_job(ws_id, generation_id, str(info["conversation_id"]))
+        provider_job_id = ""
+        try:
+            spec = IndexGenerationSpec(
+                workspace_id=ws_id, generation_id=generation_id,
+                snapshot_root=root, database_path=self._store_dir(ws_id, "db"),
+                manifest_hash=manifest_hash,
+            )
+            provider_info = await self.provider.start(spec)
+            provider_job_id = provider_info.provider_job_id
+        except Exception as exc:  # noqa: BLE001
+            repo.update_job(job_id, "failed", error=str(exc))
+            repo.finish_generation(generation_id, "failed")
+            raise
+        repo.update_job(job_id, "queued", provider_job_id=provider_job_id)
+        return {"job_id": job_id, "generation_id": generation_id, "state": "queued"}
+
+    def _manifest_hash(self, root: Path) -> str:
+        from agent_workbench.codegraph.snapshot import build_manifest
+
+        return build_manifest(root)["manifest_hash"]
+
+    def _store_dir(self, ws_id: str, *parts: str) -> Path:
+        path = self.data_root / "codegraph" / ws_id / "current"
+        for part in parts:
+            path = path / part
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    # ---- documents ---------------------------------------------------------
+
+    async def open_document(self, session_id: str, *, kind: str, title: str,
+                           query: dict[str, Any] | None = None,
+                           job_id: str | None = None) -> dict[str, Any]:
+        info = self._require(session_id)
+        ws_id = str(info.get("workspace_id") or "")
+        if kind not in ("structure", "dependency", "mindmap"):
+            raise ValueError("kind 必须是 structure/dependency/mindmap")
+        doc = self.repo.create_document(
+            str(info["conversation_id"]), ws_id, kind, title.strip() or "画布",
+        )
+        if kind == "mindmap":
+            graph = {"schema_version": 1, "nodes": [], "edges": [],
+                     "truncated": False, "next_cursor": None, "warnings": []}
+            self.repo.update_document(doc["id"], status="ready", revision=2,
+                                     graph=graph)
+            self.repo.save_revision(doc["id"], 2, graph)
+            doc = self.repo.get_document(doc["id"]) or doc
+            return doc
+        if self.provider is None:
+            self.repo.update_document(doc["id"], status="failed")
+            raise ProviderUnavailable("CGC 未安装或未配置（503 CGC_UNAVAILABLE）")
+        if job_id:
+            job = self.repo.get_job(job_id)
+            if not job or job["workspace_id"] != ws_id:
+                raise ValueError("绑定作业不存在或跨工作区")
+            self.repo.update_document(doc["id"], pending_job_id=job_id)
+        snapshot = await self.provider.project(query or {})
+        graph = self._materialize(ws_id, snapshot)
+        self.repo.update_document(doc["id"], status="ready", revision=2,
+                                 generation_id=graph["generation_id"],
+                                 graph=graph)
+        self.repo.save_revision(doc["id"], 2, graph)
+        return self.repo.get_document(doc["id"]) or doc
+
+    def _materialize(self, ws_id: str, snapshot: GraphSnapshot) -> dict[str, Any]:
+        limit = (snapshot.nodes and MAX_NODES_PER_SNAPSHOT) or MAX_NODES_PER_SNAPSHOT
+        normalized = normalize(ws_id, snapshot.generation_id, snapshot.nodes, limit=limit)
+        edges = list(normalized["edges"])[:MAX_EDGES_PER_SNAPSHOT]
+        return {
+            "schema_version": 1,
+            "generation_id": normalized["generation_id"],
+            "nodes": normalized["nodes"][:MAX_NODES_PER_SNAPSHOT],
+            "edges": edges[:MAX_EDGES_PER_SNAPSHOT],
+            "truncated": normalized["truncated"],
+            "next_cursor": normalized["next_cursor"],
+            "warnings": list(normalized["warnings"]) + list(snapshot.warnings),
+        }
+
+    def get_document(self, session_id: str, doc_id: str) -> dict[str, Any]:
+        info = self._require(session_id)
+        doc = self.repo.get_document(doc_id)
+        if not doc:
+            raise KeyError("画布不存在")
+        if doc["conversation_id"] != str(info["conversation_id"]):
+            raise PermissionError("画布不属于当前会话")
+        return doc
+
+    # ---- patch (business graph only) ---------------------------------------
+
+    def patch_document(self, session_id: str, doc_id: str, *,
+                       request_id: str, expected_revision: int,
+                       ops: list[dict[str, Any]]) -> dict[str, Any]:
+        self._require_canvas_edit(session_id)
+        if len(ops) > MAX_OPS_PER_PATCH:
+            raise ValueError(f"单次最多 {MAX_OPS_PER_PATCH} 个操作")
+        doc = self.get_document(session_id, doc_id)
+        graph = doc.get("graph") or {"nodes": [], "edges": []}
+        request_hash = self._hash_request({"request_id": request_id, "ops": ops})
+        prior = self.repo.prior_operation(
+            str(doc["conversation_id"]), request_id, request_hash,
+        )
+        if prior is not None:
+            return prior
+        if len(ops) == 1 and ops[0].get("op") == "undo_last":
+            prev_graph = self.repo.revision_graph(doc_id, int(doc["revision"]) - 1)
+            if prev_graph is None:
+                raise _conflict("没有可撤销的上一版本")
+            revision = int(doc["revision"]) + 1
+            if not self.repo.cas_document(doc_id, expected_revision, revision=revision,
+                                        graph=json.dumps(prev_graph, ensure_ascii=False),
+                                        status="ready"):
+                raise _revision_conflict()
+            self.repo.save_revision(doc_id, revision, prev_graph)
+            response = {"canvas_id": doc_id, "revision": revision,
+                       "node_count": len(prev_graph.get("nodes") or []),
+                       "edge_count": len(prev_graph.get("edges") or [])}
+            self.repo.remember_operation(
+                str(doc["conversation_id"]), request_id, request_hash, response,
+            )
+            return response
+        try:
+            revision = self._apply_ops(graph, ops, base_revision=int(doc["revision"]))
+        except ValueError as exc:
+            raise _conflict(str(exc)) from exc
+        if not self.repo.cas_document(doc_id, expected_revision, revision=revision,
+                                      graph=json.dumps(graph, ensure_ascii=False),
+                                      status="ready"):
+            raise _revision_conflict()
+        self.repo.save_revision(doc_id, revision, graph)
+        response = {"canvas_id": doc_id, "revision": revision,
+                    "node_count": len(graph["nodes"]),
+                    "edge_count": len(graph["edges"])}
+        self.repo.remember_operation(
+            str(doc["conversation_id"]), request_id, request_hash, response,
+        )
+        return response
+
+    def _apply_ops(self, graph: dict[str, Any], ops: list[dict[str, Any]],
+                   *, base_revision: int) -> int:
+        nodes = list(graph.get("nodes") or [])
+        edges = list(graph.get("edges") or [])
+        by_id = {node["id"]: node for node in nodes}
+        next_revision = int(base_revision) + 1
+        for op in ops:
+            kind = op.get("op")
+            if kind == "add_business_node":
+                node_id = op.get("node_id") or f"b_{len(nodes)}"
+                nodes.append({
+                    "id": node_id, "kind": op.get("kind", "business"),
+                    "label": str(op.get("label") or "节点"), "origin": "user",
+                    "source_refs": [], "business": True,
+                })
+            elif kind == "rename_business_node":
+                node = by_id.get(op.get("node_id"))
+                if not node or not node.get("business"):
+                    raise ValueError("只能重命名业务节点")
+                node["label"] = str(op.get("label") or node["label"])
+            elif kind == "remove_business_node":
+                cascade = bool(op.get("cascade"))
+                node = by_id.get(op.get("node_id"))
+                if not node or not node.get("business"):
+                    raise ValueError("只能删除业务节点")
+                children = [e for e in edges if e.get("source") == node["id"]
+                            and e.get("kind") == "business_child"]
+                if children and not cascade:
+                    raise ValueError("非空业务子树需要 cascade:true")
+                nodes = [n for n in nodes if n["id"] != node["id"]]
+                edges = [
+                    e for e in edges
+                    if e.get("target") != node["id"]
+                    and (cascade or not (e.get("source") == node["id"]))
+                ]
+            elif kind == "undo_last":
+                # undo 必须独立操作：在 patch_document 里按上一版 graph 恢复。
+                raise ValueError("undo_last 必须作为唯一操作提交")
+            else:
+                raise ValueError(f"不支持的操作：{kind}")
+        graph["nodes"] = nodes
+        graph["edges"] = edges
+        graph["revision_meta"] = {"revision": next_revision}
+        return next_revision
+
+
+class _conflict(ValueError):
+    """业务操作校验失败 → 409。"""
+
+
+def _revision_conflict() -> _conflict:
+    return _conflict("REVISION_CONFLICT")
