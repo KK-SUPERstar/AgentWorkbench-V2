@@ -1,0 +1,17 @@
+{
+  "task": "T5 blank-environment redeploy verification",
+  "date": "2026-12-05",
+  "venv_dir": "%TEMP%\\aw-blank-cgc-venv (fresh, pre-existing state irrelevant)",
+  "steps": [
+    {"step": "create independent venv", "ok": true},
+    {"step": "pip install locked versions (codegraphcontext==0.6.13, kuzu==0.11.3, tree-sitter==0.25.2, tree-sitter-languages==1.10.2, zstandard==0.25.0)", "ok": true},
+    {"step": "download grammar archive v1.29.0 (23,231,098 bytes)", "ok": true},
+    {"step": "SHA-256 verify (EF6F92397F3807022FD92B7A338DD74EA8B0454429F5D032544E819F6F04364D)", "ok": true},
+    {"step": "extract to language-pack cache", "ok": true},
+    {"step": "cgc --version self-check", "ok": true},
+    {"step": "cgc context list self-check", "ok": true}
+  ],
+  "result": "PASS — deployment does not depend on pre-existing user-directory state",
+  "install_rc": 0,
+  "notes": "grammar archive is downloaded and verified by the installer itself; no reliance on existing cache."
+}
