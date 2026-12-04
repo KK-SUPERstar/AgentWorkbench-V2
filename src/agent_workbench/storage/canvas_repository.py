@@ -355,6 +355,23 @@ class CanvasRepository:
         except Exception:  # noqa: BLE001 - 唯一键冲突 = 已执行过
             return False
 
+    def pending_documents_for_job(self, job_id: str) -> list[dict[str, Any]]:
+        """R4：绑定该 job 且仍在 loading 的文档（投影目标）。"""
+        rows = self.db.query(
+            "SELECT id FROM canvas_documents WHERE pending_job_id=? AND status='loading'",
+            (job_id,),
+        )
+        return [dict(row) for row in rows]
+
+    def latest_ready_job(self, workspace_id: str) -> dict[str, Any] | None:
+        """该 workspace 最近一个 ready 作业（AI 工具路径默认绑定）。"""
+        row = self.db.query_one(
+            "SELECT * FROM codegraph_jobs WHERE workspace_id=? AND state='ready' "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (workspace_id,),
+        )
+        return dict(row) if row else None
+
     def prior_operation(self, conversation_id: str, request_id: str,
                         request_hash: str) -> Any:
         row = self.db.query_one(

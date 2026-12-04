@@ -196,10 +196,8 @@ class CanvasService:
         if self.provider is None:
             return 0
         doc_ids = [
-            row["id"] for row in self.repo.db.query(
-                "SELECT id FROM canvas_documents WHERE pending_job_id=? AND status='loading'",
-                (job_id,),
-            )
+            row["id"] for row in
+            self.repo.pending_documents_for_job(job_id)
         ]
         for doc_id in doc_ids:
             doc = self.repo.get_document(doc_id)
@@ -306,16 +304,9 @@ class CanvasService:
                 self.repo.update_document(doc["id"], pending_job_id=job_id)
         else:
             # 默认绑定该 workspace 最近一个 ready 作业（AI 工具路径不传 job_id）
-            row = self.repo.db.query_one(
-                "SELECT id FROM codegraph_jobs WHERE workspace_id=? AND state='ready' "
-                "ORDER BY updated_at DESC LIMIT 1",
-                (ws_id,),
-            )
-            if os.environ.get("AW_CANVAS_DEBUG"):
-                print(f"[canvas-debug] ws={ws_id} ready_job={row['id'] if row else None}",
-                      flush=True)
-            if row:
-                self.repo.update_document(doc["id"], pending_job_id=row["id"])
+            ready = self.repo.latest_ready_job(ws_id)
+            if ready:
+                self.repo.update_document(doc["id"], pending_job_id=ready["id"])
         # 索引已 ready：立即投影真实事实（loading → ready，不产生新 AI turn）
         bound = self.repo.get_document(doc["id"]).get("pending_job_id")
         if os.environ.get("AW_CANVAS_DEBUG"):
