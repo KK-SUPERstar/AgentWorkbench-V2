@@ -29,19 +29,24 @@ from agent_workbench.domain.entities import ModelConfig, Session  # noqa: E402
 
 CGD = str(Path(os.environ.get("LOCALAPPDATA", "")) / "AgentWorkbench" / "tools"
            / "cgc-venv" / "Scripts" / "cgc.exe")
-LAB = Path(os.environ["AW_CG_LAB"]).resolve()
-FIXTURE = LAB / "fixtures" / "fixture_py_a"
-FIXTURE.mkdir(parents=True, exist_ok=True)
-(FIXTURE / "app.py").write_text(
-    'from helpers import helper_b\n\n'
-    'def handler_a():\n    return helper_b("x")\n\n'
-    'class TinyService:\n    def run(self):\n        return handler_a()\n',
-    encoding="utf-8",
-)
-(FIXTURE / "helpers.py").write_text(
-    'def helper_b(payload):\n    return {"ok": payload, "marker": "unique_py_a"}\n',
-    encoding="utf-8",
-)
+
+
+def _make_fixture(root: Path) -> Path:
+    """每测试独立 fixture（tmp_path 内）——消除共享 LAB 路径与 CGC
+    context 名（workspace 哈希）的跨测试交叉污染。"""
+    fx = root / "fixture"
+    fx.mkdir(parents=True, exist_ok=True)
+    (fx / "app.py").write_text(
+        'from helpers import helper_b\n\n'
+        'def handler_a():\n    return helper_b("x")\n\n'
+        'class TinyService:\n    def run(self):\n        return handler_a()\n',
+        encoding="utf-8",
+    )
+    (fx / "helpers.py").write_text(
+        'def helper_b(payload):\n    return {"ok": payload, "marker": "unique_py_a"}\n',
+        encoding="utf-8",
+    )
+    return fx
 
 
 def _sse(chunks: list[dict | bytes]) -> list[bytes]:
@@ -133,6 +138,7 @@ def env(tmp_path):
     server = _ProtocolServer("protocol_e2e")
     os.environ["AGENT_WORKBENCH_DATA_DIR"] = str(tmp_path)
     os.environ["AGENT_WORKBENCH_CGC_EXE"] = CGD
+    fixture = _make_fixture(tmp_path)
     service = AppService.create()
     model = service.repo.models.create(ModelConfig(
         id="m_proto", display_name="FakeLLM", provider="openai",
@@ -141,15 +147,15 @@ def env(tmp_path):
     ))
     session = service.repo.sessions.create(Session(
         id="s_proto", name="ProtocolE2E", model_config_id=model.id,
-        model_snapshot=model.snapshot(), workspace_path=str(FIXTURE),
+        model_snapshot=model.snapshot(), workspace_path=str(fixture),
     ))
-    return service, session, server
+    return service, session, server, fixture
 
 
 @pytest.mark.asyncio
 async def test_protocol_level_e2e(env):
     """完整协议级 E2E：自然语言 → Runtime → Fake LLM HTTP → 工具 → CGC → 画布 → 引用。"""
-    service, session, server = env
+    service, session, server, fixture = env
 
     async def run():
         await service.runtime.start()
@@ -169,7 +175,7 @@ async def test_protocol_level_e2e(env):
         # 第二轮：节点引用注入（服务端核验后进入 Runtime 消息上下文）
         from agent_workbench.application.service import _workspace_id
 
-        ws_id = _workspace_id(str(FIXTURE))
+        ws_id = _workspace_id(str(fixture))
         docs = service.canvas_repo.list_documents(f"direct:{session.id}", ws_id)
         assert docs, "canvas_open 未产生画布文档"
         doc = docs[0]
@@ -195,7 +201,7 @@ async def test_protocol_level_e2e(env):
     # 2) 真实工具执行：CGC 图谱落库、文档 ready、Function 节点
     from agent_workbench.application.service import _workspace_id
 
-    ws_id = _workspace_id(str(FIXTURE))
+    ws_id = _workspace_id(str(fixture))
     docs = service.canvas_repo.list_documents(f"direct:{session.id}", ws_id)
     assert docs
     full = service.canvas_repo.get_document(docs[0]["id"])
