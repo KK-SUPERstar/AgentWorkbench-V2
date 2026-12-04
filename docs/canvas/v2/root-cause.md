@@ -48,12 +48,17 @@ ctxC（ts fixture）：File=4、Directory=1、CONTAINS 边 5
 0.25.x 上 ABI 不兼容（`Language(ptr,name)` 构造签名变化），0.21.3 下
 `Language(path,name)` 旧签名可用（FutureWarning 仅为弃用提示）。
 
-### 语言覆盖缺口（如实记录，不伪造）
+### 语言覆盖缺口（已修复，如实记录过程）
 
-CGC 的 TS/TSX grammar 只产 File/Directory 节点，**不产 Function/Class**
-（`TreeSitterParser('typescript')` 返回 error: Invalid node type
-function_expression）。A02 的 TS 验收以 File 事实为真实上限，Function/Class
-缺口记录为语言限制。
+初测时 CGC 的 TS/TSX grammar 只产 File/Directory 节点（`TreeSitterParser('typescript')`
+返回 error: Invalid node type function_expression）——原因是回退包
+tree-sitter-languages 的 TS grammar 与 language-pack ABI 不兼容。
+
+修复：用 PowerShell 系统网络通道下载官方
+`parsers-windows-x86_64.tar.zst`（v1.29.0，23MB），解压到 language-pack 缓存
+（`%LOCALAPPDATA%\tree-sitter-language-pack\v1.29.0\libs`），恢复 tree-sitter 0.25.2。
+离线验证：TS `functions=3`（entryPoint/routeTo/constructor）、`classes=1`（Gateway）；
+TSX grammar 可加载。A02 现为真实 File/Function/Class 事实。
 
 ## B3：全局 Kuzu DB → 已用显式 context + --db-path 修复
 
@@ -74,4 +79,5 @@ function_expression）。A02 的 TS 验收以 File 事实为真实上限，Funct
 ## 真实集成验收
 
 `scripts/acceptance_canvas_v2.py`（真实 cgc.exe 子进程 + 实验根）：
-A01 Python 事实 4 项全过；A02 TS File 事实 + 语言缺口记录；A03 隔离 2 项全过 → **7/7**。
+A01 Python 事实 4 项全过；A02 TS File/Function/Class 事实 3 项全过（grammar 离线就位）；
+A03 隔离 2 项全过 → **8/8**。

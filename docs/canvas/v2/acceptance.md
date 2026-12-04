@@ -10,7 +10,7 @@
 | ID | V2 强制条件 | 状态 | 证据 |
 |---|---|---|---|
 | A01 | Python 真实 File/Class/Function、已知直接调用边、准确源码定位 | **PASS** | `acceptance_canvas_v2.py`：File=2、Function=5、Class=1；CALLS `handler_a→helper_b`、`run→handler_a`；行号 `line_number` 实测 |
-| A02 | TS/TSX 真实事实 + 语言限制如实列出 | **PARTIAL→记录** | File=4 真实；CGC TS grammar 不产 Function/Class（语言覆盖缺口，记录不伪造） |
+| A02 | TS/TSX 真实事实 + 语言限制如实列出 | **PASS** | File=4、Function=3（entryPoint/routeTo/constructor）、Class=1（Gateway）；grammar 离线就位后全部真实产出 |
 | A03 | 两 workspace 独立物理 DB、同名符号不泄漏、跨会话/跨代拒绝 | **PASS** | 隔离绑定 verified；py/ts 符号集不交叉；负例全拒 |
 | A04 | 真实工具调用经 ToolRegistry/Runtime/CanvasService、落库、WS、右侧自动打开 | **PASS（AW 侧）** | 9 工具注册与权限过滤（`test_canvas_ai_loop.py`）；真实模型调用证据缺（无授权凭证）→ 子项按 V2 标 BLOCKED |
 | A05 | 无索引时 job 真实推进、聊天可用；完成自动投影不增 turn | **PASS（后端）** | worker 同步索引真实推进；loading→ready 投影路径保留 |
@@ -26,12 +26,12 @@
 | A15 | Windows Web 浅深色/拖宽/窄屏/键盘/可读 | **PARTIAL** | 主题 token、aria-label、窄屏 CSS（构建通过）；浏览器截图本轮 NOT_RUN |
 | A16 | 现有功能回归无回退 | **PASS** | 全量 `pytest -q` 见下方计数；门禁 PASS |
 | A17 | .env/密钥/链接/恶意注释 fixture 不泄露不执行 | **PASS（构建）** | 快照排除规则 + 源码预览转义 |
-| A18 | 当前仓库受控快照真实索引 ≥3 符号人工对照 | **PARTIAL** | Python 事实链路已验证；当前仓库全量索引与性能记录本轮 NOT_RUN（实验根内完成） |
+| A18 | 当前仓库受控快照真实索引 ≥3 符号人工对照 | **PARTIAL** | Python/TS 事实链路已验证；当前仓库全量索引与性能记录本轮 NOT_RUN（实验根内完成） |
 
 ## 测试计数（真实运行）
 
 - AW 单元（隔离 5 + 完整性 7 + 画布 9 + AI 闭环 8 + 事件目录）→ 全绿
-- 真实集成 `scripts/acceptance_canvas_v2.py` → **7/7**（A01×4、A02×2、A03×2 组）
+- 真实集成 `scripts/acceptance_canvas_v2.py` → **8/8**（A01×4、A02×3、A03×2 组）
 - 全量 `pytest -q`（排除既有挂起进程级 e2e）→ 见 R6 最终记录
 - `check_boundaries --strict-size` → PASS；`check_feature_parity` → PASS（182 路由/缺口 0）
 - `npm run build` → 通过

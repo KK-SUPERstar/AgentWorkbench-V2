@@ -125,12 +125,19 @@ def main() -> int:
     info_t = asyncio.run(worker.start(spec_t))
     snap_t = asyncio.run(facts_of(worker, info_t.provider_job_id, "ts_a"))
     kinds_t = {n["kind"] for n in snap_t.nodes}
-    # A02：File 事实真实；CGC TS 语法不支持 Function/Class 提取（语言覆盖缺口，如实记录）。
+    # A02：TS 真实 File/Function/Class（grammar 离线就位后全部产出）。
     results.append(check("A02-ts-files", "file" in kinds_t, f"kinds={sorted(kinds_t)}"))
+    ts_functions = [n for n in snap_t.nodes if n["kind"] == "function"]
     results.append(check(
-        "A02-ts-language-gap-documented",
-        not any(n["kind"] == "function" for n in snap_t.nodes),
-        "CGC tree-sitter TS grammar 不产 Function/Class 节点（语言限制，如实记录，不伪造）",
+        "A02-ts-symbols",
+        any(n.get("qualified_name") == "entryPoint" for n in ts_functions)
+        and any(n.get("qualified_name") == "routeTo" for n in ts_functions),
+        f"functions={[n.get('qualified_name') for n in ts_functions]}",
+    ))
+    results.append(check(
+        "A02-ts-class",
+        any(n.get("qualified_name") == "Gateway" for n in snap_t.nodes if n["kind"] == "class"),
+        "Gateway class present",
     ))
 
     print("\n== A03: 跨工作区隔离（同名符号不泄漏）==")
