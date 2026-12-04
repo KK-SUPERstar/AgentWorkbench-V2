@@ -117,8 +117,18 @@ class AppService:
 
         attach_canvas(repo)
         self.canvas_repo = repo.canvas  # type: ignore[attr-defined]
+        # V2：真实 CGC Worker Provider（CLI 子进程 + 隔离 context + 固定查询模板）。
+        provider = None
+        try:
+            from agent_workbench.codegraph.cgc_worker import CgcWorker
+
+            cgc_exe = app_data_dir() / "tools" / "cgc-venv" / "Scripts" / "cgc.exe"
+            if cgc_exe.is_file():
+                provider = CgcWorker(executable=str(cgc_exe), data_root=app_data_dir())
+        except Exception:  # noqa: BLE001 - provider 装配失败保持 None（安全禁用）
+            provider = None
         self.canvas = CanvasService(
-            self.canvas_repo, provider=None,
+            self.canvas_repo, provider=provider,
             resolver=_CanvasResolver(repo), data_root=app_data_dir(),
             event_bus=event_bus,
         )

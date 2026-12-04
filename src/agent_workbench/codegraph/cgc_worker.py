@@ -1,0 +1,331 @@
+"""AW 管理的 CGC Worker Provider（规格 §7）。
+
+用 CLI 子进程（`cgc index/query --context <name>`）替代 HTTP gateway 强依赖：
+- 每个 generation 一个隔离 context（`--db-path` 指向实验/AW 数据根内的文件）；
+- 索引由 CLI 同步执行（进程内事件循环可跑完，避开 B1）；
+- 查询走固定只读模板，禁止模型输入 Cypher；
+- stdout/stderr 并发排空，限制字节；超时/取消由 ProcessManager 处理。
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+from agent_workbench.codegraph.contracts import (
+    GraphSnapshot,
+    IndexGenerationSpec,
+    ProviderInfo,
+    ProviderJobStatus,
+    SearchResult,
+)
+
+MAX_QUERY_OUTPUT = 1 << 20
+MAX_INDEX_OUTPUT = 4 << 20
+STARTUP_TIMEOUT_S = 30.0
+QUERY_TIMEOUT_S = 15.0
+INDEX_TIMEOUT_S = 900.0
+
+# 固定只读查询模板（G0/G1 实测 schema：节点用 path 属性，CALLS 按 name）。
+# limit 由 AW 以整数内联（我们自己控制的整数，非用户字符串），CLI 不支持参数绑定。
+QUERY_LABELS = "MATCH (n) RETURN labels(n) AS label, count(*) AS cnt"
+QUERY_FUNCTIONS = (
+    "MATCH (f:Function) RETURN f.name AS name, f.path AS path, "
+    "f.line_number AS start_line, f.end_line AS end_line LIMIT {lim}"
+)
+QUERY_CLASSES = (
+    "MATCH (c:Class) RETURN c.name AS name, c.path AS path LIMIT {lim}"
+)
+QUERY_FILES = (
+    "MATCH (f:File) RETURN f.name AS name, f.relative_path AS relative_path, "
+    "f.path AS path LIMIT {lim}"
+)
+QUERY_CALLS = (
+    "MATCH (a:Function)-[r:CALLS]->(b:Function) "
+    "RETURN a.name AS src, a.path AS src_path, b.name AS dst, b.path AS dst_path LIMIT {lim}"
+)
+QUERY_IMPORTS = (
+    "MATCH (a)-[r:IMPORTS]->(b) RETURN labels(a) AS src_label, a.name AS src, "
+    "labels(b) AS dst_label, b.name AS dst LIMIT {lim}"
+)
+
+
+class CgcWorker:
+    """CLI 子进程 provider；每个实例绑定一个 generation/context。"""
+
+    def __init__(
+        self,
+        *,
+        executable: str,
+        data_root: Path,
+        process_manager: Any | None = None,
+    ):
+        if not Path(executable).is_file():
+            raise FileNotFoundError(f"CGC CLI 不存在：{executable}")
+        self.executable = str(executable)
+        self.data_root = Path(data_root)
+        self.process_manager = process_manager
+        self._context: str | None = None
+        self._db_path: Path | None = None
+        self._closed = False
+
+    # -- context / isolation -------------------------------------------------
+
+    def _context_dir(self, spec: IndexGenerationSpec) -> Path:
+        root = self.data_root / "codegraph" / spec.workspace_id / spec.generation_id
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+
+    def _ensure_context(self, spec: IndexGenerationSpec) -> str:
+        import sqlite3  # noqa: F401  (仅说明：context 注册用 CLI，不碰 SQLite)
+
+        ctx = f"aw_{spec.workspace_id}_{spec.generation_id}"
+        db_path = self._context_dir(spec) / "db" / "graph.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._run_cli(["context", "create", ctx, "--database", "kuzudb",
+                       "--db-path", str(db_path)], timeout=60)
+        self._context = ctx
+        self._db_path = db_path
+        return ctx
+
+    def _run_cli(self, args: list[str], *, timeout: float, label: str = "") -> str:
+        env = {
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PATH": os.environ.get("PATH", ""),
+            "SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"),
+            "TEMP": os.environ.get("TEMP", ""),
+            "TMP": os.environ.get("TMP", ""),
+            "USERNAME": os.environ.get("USERNAME", "aw"),
+            "USERDOMAIN": os.environ.get("USERDOMAIN", ""),
+            "COMPUTERNAME": os.environ.get("COMPUTERNAME", ""),
+            "NUMBER_OF_PROCESSORS": os.environ.get("NUMBER_OF_PROCESSORS", "4"),
+            "USERPROFILE": os.environ.get("USERPROFILE", str(Path.home())),
+            "APPDATA": os.environ.get("APPDATA", ""),
+            "LOCALAPPDATA": os.environ.get("LOCALAPPDATA", ""),
+        }
+        argv = [self.executable, *args]
+        proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, env=env, cwd=str(self.data_root),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        try:
+            out_b, err_b = _drain(proc, timeout=timeout,
+                                 max_bytes=MAX_INDEX_OUTPUT if "index" in label else MAX_QUERY_OUTPUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            raise
+        if proc.returncode not in (0, None):
+            raise RuntimeError(f"CGC 命令失败（{label}）：{(err_b or out_b)[-500:].decode('utf-8','replace')}")
+        return (out_b or b"").decode("utf-8", "replace")
+
+    # -- provider Protocol --------------------------------------------------
+
+    async def start(self, spec: IndexGenerationSpec) -> ProviderInfo:
+        if self._closed:
+            raise RuntimeError("provider 已关闭")
+        ctx = await asyncio.to_thread(self._ensure_context, spec)
+        # 索引：CLI 同步执行（真实推进，避开 B1）
+        await asyncio.to_thread(
+            self._run_cli,
+            ["index", str(spec.snapshot_root), "--context", ctx, "--force"],
+            timeout=INDEX_TIMEOUT_S, label="index",
+        )
+        return ProviderInfo(provider_job_id=ctx, database_path=self._db_path)
+
+    async def submit_index(self, spec: IndexGenerationSpec) -> str:
+        # CLI 同步索引：直接完成并返回 context 作为 job 标识。
+        return (await self.start(spec)).provider_job_id
+
+    async def poll_index(self, provider_job_id: str) -> ProviderJobStatus:
+        return ProviderJobStatus(provider_job_id=provider_job_id, state="ready", progress={})
+
+    async def search(self, query: str, limit: int) -> SearchResult:
+        rows = await self._rows(QUERY_FUNCTIONS, {"lim": max(1, min(100, int(limit)))})
+        nodes = [
+            {"name": r.get("name"), "path": r.get("path"),
+             "start_line": r.get("start_line"), "end_line": r.get("end_line")}
+            for r in rows
+            if str(r.get("name") or "").lower() == str(query).lower()
+        ]
+        return SearchResult(query=query, nodes=nodes, truncated=False)
+
+    async def project(self, request: dict[str, Any]) -> GraphSnapshot:
+        limit = int(request.get("limit") or 100)
+        mode = str(request.get("mode") or "structure")
+        rows: list[dict[str, Any]] = []
+        warnings: list[str] = []
+        if mode in ("structure", "callers", "callees", "impact"):
+            rows = await self._rows(QUERY_FILES, {"lim": limit})
+            nodes = [{
+                "id": _node_id(self._workspace_of(request), "file",
+                              _clean(r.get("relative_path") or r.get("name") or ""),
+                              _clean(r.get("name") or "")),
+                "kind": "file", "label": _clean(r.get("name") or ""),
+                "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "source_refs": [{
+                    "generation_id": request.get("generation_id"),
+                    "relative_path": _clean(r.get("relative_path") or ""),
+                    "start_line": None, "end_line": None, "file_hash": "",
+                }],
+            } for r in rows]
+            calls = await self._rows(QUERY_CALLS, {"lim": 200})
+            edges = [{
+                "id": f"e_{i}",
+                "source": _node_id(self._workspace_of(request), "function",
+                                  _clean(c.get("src_path") or c.get("src") or ""),
+                                  _clean(c.get("src") or "")),
+                "target": _node_id(self._workspace_of(request), "function",
+                                  _clean(c.get("dst_path") or c.get("dst") or ""),
+                                  _clean(c.get("dst") or "")),
+                "kind": "calls", "origin": "cgc_static", "evidence": [],
+            } for i, c in enumerate(calls)]
+            function_rows = await self._rows(QUERY_FUNCTIONS, {"lim": limit})
+            nodes += [{
+                "id": _node_id(self._workspace_of(request), "function",
+                               _clean(r.get("name") or ""), _clean(r.get("path") or "")),
+                "kind": "function", "label": _clean(r.get("name") or ""),
+                "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "source_refs": [{
+                    "generation_id": request.get("generation_id"),
+                    "relative_path": _clean(_relative_of(r.get("path") or "")),
+                    "start_line": r.get("start_line"), "end_line": r.get("end_line"),
+                    "file_hash": "",
+                }],
+            } for r in function_rows]
+            class_rows = await self._rows(QUERY_CLASSES, {"lim": limit})
+            nodes += [{
+                "id": _node_id(self._workspace_of(request), "class",
+                               _clean(r.get("name") or ""), _clean(r.get("path") or "")),
+                "kind": "class", "label": _clean(r.get("name") or ""),
+                "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "source_refs": [{
+                    "generation_id": request.get("generation_id"),
+                    "relative_path": _clean(_relative_of(r.get("path") or "")),
+                    "start_line": None, "end_line": None, "file_hash": "",
+                }],
+            } for r in class_rows]
+            warnings = ["CGC 事实为静态分析结果（origin=cgc_static）；"
+                        "调用边按符号名解析，动态调用未解析时不代表无依赖"]
+        elif mode in ("imports", "inherits"):
+            rows = await self._rows(QUERY_IMPORTS, {"lim": 200})
+            warnings = ["导入/继承事实来自 CGC IMPORTS 边"]
+        else:
+            warnings = [f"不支持的查询模式：{mode}"]
+        return GraphSnapshot(
+            generation_id=request.get("generation_id"),
+            nodes=nodes[:500], edges=edges[:1000] if mode in ("structure", "callers", "callees", "impact") else [],
+            truncated=len(nodes) > 500,
+            warnings=warnings,
+        )
+
+    async def close(self) -> None:
+        self._closed = True
+        # context 注册表在 AW 数据根内；DB 文件由 AW retention 管理，不删用户文件。
+        return None
+
+    # -- helpers ------------------------------------------------------------
+
+    async def _rows(self, cypher: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        if self._context is None:
+            raise RuntimeError("provider 未启动，不能查询")
+        # CLI 不支持参数绑定：把 AW 自控的整数 limit 内联进固定模板（非用户字符串）。
+        lim = int(params.get("lim", 100))
+        cypher = cypher.format(lim=lim)
+        payload = json.dumps({"query": cypher, "params": params})
+
+        def _run():
+            argv = [self.executable, "query", cypher, "--context", self._context]
+            env = {
+                "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
+                "PATH": os.environ.get("PATH", ""),
+                "SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"),
+                "USERPROFILE": os.environ.get("USERPROFILE", str(Path.home())),
+                "APPDATA": os.environ.get("APPDATA", ""),
+                "LOCALAPPDATA": os.environ.get("LOCALAPPDATA", ""),
+            }
+            proc = subprocess.Popen(
+                argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                stdin=subprocess.DEVNULL, env=env, cwd=str(self.data_root),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            out_b, _ = _drain(proc, timeout=QUERY_TIMEOUT_S, max_bytes=MAX_QUERY_OUTPUT)
+            if proc.returncode not in (0, None):
+                raise RuntimeError("CGC 查询失败")
+            return out_b.decode("utf-8", "replace")
+
+        text = await asyncio.to_thread(_run)
+        start = text.find("[")
+        if start < 0:
+            return []
+        try:
+            # CGC pretty-printer 会在长字符串值中间插入真实换行（控制字符），
+            # 严格 JSON 解析会失败；strict=False 允许字符串内的控制字符。
+            data = json.loads(text[start:], strict=False)
+            return list(data) if isinstance(data, list) else []
+        except json.JSONDecodeError:
+            return []
+
+    def _workspace_of(self, request: dict[str, Any]) -> str:
+        return str(request.get("workspace_id") or "unknown")
+
+
+def _clean(value: Any) -> str:
+    """CGC pretty-printer 会在字符串值中间插入真实换行；归一化。"""
+    return str(value or "").replace("\r", "").replace("\n", "")
+
+
+def _relative_of(path: str) -> str:
+    """绝对路径 → 快照内相对路径（越出则原样返回）。"""
+    try:
+        return str(Path(path).resolve().relative_to(Path.cwd()).as_posix())
+    except (ValueError, OSError):
+        return path
+
+
+def _node_id(workspace_id: str, kind: str, path: str, name: str) -> str:
+    payload = "|".join((workspace_id, kind, _clean(path), _clean(name)))
+    return "n_" + hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def _drain(proc: subprocess.Popen, *, timeout: float, max_bytes: int) -> tuple[bytes, bytes]:
+    """并发排空 stdout/stderr，防管道死锁；限制总字节。"""
+
+    import threading
+
+    chunks: dict[str, list[bytes]] = {"out": [], "err": []}
+
+    def _pump(fh, key: str):
+        while True:
+            line = fh.readline()
+            if not line:
+                break
+            chunks[key].append(line)
+            total = sum(len(c) for k in chunks for c in chunks[k])
+            if total > max_bytes:
+                proc.kill()
+                break
+
+    readers = [
+        threading.Thread(target=_pump, args=(proc.stdout, "out"), daemon=True),
+        threading.Thread(target=_pump, args=(proc.stderr, "err"), daemon=True),
+    ]
+    for t in readers:
+        t.start()
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    out = b"".join(chunks["out"])[:max_bytes]
+    err = b"".join(chunks["err"])[:max_bytes]
+    return out, err
