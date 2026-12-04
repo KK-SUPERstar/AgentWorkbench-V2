@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -48,6 +49,11 @@ class CanvasService:
         self.provider = provider
         self.resolver = resolver
         self.data_root = Path(data_root)
+        # 无注入时惰性建 EventBus（生产由 AppService 传真实 bus；单测可传 stub）。
+        if event_bus is None:
+            from agent_workbench.runtime.events import EventBus
+
+            event_bus = EventBus()
         self.event_bus = event_bus
 
     # ---- helpers -----------------------------------------------------------
@@ -122,7 +128,9 @@ class CanvasService:
                 snapshot_root=root, database_path=self._store_dir(ws_id, "db"),
                 manifest_hash=manifest_hash,
             )
+            # database_path 以 provider 实际建立的隔离 context 为准（AW 不猜路径）。
             provider_info = await self.provider.start(spec)
+            database_path = provider_info.database_path
         except Exception as exc:  # noqa: BLE001
             repo.update_job(job_id, "failed", error=str(exc))
             repo.finish_generation(generation_id, "failed")
@@ -174,10 +182,48 @@ class CanvasService:
             workspace_id=ws_id, job_id=job_id, status="ready",
             generation_id=generation_id,
         )
+        # V1 §2.3：索引完成后，把绑定该 job 的 loading 文档自动投影为 ready
+        # （不产生新 AI turn、不触发群组接力）。
+        self._materialize_pending(job_id, ws_id, generation_id)
         return {
             "job_id": job_id, "generation_id": generation_id, "state": "ready",
             "coverage": evidence,
         }
+
+    def _materialize_pending(self, job_id: str, ws_id: str,
+                             generation_id: str) -> int:
+        """投影绑定该 job 的 loading 文档（真实事实查询 + 落库）。"""
+        if self.provider is None:
+            return 0
+        doc_ids = [
+            row["id"] for row in self.repo.db.query(
+                "SELECT id FROM canvas_documents WHERE pending_job_id=? AND status='loading'",
+                (job_id,),
+            )
+        ]
+        for doc_id in doc_ids:
+            doc = self.repo.get_document(doc_id)
+            if doc.get("status") != "loading":
+                continue
+            try:
+                snapshot = self.provider.project({
+                    "generation_id": generation_id, "workspace_id": ws_id,
+                    "mode": "structure", "limit": 100,
+                })
+                graph = self._materialize(ws_id, snapshot)
+                self.repo.update_document(
+                    doc_id, status="ready", revision=doc["revision"] + 1,
+                    generation_id=generation_id, graph=graph,
+                )
+                self.repo.save_revision(doc_id, doc["revision"] + 1, graph)
+                self.event_bus.emit(
+                    "canvas.updated", doc.get("conversation_id"),
+                    canvas_id=doc_id, revision=doc["revision"] + 1,
+                    status="ready",
+                )
+            except Exception:  # noqa: BLE001 - 投影失败是文档失败，不回滚已验证图谱
+                self.repo.update_document(doc_id, status="failed")
+        return len(doc_ids)
 
     def cancel_index(self, session_id: str, job_id: str) -> dict[str, Any]:
         """R4 取消：非终态作业可取消；终态返回 conflict。"""
@@ -256,13 +302,64 @@ class CanvasService:
             job = self.repo.get_job(job_id)
             if not job or job["workspace_id"] != ws_id:
                 raise ValueError("绑定作业不存在或跨工作区")
-            self.repo.update_document(doc["id"], pending_job_id=job_id)
-        snapshot = await self.provider.project(query or {})
-        graph = self._materialize(ws_id, snapshot)
-        self.repo.update_document(doc["id"], status="ready", revision=2,
+            if job["state"] not in ("ready", "failed", "cancelled", "interrupted"):
+                self.repo.update_document(doc["id"], pending_job_id=job_id)
+        else:
+            # 默认绑定该 workspace 最近一个 ready 作业（AI 工具路径不传 job_id）
+            row = self.repo.db.query_one(
+                "SELECT id FROM codegraph_jobs WHERE workspace_id=? AND state='ready' "
+                "ORDER BY updated_at DESC LIMIT 1",
+                (ws_id,),
+            )
+            if os.environ.get("AW_CANVAS_DEBUG"):
+                print(f"[canvas-debug] ws={ws_id} ready_job={row['id'] if row else None}",
+                      flush=True)
+            if row:
+                self.repo.update_document(doc["id"], pending_job_id=row["id"])
+        # 索引已 ready：立即投影真实事实（loading → ready，不产生新 AI turn）
+        bound = self.repo.get_document(doc["id"]).get("pending_job_id")
+        if os.environ.get("AW_CANVAS_DEBUG"):
+            print(f"[canvas-debug] doc={doc['id']} bound={bound}", flush=True)
+        if bound:
+            job = self.repo.get_job(bound)
+            if job and job["state"] == "ready":
+                try:
+                    snapshot = await self.provider.project({
+                        "generation_id": job["generation_id"], "workspace_id": ws_id,
+                        "mode": "structure", "limit": 100,
+                    })
+                    graph = self._materialize(ws_id, snapshot)
+                    self.repo.update_document(
+                        doc["id"], status="ready", revision=doc["revision"] + 1,
+                        generation_id=job["generation_id"], graph=graph,
+                    )
+                    self.repo.save_revision(doc["id"], doc["revision"] + 1, graph)
+                    self.event_bus.emit(
+                        "canvas.updated", doc.get("conversation_id"),
+                        canvas_id=doc["id"], revision=doc["revision"] + 1, status="ready",
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    if os.environ.get("AW_CANVAS_DEBUG"):
+                        print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
+                              flush=True)
+                    self.repo.update_document(doc["id"], status="failed")
+        # 未绑定 ready 作业（直接 query 投影）：按 query 投影一次。
+        bound = self.repo.get_document(doc["id"]).get("pending_job_id")
+        if not bound:
+            if os.environ.get("AW_CANVAS_DEBUG"):
+                print(f"[canvas-debug] doc={doc['id']} 未绑定，直接 query 投影", flush=True)
+            try:
+                snapshot = await self.provider.project(query or {})
+                graph = self._materialize(ws_id, snapshot)
+                self.repo.update_document(doc["id"], status="ready", revision=2,
                                  generation_id=graph["generation_id"],
                                  graph=graph)
-        self.repo.save_revision(doc["id"], 2, graph)
+                self.repo.save_revision(doc["id"], 2, graph)
+            except Exception as exc:  # noqa: BLE001
+                if os.environ.get("AW_CANVAS_DEBUG"):
+                    print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
+                          flush=True)
+                self.repo.update_document(doc["id"], status="failed")
         return self.repo.get_document(doc["id"]) or doc
 
     def _materialize(self, ws_id: str, snapshot: GraphSnapshot) -> dict[str, Any]:

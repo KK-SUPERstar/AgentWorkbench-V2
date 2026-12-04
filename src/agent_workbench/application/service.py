@@ -17,6 +17,9 @@ from __future__ import annotations
 
 from typing import Any
 
+import os
+from pathlib import Path
+
 from agent_workbench.config import (
     DEFAULT_MAX_CONCURRENT_INFERENCE,
     app_data_dir,
@@ -122,8 +125,9 @@ class AppService:
         try:
             from agent_workbench.codegraph.cgc_worker import CgcWorker
 
-            cgc_exe = app_data_dir() / "tools" / "cgc-venv" / "Scripts" / "cgc.exe"
-            if cgc_exe.is_file():
+            cgc_exe = os.environ.get("AGENT_WORKBENCH_CGC_EXE", "").strip() or \
+                app_data_dir() / "tools" / "cgc-venv" / "Scripts" / "cgc.exe"
+            if Path(str(cgc_exe)).is_file():
                 provider = CgcWorker(executable=str(cgc_exe), data_root=app_data_dir())
         except Exception:  # noqa: BLE001 - provider 装配失败保持 None（安全禁用）
             provider = None

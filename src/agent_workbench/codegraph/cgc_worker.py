@@ -172,6 +172,7 @@ class CgcWorker:
                               _clean(r.get("name") or "")),
                 "kind": "file", "label": _clean(r.get("name") or ""),
                 "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "relative_path": _clean(r.get("relative_path") or ""),
                 "source_refs": [{
                     "generation_id": request.get("generation_id"),
                     "relative_path": _clean(r.get("relative_path") or ""),
@@ -195,6 +196,8 @@ class CgcWorker:
                                _clean(r.get("name") or ""), _clean(r.get("path") or "")),
                 "kind": "function", "label": _clean(r.get("name") or ""),
                 "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "relative_path": _relative_of(r.get("path") or ""),
+                "start_line": r.get("start_line"), "end_line": r.get("end_line"),
                 "source_refs": [{
                     "generation_id": request.get("generation_id"),
                     "relative_path": _clean(_relative_of(r.get("path") or "")),
@@ -208,6 +211,7 @@ class CgcWorker:
                                _clean(r.get("name") or ""), _clean(r.get("path") or "")),
                 "kind": "class", "label": _clean(r.get("name") or ""),
                 "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "relative_path": _relative_of(r.get("path") or ""),
                 "source_refs": [{
                     "generation_id": request.get("generation_id"),
                     "relative_path": _clean(_relative_of(r.get("path") or "")),
