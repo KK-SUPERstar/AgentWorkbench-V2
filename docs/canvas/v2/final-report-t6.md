@@ -64,7 +64,7 @@
 
 ## 回归与门禁
 
-- 全量 `pytest -q`：**见文末最终计数**（含进程级 e2e，不再排除）
+- 全量 `pytest -q`（含进程级 e2e，不再排除）：**701 passed / 0 failed**（610s）
 - `check_boundaries --strict-size`：PASS（服务层无 SQL）
 - `check_feature_parity`：PASS（182 路由/缺口 0）
 - `npm run build`（web）：通过（T2 修复后重建）
@@ -87,7 +87,7 @@
 | `98ff533` | T2 浏览器 E2E 修复 + 验收 13/13（React 无限渲染/折叠/宽度/视图 SQL） |
 | `8c39936` | T4 进程生命周期修复（shutdown drain_timeout + 孤儿握手清理） |
 | `de258ae` | T5 grammar 离线部署工程化（安装/校验/探针/文档/许可证） |
-| 待提交 | E2E fixture 隔离修复（tmp_path 独立 fixture，消除跨测试污染） |
+| `3e4636e` | E2E fixture 隔离修复（tmp_path 独立 fixture，消除跨测试污染） |
 
 ## 回滚方案
 
