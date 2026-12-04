@@ -120,7 +120,10 @@ class AppService:
         self.canvas = CanvasService(
             self.canvas_repo, provider=None,
             resolver=_CanvasResolver(repo), data_root=app_data_dir(),
+            event_bus=event_bus,
         )
+        # G4：AI 工具与 HTTP 共用同一 CanvasService 状态机。
+        runtime.canvas_service = self.canvas  # type: ignore[attr-defined]
 
     def canvas_resolver(self, session_id: str) -> dict:
         """REST 用的会话解析（列表类接口无需 read 门禁，但必须真实存在）。"""
@@ -132,6 +135,13 @@ class AppService:
             "workspace_id": _workspace_id(session.workspace_path),
             "workspace_root": session.workspace_path,
         }
+
+    def send_message(self, session_id: str, text: str,
+                      canvas_refs: list[dict] | None = None) -> None:
+        """发送消息（规格 §12：画布引用先服务端核验，再进 Runtime）。"""
+        if canvas_refs:
+            canvas_refs = self.canvas.validate_canvas_refs(session_id, canvas_refs)
+        self.services.session.send_message(session_id, text, canvas_refs=canvas_refs)
 
     @classmethod
     def create(cls) -> "AppService":

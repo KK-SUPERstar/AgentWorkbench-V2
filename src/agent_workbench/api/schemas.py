@@ -94,6 +94,9 @@ class SessionPatch(BaseModel):
 
 class MessagePayload(BaseModel):
     text: str
+    # 画布节点引用（规格 §12）：服务端核验 owner/workspace/revision/generation 后
+    # 持久化为消息 metadata，再在 context assembly 注入受限数据区。
+    canvas_refs: list[dict] | None = None
 
 
 class WorkspacePayload(BaseModel):

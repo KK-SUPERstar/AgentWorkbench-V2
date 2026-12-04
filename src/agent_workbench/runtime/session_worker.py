@@ -44,6 +44,7 @@ class TurnRequest:
     trace_id: str | None = None
     correlation_id: str | None = None
     root_turn_id: str | None = None
+    canvas_refs: list[dict[str, Any]] | None = None
 class SessionWorker(GroupOutcomeMixin):
     """One serialized inference loop per session.
 
@@ -126,10 +127,14 @@ class SessionWorker(GroupOutcomeMixin):
         if self._loop_task is None or self._loop_task.done():
             self._loop_task = asyncio.create_task(self._run_loop(), name=f"session-{self.session_id}")
 
-    def enqueue_user(self, text: str, collaboration_id: str | None = None) -> None:
+    def enqueue_user(self, text: str, collaboration_id: str | None = None,
+                     canvas_refs: list[dict] | None = None) -> None:
         if self._closed:
             raise RuntimeError("会话运行时已关闭")
-        self._queue.put_nowait(TurnRequest(text=text, trigger="user", collaboration_id=collaboration_id))
+        self._queue.put_nowait(TurnRequest(
+            text=text, trigger="user", collaboration_id=collaboration_id,
+            canvas_refs=canvas_refs,
+        ))
         self._refresh_queued_status()
 
     def wake_delivery(self) -> None:
@@ -320,6 +325,7 @@ class SessionWorker(GroupOutcomeMixin):
             msg = self.repo.messages.add(
                 message_id=new_id("msg"), session_id=self.session_id, turn_id=turn.id,
                 role=MessageRole.USER.value, kind=MessageKind.TEXT.value, content=request.text,
+                metadata={"canvas_refs": request.canvas_refs} if request.canvas_refs else None,
             )
             self.event_bus.emit("message_added", self.session_id, message=dataclasses.asdict(msg))
         elif request.trigger == "subscription":

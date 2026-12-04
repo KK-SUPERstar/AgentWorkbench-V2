@@ -42,11 +42,13 @@ class CanvasService:
         resolver: ConversationResolver,
         *,
         data_root: Path,
+        event_bus: Any | None = None,
     ):
         self.repo = repo
         self.provider = provider
         self.resolver = resolver
         self.data_root = Path(data_root)
+        self.event_bus = event_bus
 
     # ---- helpers -----------------------------------------------------------
 
@@ -194,6 +196,33 @@ class CanvasService:
         if doc["conversation_id"] != str(info["conversation_id"]):
             raise PermissionError("画布不属于当前会话")
         return doc
+
+    # ---- 双向会话上下文注入（规格 §12）----------------------------------
+
+    def validate_canvas_refs(self, session_id: str, refs: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        """服务端核验画布节点引用：owner/workspace/read、revision、generation、节点存在。"""
+        if not refs:
+            return []
+        info = self._require(session_id)
+        cleaned: list[dict[str, Any]] = []
+        for ref in refs[:10]:
+            doc = self.repo.get_document(str(ref.get("canvas_id") or ""))
+            if not doc or doc["conversation_id"] != str(info["conversation_id"]):
+                raise _conflict("画布引用不存在或不属于当前会话")
+            if int(ref.get("canvas_revision") or 0) != int(doc["revision"]):
+                raise _conflict("画布引用已过期，请刷新后重试")
+            node = ((doc.get("graph") or {}).get("nodes") or [])
+            node = next((n for n in node if n.get("id") == str(ref.get("node_id") or "")), None)
+            if not node:
+                raise _conflict("画布节点不存在")
+            cleaned.append({
+                "canvas_id": doc["id"], "node_id": node["id"],
+                "canvas_revision": doc["revision"],
+                "generation_id": doc.get("generation_id"),
+                "label": node.get("label"), "kind": node.get("kind"),
+                "relative_path": (node.get("source_refs") or [{}])[0].get("relative_path"),
+            })
+        return cleaned
 
     # ---- patch (business graph only) ---------------------------------------
 

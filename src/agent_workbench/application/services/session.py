@@ -463,8 +463,9 @@ class SessionService(ServiceBase):
         return POOL.busy(account_id)
 
     # ---- chat -----------------------------------------------------------
-    def send_message(self, session_id: str, text: str) -> None:
-        self.runtime.submit_user_message(session_id, text)
+    def send_message(self, session_id: str, text: str,
+                     canvas_refs: list[dict] | None = None) -> None:
+        self.runtime.submit_user_message(session_id, text, canvas_refs=canvas_refs)
 
     def stop_session(self, session_id: str) -> bool:
         return self.runtime.stop_session(session_id)

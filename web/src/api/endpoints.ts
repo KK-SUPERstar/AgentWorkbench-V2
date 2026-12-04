@@ -82,7 +82,11 @@ export const api = {
     http.post<Session>(`/sessions/${id}/permissions`, { permission }),
   revokePermission: (id: string, permission: string) =>
     http.del<Session>(`/sessions/${id}/permissions/${encodeURIComponent(permission)}`),
-  sendMessage: (id: string, text: string) => http.post(`/sessions/${id}/messages`, { text }),
+  sendMessage: (id: string, text: string, canvasRefs?: { canvas_id: string; node_id: string; canvas_revision: number; generation_id: string | null }[]) =>
+    http.post(`/sessions/${id}/messages`, {
+      text,
+      canvas_refs: canvasRefs,
+    }),
   stopSession: (id: string) => http.post<{ accepted: boolean }>(`/sessions/${id}/stop`),
   retryTurn: (id: string, turnId?: string | null) =>
     http.post(`/sessions/${id}/retry`, undefined, turnId ? { turn_id: turnId } : undefined),

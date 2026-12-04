@@ -3,6 +3,7 @@ import type { Json, LiveTool, RuntimeEvent, TurnError, UnifiedMessage } from '..
 import { qk } from '../api/queries'
 import { useAppStore } from '../stores/app'
 import { useEventsStore } from '../stores/events'
+import { useCanvasStore } from '../stores/canvas'
 import type { MessageStatusEntry } from '../stores/events'
 
 interface DispatcherOptions {
@@ -263,6 +264,40 @@ export function createEventDispatcher({ queryClient }: DispatcherOptions) {
       }
       case 'workspace_required': {
         if (sessionId) store().setWorkspacePrompt(sessionId)
+        return
+      }
+      case 'canvas.opened':
+      case 'canvas.updated':
+      case 'canvas.view.updated': {
+        // 规格 §10：只失效对应会话的画布查询；canvas.opened 且 open_intent=true
+        // 且是当前会话时才切页签/选中文档（后台会话完成不弹其它会话的画布）。
+        if (!sessionId) return
+        invalidate(['canvas', sessionId], 120)
+        if (kind === 'canvas.opened' && data.open_intent === true && sessionId === store().selectedSessionId) {
+          const canvasId = asString(data.canvas_id)
+          if (canvasId) {
+            useCanvasStore.getState().setTab(sessionId, 'canvas')
+            useCanvasStore.getState().setActiveCanvas(sessionId, canvasId)
+            useCanvasStore.getState().markOpened(canvasId, false)
+          }
+        }
+        return
+      }
+      case 'canvas.deleted': {
+        if (!sessionId) return
+        const canvasId = asString(data.canvas_id)
+        if (canvasId && canvasId === useCanvasStore.getState().activeCanvasBySession[sessionId]) {
+          useCanvasStore.getState().setActiveCanvas(sessionId, null)
+        }
+        invalidate(['canvas', sessionId], 120)
+        return
+      }
+      case 'codegraph.index.started':
+      case 'codegraph.index.progress':
+      case 'codegraph.index.finished': {
+        if (!sessionId) return
+        invalidate(['canvas', sessionId, 'index'], 120)
+        invalidate(['canvas', sessionId, 'documents'], 300)
         return
       }
       case 'task': {

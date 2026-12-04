@@ -249,7 +249,7 @@ class RuntimeManager(
             for sub in self.repo.subscriptions.list(subscriber_session_id=session_id)
         ]
 
-    def submit_user_message(self, session_id: str, text: str) -> None:
+    def submit_user_message(self, session_id: str, text: str, canvas_refs: list[dict] | None = None) -> None:
         session = self.repo.sessions.get(session_id)
         if session is None:
             raise KeyError("会话不存在")
@@ -257,7 +257,7 @@ class RuntimeManager(
             raise ValueError("会话已归档")
         if not text.strip():
             raise ValueError("消息不能为空")
-        self.ensure_worker(session_id).enqueue_user(text)
+        self.ensure_worker(session_id).enqueue_user(text, canvas_refs=canvas_refs)
 
     def stop_session(self, session_id: str) -> bool:
         worker = self.workers.get(session_id)

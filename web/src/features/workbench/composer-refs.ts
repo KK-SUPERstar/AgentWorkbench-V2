@@ -1,4 +1,4 @@
-export type ReferenceKind = 'workspace' | 'session' | 'url' | 'clipboard'
+export type ReferenceKind = 'workspace' | 'session' | 'url' | 'clipboard' | 'graph_node'
 
 export interface ComposerReference {
   id: string
@@ -6,6 +6,14 @@ export interface ComposerReference {
   label: string
   value: string
   detail?: string
+}
+
+/** 画布节点引用（规格 §6.2 CanvasNodeRef）：引用 chip 捕获文档版本。 */
+export interface CanvasNodeRef {
+  canvas_id: string
+  node_id: string
+  canvas_revision: number
+  generation_id: string | null
 }
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string

@@ -44,3 +44,5 @@ class SessionDeps:
     # 群组范围内人工定义的工具执行能力（26）：可放大会话权限（临时、仅群组内），
     # allow/deny 复用 tool_policy 白名单语义。
     group_tool_policy: dict[str, Any] | None = None
+    # 画布服务（G4：AI 工具与 HTTP 共用同一 CanvasService 状态机）。
+    canvas_service: Any | None = None

@@ -219,6 +219,18 @@ def build_default_registry() -> ToolRegistry:
     )
 
     registry = ToolRegistry()
+    from agent_workbench.tools.canvas_tools import (
+        canvas_expand,
+        canvas_get,
+        canvas_highlight,
+        canvas_open,
+        canvas_patch,
+        codegraph_index,
+        codegraph_relations,
+        codegraph_search,
+        codegraph_status,
+    )
+
     register_all(registry, [
         ToolSpec(
             name="git_status", func=git_status, permission="read",
@@ -286,6 +298,48 @@ def build_default_registry() -> ToolRegistry:
             name="report_verdict", func=report_verdict, requires_group=True,
             side_effect=True, capability="collaboration",
             summary="Submit the group's final acceptance verdict (last speaker only).",
+        ),
+        # ---- 画布 / 代码图谱（规格 §9）------------------------------------
+        ToolSpec(
+            name="codegraph_status", func=codegraph_status, permission="read",
+            capability="canvas", summary="Read the current code-graph index status.",
+        ),
+        ToolSpec(
+            name="codegraph_index", func=codegraph_index, permission="read",
+            side_effect=True, capability="canvas",
+            summary="Request an index job for the session workspace (no implicit force).",
+        ),
+        ToolSpec(
+            name="codegraph_search", func=codegraph_search, permission="read",
+            capability="canvas", summary="Search the code graph (read-only).",
+        ),
+        ToolSpec(
+            name="codegraph_relations", func=codegraph_relations, permission="read",
+            capability="canvas", summary="Read-only bounded relation query around a node.",
+        ),
+        ToolSpec(
+            name="canvas_open", func=canvas_open, permission="read",
+            side_effect=True, capability="canvas",
+            summary="Open a code-structure/dependency/mindmap canvas for this session.",
+        ),
+        ToolSpec(
+            name="canvas_get", func=canvas_get, permission="read",
+            capability="canvas", summary="Read a canvas document summary and revision.",
+        ),
+        ToolSpec(
+            name="canvas_expand", func=canvas_expand, permission="read",
+            side_effect=True, capability="canvas",
+            summary="Expand a canvas node (bounded projection).",
+        ),
+        ToolSpec(
+            name="canvas_highlight", func=canvas_highlight, permission="read",
+            side_effect=True, capability="canvas",
+            summary="Highlight canvas nodes (UI view change).",
+        ),
+        ToolSpec(
+            name="canvas_patch", func=canvas_patch, permission="canvas_edit",
+            side_effect=True, capability="canvas",
+            summary="Edit the business mind-map document (requires canvas_edit).",
         ),
     ])
     registry.register_source(ToolSource(

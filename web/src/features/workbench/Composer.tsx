@@ -92,9 +92,17 @@ export function Composer({ sessionId, running }: { sessionId: string; running: b
     setSending(true)
     try {
       const payload = composeMessage(content, references, t)
-      // Direct sessions deliver through the session route; the unified
-      // conversation route is reserved for group conversations.
-      await api.sendMessage(sessionId, payload)
+      // 规格 §12：graph_node 引用走结构化 canvas_refs（最多 10 个），服务端核验后注入。
+      const graphRefs = references.filter((item) => item.kind === 'graph_node')
+      const canvasRefs = graphRefs.slice(0, 10).map((item) => {
+          const [canvas_id, node_id, revision] = (item.id.split(':')[1] ?? '').split('|')
+          return {
+            canvas_id, node_id,
+            canvas_revision: Number(revision) || 1,
+            generation_id: (item.detail ?? '') || null,
+          }
+        })
+      await api.sendMessage(sessionId, payload, canvasRefs.length ? canvasRefs : undefined)
       setText('')
       setReferences([])
       await queryClient.invalidateQueries({ queryKey: ['messages', `direct:${sessionId}`] })

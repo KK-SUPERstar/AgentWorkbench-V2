@@ -145,8 +145,16 @@ async def send_message(session_id: str, payload: MessagePayload, service: AppSer
         raise KeyError("会话不存在")
     if not payload.text.strip():
         raise ValueError("消息不能为空")
-    service.send_message(session_id, payload.text)
-    log.write("agent", "message_submitted", session_id=session_id, chars=len(payload.text))
+    # 规格 §12：画布引用服务端核验（owner/workspace/revision/节点），失败 409。
+    canvas_refs = None
+    if payload.canvas_refs:
+        try:
+            canvas_refs = service.canvas.validate_canvas_refs(session_id, payload.canvas_refs)
+        except Exception as exc:  # noqa: BLE001 - 统一转 409
+            raise ValueError(f"画布引用无效：{exc}") from exc
+    service.send_message(session_id, payload.text, canvas_refs=canvas_refs)
+    log.write("agent", "message_submitted", session_id=session_id, chars=len(payload.text),
+              canvas_refs=len(canvas_refs or []))
     return {"ok": True, "session_id": session_id}
 
 

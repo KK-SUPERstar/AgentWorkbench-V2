@@ -277,6 +277,7 @@ class ExecutionPipeline:
             group_is_last_speaker=group_is_last_speaker,
             member_intent=member_intent,
             group_tool_policy=group_tool_policy,
+            canvas_service=getattr(self.manager, "canvas_service", None),
         )
         host._read_advice_seen = set()
         conversation = (
