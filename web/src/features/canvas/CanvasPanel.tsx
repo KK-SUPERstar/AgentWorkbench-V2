@@ -7,12 +7,17 @@ import type { CanvasDocument } from './canvas-types'
 import { CodeGraphView } from './CodeGraphView'
 import { MindMapView } from './MindMapView'
 
+const EMPTY_COLLAPSED: string[] = []
+
 export function CanvasPanel({ sessionId }: { sessionId: string }) {
   const t = useT()
   const queryClient = useQueryClient()
   const activeCanvasId = useCanvasStore((s) => s.activeCanvasBySession[sessionId])
   const setActiveCanvas = useCanvasStore((s) => s.setActiveCanvas)
-  const collapsed = useCanvasStore((s) => (activeCanvasId ? s.collapsedIds[activeCanvasId] ?? [] : []))
+  const collapsedIds = useCanvasStore((s) =>
+    activeCanvasId ? s.collapsedIds[activeCanvasId] : undefined
+  )
+  const collapsed = collapsedIds ?? EMPTY_COLLAPSED
   const [query, setQuery] = useState('')
 
   const documents = useQuery({

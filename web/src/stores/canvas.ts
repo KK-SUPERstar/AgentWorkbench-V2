@@ -21,7 +21,7 @@ interface CanvasState {
   clearOpened: (canvasId: string) => void
 }
 
-const DEFAULT_WIDTH = 480
+export const DEFAULT_WIDTH = 480
 
 export const useCanvasStore = create<CanvasState>((set) => ({
   tabBySession: {},

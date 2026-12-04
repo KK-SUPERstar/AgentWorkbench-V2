@@ -299,11 +299,12 @@ class CanvasRepository:
             return True
         sets.append("updated_at=?")
         params.append(utc_now())
+        pk_col = "canvas_id" if table == "canvas_views" else "id"
         params.append(doc_id)
         params.append(expected)
         def _run(conn) -> bool:
             cur = conn.execute(
-                f"UPDATE {table} SET {', '.join(sets)} WHERE id=? AND "
+                f"UPDATE {table} SET {', '.join(sets)} WHERE {pk_col}=? AND "
                 + ("view_revision=?" if table == "canvas_views" else "revision=?"),
                 tuple(params),
             )

@@ -16,8 +16,11 @@ import type { CanvasDocument } from './canvas-types'
 
 const nodeTypes: NodeTypes = { graph: GraphNode }
 
+const EMPTY_COLLAPSED: string[] = []
+
 export function CodeGraphView({ sessionId, document }: { sessionId: string; document: CanvasDocument }) {
-  const collapsed = useCanvasStore((s) => s.collapsedIds[document.id] ?? [])
+  const collapsedIds = useCanvasStore((s) => s.collapsedIds[document.id])
+  const collapsed = collapsedIds ?? EMPTY_COLLAPSED
   const setCollapsed = useCanvasStore((s) => s.setCollapsed)
   const selectedNodeId = useCanvasStore((s) => s.selectedNodeId)
   const setSelected = useCanvasStore((s) => s.setSelectedNode)
@@ -38,6 +41,10 @@ export function CodeGraphView({ sessionId, document }: { sessionId: string; docu
   void positions
 
   const graph = document.graph
+  // 折叠：隐藏 collapsedIds 中的节点（视图层过滤）
+  const visibleNodes = (graph?.nodes ?? []).filter(
+    (node) => !collapsed.includes(node.id),
+  )
   return (
     <div className="flex h-full min-h-0 flex-col">
       {graph && graph.warnings.length > 0 ? (
@@ -45,17 +52,17 @@ export function CodeGraphView({ sessionId, document }: { sessionId: string; docu
           {graph.warnings.join('；')}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1" data-collapse-count={collapsed.length}>
         <ReactFlow
-          nodes={toFlowNodes(graph?.nodes ?? [])}
+          nodes={toFlowNodes(visibleNodes)}
           edges={toFlowEdges(graph?.edges ?? [])}
           nodeTypes={nodeTypes}
           nodesDraggable={document.kind === 'mindmap'}
           nodesConnectable={false}
           fitView
-          onNodeClick={(event) => setSelected((event as { node?: { id: string } }).node?.id ?? null)}
-          onNodeDoubleClick={(event) => {
-            const id = (event as { node?: { id: string } }).node?.id ?? ''
+          onNodeClick={(_event, node) => setSelected(node?.id ?? null)}
+          onNodeDoubleClick={(_event, node) => {
+            const id = node?.id ?? ''
             setCollapsed(
               document.id,
               collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id],
