@@ -258,6 +258,14 @@
 - **门禁**：`check_feature_parity` 的 web 方法扫描支持对象字面量与泛型；负例副本树同时复制 `web/src`（A12 后 React 是发布界面）。
 - 回归：`tests/test_group_member_policy.py` 9 例；group 相关套件 74 passed；`npm run build` 通过。
 
+## 会话画布 / 代码图谱（2026-12-04，规格 `AgentWorkbench_CodeGraph_Canvas_Development_Spec.md`）
+
+- 分支 `feat/session-codegraph-canvas`（基线 `0782e75`）；G1 `a45b1ad`、G2 `716f37e`、G3 `813614f`、G4 `22a965c` 独立提交。
+- **G0 实测阻塞（`docs/canvas/cgc-compatibility.md`）**：CGC 0.6.13 可安装、gateway 可启动、契约已冻结；但 B1 gateway 后台索引永不推进、B2 索引后只有 Repository 级节点（无 File/Class/Function/CALLS 事实）、B3 全局 Kuzu DB 不隔离。**未通过 G0 门禁，不宣称 CGC 可用**；A01/A02/A03/A18 真实集成验收阻塞，上游修复后补跑。
+- 已交付（不受阻塞）：provider 抽象与契约、受控快照/manifest、Migration 27（画布表）、CanvasService（状态机/CAS/幂等/双层授权）、受鉴权 REST（`api/routers/canvas.py`）、9 个画布工具（`canvas_edit` 独立开关）、双向会话引用（`canvas_refs` 服务端核验）、React Flow 前端（RightDock 共用容器/双视图/源码预览）、事件目录与 dispatcher。
+- 回归：全量 `pytest -q` **665 passed / 1 skipped**；`check_boundaries --strict-size` PASS；`check_feature_parity` PASS（routes 182/缺口 0）；`npm run build` 通过；`scripts/acceptance_canvas_real.py` AW 侧 7/7。
+- 线上已重启（`http://localhost:8766/`）：`canvas/index` 200（provider_ready=false 真实状态）、`canvas/documents` 200。
+
 ## 下一步
 
 0. **多 Agent 群组会话已交付（2026-12-01）**：见上方群组小节；后续可扩展 R3 Scheduler 发言策略、H4 Task Planner 自动建群、工作组/自动化工作流。
