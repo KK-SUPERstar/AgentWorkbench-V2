@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -90,8 +91,32 @@ class CgcWorker:
         ctx = f"aw_{spec.workspace_id}_{spec.generation_id}"
         db_path = self._context_dir(spec) / "db" / "graph.db"
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._run_cli(["context", "create", ctx, "--database", "kuzudb",
-                       "--db-path", str(db_path)], timeout=60)
+        # context 注册保存 config.yaml 时原子替换可能瞬时失败
+        # （多 cgc 进程并发写 → WinError 5 拒绝访问；CLI 仍打印 ✅）。
+        # 因此创建后必须验证注册（config.yaml 是事实来源），失败则重试（至多 3 次）。
+        config_path = Path.home() / ".codegraphcontext" / "config.yaml"
+        last_err: Exception | None = None
+        for attempt in range(3):
+            try:
+                self._run_cli(["context", "create", ctx, "--database", "kuzudb",
+                               "--db-path", str(db_path)], timeout=60)
+                registered = False
+                try:
+                    registered = ctx in config_path.read_text(
+                        encoding="utf-8", errors="replace")
+                except OSError:
+                    pass
+                if registered:
+                    last_err = None
+                    break
+                last_err = RuntimeError(
+                    f"context {ctx} 注册保存失败（config.yaml 原子替换被拒）"
+                )
+            except RuntimeError as exc:
+                last_err = exc
+            time.sleep(0.5 * (attempt + 1))
+        if last_err is not None:
+            raise last_err
         self._context = ctx
         self._db_path = db_path
         return ctx
@@ -142,6 +167,27 @@ class CgcWorker:
         )
         return ProviderInfo(provider_job_id=ctx, database_path=self._db_path)
 
+    async def ensure_ready(self, spec: IndexGenerationSpec) -> ProviderInfo:
+        """幂等就绪：context 已注册且有数据则不重索引（复用路径）。
+
+        request_index 的 reused 分支此前直接返回，provider._context 未绑定，
+        导致随后 canvas 投影报 "provider 未启动"。此方法只补 context 绑定。
+        """
+        if self._closed:
+            raise RuntimeError("provider 已关闭")
+        ctx = await asyncio.to_thread(self._ensure_context, spec)
+        # 已有数据则跳过索引（避免复用时重复全量索引）
+        try:
+            probe = await self._rows(
+                "MATCH (f:File) RETURN COUNT(f) AS n LIMIT 1", {})
+            if probe and int(probe[0].get("n") or 0) > 0:
+                self._context = ctx
+                self._db_path = self._context_dir(spec) / "db" / "graph.db"
+                return ProviderInfo(provider_job_id=ctx, database_path=str(self._db_path))
+        except Exception:  # noqa: BLE001 - 探测失败按"需索引"处理
+            pass
+        return await self.start(spec)
+
     async def submit_index(self, spec: IndexGenerationSpec) -> str:
         # CLI 同步索引：直接完成并返回 context 作为 job 标识。
         return (await self.start(spec)).provider_job_id
@@ -162,8 +208,11 @@ class CgcWorker:
     async def project(self, request: dict[str, Any]) -> GraphSnapshot:
         limit = int(request.get("limit") or 100)
         mode = str(request.get("mode") or "structure")
+        ws = self._workspace_of(request)
         rows: list[dict[str, Any]] = []
         warnings: list[str] = []
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
         if mode in ("structure", "callers", "callees", "impact"):
             rows = await self._rows(QUERY_FILES, {"lim": limit})
             nodes = [{
@@ -223,6 +272,32 @@ class CgcWorker:
         elif mode in ("imports", "inherits"):
             rows = await self._rows(QUERY_IMPORTS, {"lim": 200})
             warnings = ["导入/继承事实来自 CGC IMPORTS 边"]
+            # IMPORTS 边：src/dst 为文件名 → 映射成 file 节点 + imports 边
+            file_names = sorted(
+                {_clean(r.get("src") or "") for r in rows if _clean(r.get("src") or "")}
+                | {_clean(r.get("dst") or "") for r in rows if _clean(r.get("dst") or "")}
+            )
+            for name in file_names[: limit * 2]:
+                nodes.append({
+                    "id": _node_id(ws, "file", name, name),
+                    "kind": "file", "label": name,
+                    "origin": "cgc_static", "qualified_name": name,
+                    "relative_path": name,
+                    "source_refs": [{
+                        "generation_id": request.get("generation_id"),
+                        "relative_path": name, "start_line": None,
+                        "end_line": None, "file_hash": "",
+                    }],
+                })
+            for i, r in enumerate(rows[:1000]):
+                edges.append({
+                    "id": f"e_{i}",
+                    "source": _node_id(ws, "file",
+                                     _clean(r.get("src") or ""), _clean(r.get("src") or "")),
+                    "target": _node_id(ws, "file",
+                                     _clean(r.get("dst") or ""), _clean(r.get("dst") or "")),
+                    "kind": "imports", "origin": "cgc_static", "evidence": [],
+                })
         else:
             warnings = [f"不支持的查询模式：{mode}"]
         return GraphSnapshot(

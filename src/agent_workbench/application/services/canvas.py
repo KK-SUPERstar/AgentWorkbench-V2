@@ -105,9 +105,22 @@ class CanvasService:
         索引失败/取消/崩溃进入终态；旧 active 保持可读；空工作区明确 EMPTY。
         """
         info = self._require(session_id)
+        from agent_workbench.codegraph.contracts import IndexGenerationSpec
+
         ws_id = str(info.get("workspace_id") or "")
         active = self.repo.active_generation(ws_id)
         if active and active["state"] == "ready" and not force:
+            # 复用：仍需绑定 provider context（幂等，不重索引）
+            root = Path(str(info["workspace_root"])).resolve()
+            spec = IndexGenerationSpec(
+                workspace_id=ws_id, generation_id=active["id"],
+                snapshot_root=str(root),
+                database_path=self._store_dir(ws_id, "db") / active["id"] / "graph.db",
+                manifest_hash=active.get("manifest_hash") or "",
+            )
+            ensure = getattr(self.provider, "ensure_ready", None)
+            if ensure is not None:
+                await ensure(spec)
             return {"reused": True, "generation_id": active["id"], "state": "ready"}
         if self.provider is None:
             raise ProviderUnavailable("CGC 未安装或未配置（503 CGC_UNAVAILABLE）")
@@ -315,9 +328,23 @@ class CanvasService:
             job = self.repo.get_job(bound)
             if job and job["state"] == "ready":
                 try:
+                    # provider context 幂等绑定（复用旧代时不重索引）
+                    from agent_workbench.codegraph.contracts import IndexGenerationSpec
+
+                    root = Path(str(info["workspace_root"])).resolve()
+                    spec = IndexGenerationSpec(
+                        workspace_id=ws_id, generation_id=job["generation_id"],
+                        snapshot_root=str(root),
+                        database_path=self._store_dir(ws_id, "db") / job["generation_id"] / "graph.db",
+                        manifest_hash="",
+                    )
+                    ensure = getattr(self.provider, "ensure_ready", None)
+                    if ensure is not None:
+                        await ensure(spec)
                     snapshot = await self.provider.project({
                         "generation_id": job["generation_id"], "workspace_id": ws_id,
-                        "mode": "structure", "limit": 100,
+                        "mode": "imports" if kind == "dependency" else "structure",
+                        "limit": 100,
                     })
                     graph = self._materialize(ws_id, snapshot)
                     self.repo.update_document(
@@ -334,13 +361,20 @@ class CanvasService:
                         print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
                               flush=True)
                     self.repo.update_document(doc["id"], status="failed")
-        # 未绑定 ready 作业（直接 query 投影）：按 query 投影一次。
+        # 未绑定 ready 作业：先确保索引就绪（canvas_open 自给自足），再按 query 投影。
         bound = self.repo.get_document(doc["id"]).get("pending_job_id")
         if not bound:
             if os.environ.get("AW_CANVAS_DEBUG"):
-                print(f"[canvas-debug] doc={doc['id']} 未绑定，直接 query 投影", flush=True)
+                print(f"[canvas-debug] doc={doc['id']} 未绑定，自动补索引后投影",
+                      flush=True)
             try:
-                snapshot = await self.provider.project(query or {})
+                active = self.repo.active_generation(ws_id)
+                if active is None or active.get("state") != "ready":
+                    await self.request_index(session_id)
+                project_request = dict(query or {})
+                project_request.setdefault(
+                    "mode", "imports" if kind == "dependency" else "structure")
+                snapshot = await self.provider.project(project_request)
                 graph = self._materialize(ws_id, snapshot)
                 self.repo.update_document(doc["id"], status="ready", revision=2,
                                  generation_id=graph["generation_id"],
