@@ -99,19 +99,32 @@ class _Bus:
 async def test_full_state_machine_to_ready(env):
     service, repo, _resolver, _tmp = env
     result = await service.request_index("s1")
-    assert result["state"] == "ready"
-    job = repo.get_job(result["job_id"])
-    assert job["state"] == "ready"
+    # P0-03：request_index 受理即返回 queued；等待后台 Worker 完成
+    import asyncio, time
+    job_id = result["job_id"]
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        job = repo.get_job(job_id)
+        if job["state"] in ("ready", "failed"):
+            break
+        await asyncio.sleep(0.1)
+    assert job["state"] == "ready", job["state"]
     generation = repo.get_workspace("w_abc")["active_generation_id"]
     gen = repo.db.query_one("SELECT * FROM codegraph_generations WHERE id=?", (generation,))
     assert gen["state"] == "ready"
-    assert result["coverage"]["verdict"] == "verified"
 
 
 @pytest.mark.asyncio
 async def test_concurrent_same_manifest_merges(env):
-    service, _repo, _resolver, _tmp = env
+    service, repo, _resolver, _tmp = env
     first = await service.request_index("s1")
+    # 等待第一个索引完成
+    import asyncio, time
+    job = repo.get_job(first["job_id"])
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and job["state"] not in ("ready", "failed"):
+        await asyncio.sleep(0.1)
+        job = repo.get_job(first["job_id"])
     second = await service.request_index("s1")
     assert second.get("reused") is True
 
@@ -130,8 +143,15 @@ async def test_provider_failure_marks_failed_and_keeps_no_ready(env, monkeypatch
             raise RuntimeError("never")
 
     service.provider = _Boom()
-    with pytest.raises(RuntimeError):
-        await service.request_index("s1")
+    result = await service.request_index("s1")
+    # P0-03：后台执行失败；等待终态
+    import asyncio, time
+    job = repo.get_job(result["job_id"])
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and job["state"] not in ("ready", "failed"):
+        await asyncio.sleep(0.1)
+        job = repo.get_job(result["job_id"])
+    assert job["state"] == "failed", job["state"]
     # 失败后无 ready generation（active 指针保持为空/旧代）
     gen = repo.db.query_one(
         "SELECT * FROM codegraph_generations WHERE workspace_id='w_abc' "
@@ -174,12 +194,14 @@ async def test_real_worker_missing_executable_fails(tmp_path):
 async def test_empty_facts_on_nonempty_workspace_fails(env):
     service, repo, _resolver, _tmp = env
     service.provider = _FakeProvider(facts=False)
-    with pytest.raises(Exception, match="INDEX_INCOMPLETE"):
-        await service.request_index("s1")
-    job = repo.db.query_one(
-        "SELECT * FROM codegraph_jobs WHERE workspace_id='w_abc' ORDER BY created_at DESC LIMIT 1"
-    )
-    assert job["state"] == "failed"
+    result = await service.request_index("s1")
+    import asyncio, time
+    job = repo.get_job(result["job_id"])
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and job["state"] not in ("ready", "failed"):
+        await asyncio.sleep(0.1)
+        job = repo.get_job(result["job_id"])
+    assert job["state"] == "failed", job["state"]
 
 
 # ---- 取消 --------------------------------------------------------------------
@@ -188,10 +210,11 @@ async def test_empty_facts_on_nonempty_workspace_fails(env):
 async def test_cancel_non_terminal(env):
     service, repo, _resolver, _tmp = env
     result = await service.request_index("s1")
-    # 终态作业取消返回 conflict，不回滚
+    assert result["state"] == "queued"  # P0-03：快速受理
+    # 取消仍在 queued 的作业（异步契约：非终态可取消）
     out = service.cancel_index("s1", result["job_id"])
-    assert out["ok"] is False
-    assert out["code"] == "INDEX_ALREADY_TERMINAL"
+    assert out["ok"] is True
+    assert out["state"] == "cancelled"
 
 
 def test_cancel_unknown_job(env):
@@ -223,6 +246,16 @@ def test_crash_recovery_marks_interrupted(env):
 async def test_stale_after_workspace_change(env):
     service, repo, _resolver, tmp = env
     await service.request_index("s1")
+    import asyncio, time
+    row = repo.db.query_one(
+        "SELECT id FROM codegraph_jobs WHERE workspace_id='w_abc' "
+        "ORDER BY created_at DESC LIMIT 1")
+    job = repo.get_job(row["id"])
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline and job["state"] != "ready":
+        await asyncio.sleep(0.1)
+        job = repo.get_job(job["id"])
+    assert job["state"] == "ready"
     # 修改工作树
     (tmp / "ws" / "app.py").write_text("def changed():\n    pass\n", encoding="utf-8")
     doc = await service.open_document("s1", kind="structure", title="S")

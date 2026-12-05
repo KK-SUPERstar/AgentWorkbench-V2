@@ -1,0 +1,51 @@
+{
+ "results": [
+  {
+   "name": "canvas_open 秒级返回 loading",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "loading 画布已显示",
+   "ok": true,
+   "detail": "索引未完成时右侧显示 loading"
+  },
+  {
+   "name": "索引完成后画布自动 ready",
+   "ok": true,
+   "detail": "ready"
+  },
+  {
+   "name": "真实节点渲染",
+   "ok": true,
+   "detail": "函数节点可见"
+  },
+  {
+   "name": "真实 CALLS 边落库",
+   "ok": true,
+   "detail": "calls=2"
+  },
+  {
+   "name": "浏览器连线渲染",
+   "ok": true,
+   "detail": "edges=2 node_dom=8"
+  },
+  {
+   "name": "搜索 handler_a 返回真实结果",
+   "ok": true,
+   "detail": "results=['handler_a']"
+  },
+  {
+   "name": "展开节点新增真实节点",
+   "ok": true,
+   "detail": "8→12"
+  },
+  {
+   "name": "手动操作零模型请求",
+   "ok": true,
+   "detail": "model_calls=0 urls=[]"
+  }
+ ],
+ "passed": 9,
+ "total": 9
+}

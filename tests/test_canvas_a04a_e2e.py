@@ -100,6 +100,23 @@ async def test_a04a_tool_chain_real_cgc(env):
 
     await registry.callable_for("codegraph_index")(ctx, force=False)
 
+    # P0-03：codegraph_index 受理即返回（queued）；等待后台索引完成
+    import asyncio
+    import time
+
+    job = repo.db.query_one(
+        "SELECT id FROM codegraph_jobs WHERE workspace_id=? "
+        "ORDER BY created_at DESC LIMIT 1", ("w_a04a",))
+    job_id = job["id"]
+    deadline = time.monotonic() + 240.0
+    while time.monotonic() < deadline:
+        job = repo.get_job(job_id)
+        if job["state"] in ("ready", "failed"):
+            break
+        await asyncio.sleep(2)
+    assert job["state"] == "ready", job["state"]
+
+    # canvas_open：索引 ready 后真实图谱投影
     result = json.loads(await registry.callable_for("canvas_open")(
         ctx, kind="structure", title="后端结构图"))
     assert result["status"] == "ready", result

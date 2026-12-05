@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from agent_workbench.storage.canvas_repository import CanvasRepository
@@ -72,7 +74,14 @@ class _Provider:
         from agent_workbench.codegraph.contracts import GraphSnapshot
 
         return GraphSnapshot(generation_id=request.get("generation_id"),
-                            nodes=[{"name": "repo", "path": "/tmp/ws"}],
+                            nodes=[
+                                {"id": "n_file", "kind": "file",
+                                 "label": "app.py", "path": "app.py",
+                                 "origin": "cgc_static"},
+                                {"id": "n_fn", "kind": "function",
+                                 "label": "handler_a", "path": "app.py",
+                                 "origin": "cgc_static"},
+                            ],
                             edges=[], truncated=False, warnings=[])
 
     async def close(self):
@@ -85,17 +94,34 @@ def _service(tmp_path):
     db = Database(tmp_path / "g4.db")
     apply_migrations(db)
     repo = CanvasRepository(db)
-    repo.upsert_workspace("w_abc", "/tmp/ws")
-    return CanvasService(repo, _Provider(), _Resolver(), data_root=tmp_path / "data")
+    ws = tmp_path / "ws"
+    ws.mkdir(exist_ok=True)
+    (ws / "app.py").write_text("def handler_a():\n    pass\n", encoding="utf-8")
+    repo.upsert_workspace("w_abc", str(ws))
+    return CanvasService(repo, _Provider(), _Resolver(str(ws)), data_root=tmp_path / "data")
 
 
 # ---- A07：画布引用服务端核验（owner/revision/节点）----------------------
 
-def test_canvas_refs_reject_wrong_revision(tmp_path):
+async def _open_and_wait(service, kind="structure", title="S"):
+    """P0-03 异步契约：open_document 返回 loading → 同一事件循环内等索引完成。"""
     import asyncio
+    import time
 
+    doc = await service.open_document("s1", kind=kind, title=title)
+
+    deadline = time.monotonic() + 10.0
+    while time.monotonic() < deadline:
+        fresh = service.repo.get_document(doc["id"])
+        if fresh.get("status") == "ready":
+            return fresh
+        await asyncio.sleep(0.1)
+    raise TimeoutError("索引作业未完成")
+
+
+def test_canvas_refs_reject_wrong_revision(tmp_path):
     service = _service(tmp_path)
-    doc = asyncio.run(service.open_document("s1", kind="structure", title="S"))
+    doc = asyncio.run(_open_and_wait(service))
     with pytest.raises(Exception, match="过期"):
         service.validate_canvas_refs("s1", [{
             "canvas_id": doc["id"], "node_id": doc["graph"]["nodes"][0]["id"],
@@ -104,10 +130,8 @@ def test_canvas_refs_reject_wrong_revision(tmp_path):
 
 
 def test_canvas_refs_reject_foreign_conversation(tmp_path):
-    import asyncio
-
     service = _service(tmp_path)
-    doc = asyncio.run(service.open_document("s1", kind="structure", title="S"))
+    doc = asyncio.run(_open_and_wait(service))
     # 另一会话的 conversation_id 必须被拒。
     foreign = _Resolver()
     foreign.info["conversation_id"] = "direct:other"
@@ -120,24 +144,20 @@ def test_canvas_refs_reject_foreign_conversation(tmp_path):
 
 
 def test_canvas_refs_accept_valid(tmp_path):
-    import asyncio
-
     service = _service(tmp_path)
-    doc = asyncio.run(service.open_document("s1", kind="structure", title="S"))
+    doc = asyncio.run(_open_and_wait(service))
     node_id = doc["graph"]["nodes"][0]["id"]
     cleaned = service.validate_canvas_refs("s1", [{
         "canvas_id": doc["id"], "node_id": node_id,
         "canvas_revision": doc["revision"],
     }])
     assert cleaned[0]["node_id"] == node_id
-    assert cleaned[0]["relative_path"] == "/tmp/ws"
+    assert cleaned[0]["relative_path"].endswith("app.py")
 
 
 def test_canvas_refs_reject_unknown_node(tmp_path):
-    import asyncio
-
     service = _service(tmp_path)
-    doc = asyncio.run(service.open_document("s1", kind="structure", title="S"))
+    doc = asyncio.run(_open_and_wait(service))
     with pytest.raises(Exception, match="节点"):
         service.validate_canvas_refs("s1", [{
             "canvas_id": doc["id"], "node_id": "n_missing",
