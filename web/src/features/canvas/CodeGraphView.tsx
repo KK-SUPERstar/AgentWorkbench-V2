@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -45,6 +45,31 @@ export function CodeGraphView({ sessionId, document }: { sessionId: string; docu
   const visibleNodes = (graph?.nodes ?? []).filter(
     (node) => !collapsed.includes(node.id),
   )
+
+  // P0-05：节点展开/上下游查询（REST，不启动模型推理）
+  const [relationResult, setRelationResult] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+
+  const expandNeighbors = async (depth: number) => {
+    if (!selectedNodeId) return
+    await api.canvasExpand(sessionId, document.id, selectedNodeId, depth)
+    await queryClient.invalidateQueries({
+      queryKey: ['canvas', sessionId, 'document', document.id],
+    })
+  }
+  const queryRelations = async (mode: 'callers' | 'callees') => {
+    if (!selectedNodeId) return
+    const resp = await api.canvasRelations(
+      sessionId, document.id, selectedNodeId, mode,
+    )
+    const rels = (resp.relations ?? []) as string[]
+    setRelationResult(
+      `${mode === 'callers' ? '调用方' : '被调用'}：${rels.slice(0, 8).join('、')}${
+        rels.length > 8 ? ` 等 ${rels.length} 个` : ''
+      }`,
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       {graph && graph.warnings.length > 0 ? (
@@ -73,6 +98,39 @@ export function CodeGraphView({ sessionId, document }: { sessionId: string; docu
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
+      {selectedNodeId && document.kind !== 'mindmap' ? (
+        <div className="flex shrink-0 items-center gap-2 border-t border-border bg-surface-2 px-2 py-1 text-[10px]">
+          <span className="truncate text-fg-muted">
+            {document.graph?.nodes?.find((n) => n.id === selectedNodeId)?.label}
+          </span>
+          <button
+            type="button"
+            className="rounded border border-border px-1.5 py-0.5 text-accent hover:bg-surface"
+            onClick={() => void expandNeighbors(1)}
+          >
+            展开邻居
+          </button>
+          <button
+            type="button"
+            className="rounded border border-border px-1.5 py-0.5 text-accent hover:bg-surface"
+            onClick={() => void queryRelations('callers')}
+          >
+            调用方
+          </button>
+          <button
+            type="button"
+            className="rounded border border-border px-1.5 py-0.5 text-accent hover:bg-surface"
+            onClick={() => void queryRelations('callees')}
+          >
+            被调用
+          </button>
+          {relationResult ? (
+            <span className="truncate text-fg-subtle">
+              {relationResult}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {selectedNodeId ? (
         <GraphNodeDetail
           document={document}

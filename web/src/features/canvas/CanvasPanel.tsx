@@ -9,6 +9,14 @@ import { MindMapView } from './MindMapView'
 
 const EMPTY_COLLAPSED: string[] = []
 
+interface SearchItem {
+  id: string
+  kind: string
+  label: string
+  path: string
+  start_line: number | null
+}
+
 export function CanvasPanel({ sessionId }: { sessionId: string }) {
   const t = useT()
   const queryClient = useQueryClient()
@@ -18,6 +26,7 @@ export function CanvasPanel({ sessionId }: { sessionId: string }) {
     activeCanvasId ? s.collapsedIds[activeCanvasId] : undefined
   )
   const collapsed = collapsedIds ?? EMPTY_COLLAPSED
+  const setSelected = useCanvasStore((s) => s.setSelectedNode)
   const [query, setQuery] = useState('')
 
   const documents = useQuery({
@@ -78,6 +87,14 @@ export function CanvasPanel({ sessionId }: { sessionId: string }) {
 
   const indexData = index.data as { state?: string; active_generation_id?: string } | undefined
   const active = document.data as CanvasDocument | undefined
+
+  // P0-05 真实搜索（后端符号子串匹配；防抖 300ms；手动操作不启动模型）
+  const search = useQuery({
+    queryKey: ['canvas', sessionId, 'search', query],
+    queryFn: () => api.canvasSearch(sessionId, query).then((r) => r.results as SearchItem[]),
+    enabled: query.trim().length >= 2,
+    refetchInterval: false,
+  })
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -158,10 +175,34 @@ export function CanvasPanel({ sessionId }: { sessionId: string }) {
       <input
         aria-label="搜索节点"
         className="shrink-0 border-b border-border bg-surface px-2 py-1 text-[11px]"
-        placeholder="搜索节点"
+        placeholder="搜索符号/文件"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+      {search.isLoading ? (
+        <div className="shrink-0 px-2 py-1 text-[10px] text-fg-subtle">搜索中…</div>
+      ) : search.data ? (
+        <div className="shrink-0 max-h-32 overflow-auto border-b border-border px-2 py-1 text-[10px]">
+          {search.data.length === 0 ? (
+            <div className="text-fg-subtle">无匹配结果</div>
+          ) : (
+            search.data.map((item) => {
+              const known = (active?.graph?.nodes ?? []).some((n) => n.id === item.id)
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="block w-full truncate text-left text-accent hover:underline"
+                  title={item.path}
+                  onClick={() => known && setSelected(item.id)}
+                >
+                  {item.kind}：{item.label}
+                </button>
+              )
+            })
+          )}
+        </div>
+      ) : null}
 
       {!activeCanvasId ? (
         <div className="flex h-full items-center justify-center px-4 text-center text-[11px] text-fg-muted">

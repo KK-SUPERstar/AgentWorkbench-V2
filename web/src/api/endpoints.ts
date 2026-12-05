@@ -109,7 +109,20 @@ export const api = {
   // ---- canvas（会话右侧代码图谱/业务思维导图，规格 §8）--------------------
   canvasIndex: (id: string) => http.get<Json>(`/sessions/${id}/canvas/index`),
   canvasRequestIndex: (id: string, force = false) =>
-    http.post<Json>(`/sessions/${id}/canvas/index`, { force }),
+    http.post<Json>(`/sessions/${id}/canvas/index`, {
+      request_id: `ui-index-${Date.now()}`,
+      force,
+    }),
+  canvasExpand: (id: string, docId: string, nodeId: string, depth = 1, limit = 60) =>
+    http.post<Json>(`/sessions/${id}/canvas/documents/${docId}/expand`, {
+      node_id: nodeId, depth, limit,
+    }),
+  canvasSearch: (id: string, q: string, limit = 20) =>
+    http.get<Json>(`/sessions/${id}/canvas/search`, { q, limit }),
+  canvasRelations: (id: string, docId: string, nodeId: string, mode = 'callers', depth = 1, limit = 50) =>
+    http.get<Json>(`/sessions/${id}/canvas/documents/${docId}/relations`, {
+      node_id: nodeId, mode, depth, limit,
+    }),
   canvasDocuments: (id: string) => http.get<{ items: Json[] }>(`/sessions/${id}/canvas/documents`),
   canvasCreateDocument: (id: string, body: Json) =>
     http.post<Json>(`/sessions/${id}/canvas/documents`, body),

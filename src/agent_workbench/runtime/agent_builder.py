@@ -133,13 +133,28 @@ def build_agent(
             "invalid targets and will be rejected — never fabricate them; if unsure, use "
             "a relative path from the workspace root."
         )
+    # P0-04 画布工具策略（系统级注入，无需每 Agent 单独配置）：
+    # - 普通聊天绝不自动索引/开画布；
+    # - 用户要看代码结构、调用关系、影响范围时优先画布工具（codegraph_index +
+    #   canvas_open），不要逐个 read_file 轮询；
+    # - codegraph_index 受理即返回 job_id（索引后台执行），随后 canvas_open 绑定该
+    #   job 秒级返回 loading；不要循环轮询索引状态。
+    canvas_policy = (
+        "\nCanvas tool policy: for ordinary chat, do NOT run codegraph_index or open "
+        "a canvas — answer directly. When the user asks to view code structure, call "
+        "relations, or impact scope, use the canvas tools: call codegraph_index once "
+        "(it returns a job_id immediately while indexing runs in the background), then "
+        "canvas_open with that job_id (returns a loading canvas at once), then "
+        "canvas_expand / codegraph_search / codegraph_relations for details. Never "
+        "poll index status in a loop."
+    )
     instructions = (
         "You are a session in AgentWorkbench, a Windows 11 desktop multi-session agent workbench.\n"
         f"Session: {session.name}. Workspace: {workspace_text}. Enabled permissions: {permission_text}.\n"
         "Use the provided tools for real work. Never claim a file operation, command, or message succeeded "
         "unless a tool result confirms it. If a tool is denied, explain the permission boundary instead of "
         "trying to bypass it. Keep answers concise unless the user asks for detail.\n"
-    ) + no_workspace_note + workspace_path_note
+    ) + no_workspace_note + workspace_path_note + canvas_policy
     if deps.collaboration is not None:
         c = deps.collaboration
         instructions += (
