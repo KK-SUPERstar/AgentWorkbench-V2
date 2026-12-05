@@ -74,6 +74,9 @@ class CgcWorker:
         self.executable = str(executable)
         self.data_root = Path(data_root)
         self.process_manager = process_manager
+        # P0-06 第 9 项：按 generation 维护 context 注册表——并发不同工作区
+        # 索引/查询不串库（self._context 只是"最近一次"的便捷指针）。
+        self._contexts: dict[str, str] = {}
         self._context: str | None = None
         self._db_path: Path | None = None
         self._closed = False
@@ -117,6 +120,8 @@ class CgcWorker:
             time.sleep(0.5 * (attempt + 1))
         if last_err is not None:
             raise last_err
+        # P0-06：按 generation 注册 context（并发查询按 generation 路由，不串库）
+        self._contexts[spec.generation_id] = ctx
         self._context = ctx
         self._db_path = db_path
         return ctx
@@ -196,25 +201,166 @@ class CgcWorker:
         return ProviderJobStatus(provider_job_id=provider_job_id, state="ready", progress={})
 
     async def search(self, query: str, limit: int) -> SearchResult:
-        rows = await self._rows(QUERY_FUNCTIONS, {"lim": max(1, min(100, int(limit)))})
-        nodes = [
-            {"name": r.get("name"), "path": r.get("path"),
-             "start_line": r.get("start_line"), "end_line": r.get("end_line")}
-            for r in rows
-            if str(r.get("name") or "").lower() == str(query).lower()
+        """真实子图搜索（P0-02）：按符号名/文件名子串匹配（Function/Class/File）。"""
+        ws = self._context or ""
+        lim = max(1, min(100, int(limit)))
+        term = str(query).replace("\\", "\\\\").replace("'", "\\'")
+        hits: list[dict[str, Any]] = []
+
+        def _add(kind: str, name: str, path: str, start_line: Any = None) -> None:
+            if not name:
+                return
+            if kind == "file":
+                nid = _node_id(ws, "file", path or name, name)
+            else:
+                nid = _node_id(ws, kind, path or name, name)
+            hits.append({
+                "id": nid, "kind": kind, "label": name,
+                "path": path or "", "start_line": start_line,
+            })
+
+        for r in await self._rows(
+            f"MATCH (f:Function) WHERE toLower(f.name) CONTAINS toLower('{term}') "
+            f"RETURN f.name AS name, f.path AS path, f.line_number AS start_line LIMIT {lim}",
+            {},
+        ):
+            _add("function", str(r.get("name") or ""), str(r.get("path") or ""),
+             r.get("start_line"))
+        for r in await self._rows(
+            f"MATCH (c:Class) WHERE toLower(c.name) CONTAINS toLower('{term}') "
+            f"RETURN c.name AS name, c.path AS path LIMIT {lim}",
+            {},
+        ):
+            _add("class", str(r.get("name") or ""), str(r.get("path") or ""))
+        for r in await self._rows(
+            f"MATCH (f:File) WHERE toLower(f.name) CONTAINS toLower('{term}') "
+            f"RETURN f.name AS name, f.relative_path AS path LIMIT {lim}",
+            {},
+        ):
+            _add("file", str(r.get("name") or ""), str(r.get("path") or ""))
+        return SearchResult(query=query, nodes=hits[:lim], truncated=len(hits) > lim)
+
+    async def relations(
+        self, function_name: str, mode: str = "callers", depth: int = 1,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """真实关系查询（P0-02）：CALLS 邻接 BFS（callers/callees/impact）。"""
+        ws = self._context or ""
+        depth = min(3, max(1, int(depth)))
+        lim = max(1, min(200, int(limit)))
+        calls = await self._rows(QUERY_CALLS, {"lim": 200})
+        adj_calls: dict[str, set[str]] = {}
+        adj_callees: dict[str, set[str]] = {}
+        for c in calls:
+            src = str(c.get("src") or "")
+            dst = str(c.get("dst") or "")
+            if src and dst:
+                adj_callees.setdefault(src, set()).add(dst)
+                adj_calls.setdefault(dst, set()).add(src)
+        if mode == "callers":
+            frontier, visited = {function_name}, {function_name}
+            adj = adj_calls
+        elif mode == "callees":
+            frontier, visited = {function_name}, {function_name}
+            adj = adj_callees
+        else:  # impact：双向
+            frontier, visited = {function_name}, {function_name}
+            adj = {**adj_calls, **adj_callees}
+        for _ in range(depth):
+            nxt = {
+                n for node in frontier
+                for n in adj.get(node, set())
+                if n not in visited
+            }
+            if not nxt:
+                break
+            visited |= nxt
+            frontier = nxt
+        members = sorted(visited)[:lim]
+        return {
+            "ok": True, "function": function_name, "mode": mode,
+            "depth": depth, "limit": lim,
+            "relations": members,
+            "edge_count": len(calls),
+        }
+
+    async def expand_subgraph(
+        self, function_name: str, depth: int = 1, limit: int = 100,
+    ) -> GraphSnapshot:
+        """邻域子图投影（P0-02）：围绕符号的函数/文件/调用边。"""
+        ws = self._workspace_of({})
+        depth = min(3, max(1, int(depth)))
+        lim = max(1, min(300, int(limit)))
+        rel = await self.relations(function_name, mode="impact", depth=depth, limit=lim * 2)
+        members = set(rel.get("relations") or [])
+        members.add(function_name)
+        funcs = [
+            r for r in await self._rows(QUERY_FUNCTIONS, {"lim": 300})
+            if str(r.get("name") or "") in members
+        ][:lim]
+        calls = [
+            c for c in await self._rows(QUERY_CALLS, {"lim": 200})
+            if str(c.get("src") or "") in members or str(c.get("dst") or "") in members
         ]
-        return SearchResult(query=query, nodes=nodes, truncated=False)
+        nodes = [
+            {
+                "id": _node_id(ws, "function", _clean(r.get("path") or ""),
+                               _clean(r.get("name") or "")),
+                "kind": "function", "label": _clean(r.get("name") or ""),
+                "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
+                "relative_path": _relative_of(r.get("path") or ""),
+                "start_line": r.get("start_line"), "end_line": r.get("end_line"),
+                "source_refs": [{
+                    "generation_id": None, "relative_path": _clean(
+                        _relative_of(r.get("path") or "")),
+                    "start_line": r.get("start_line"), "end_line": r.get("end_line"),
+                    "file_hash": "",
+                }],
+            }
+            for r in funcs
+        ]
+        edges = [
+            {
+                "id": f"e_{i}",
+                "source": _node_id(ws, "function",
+                                  _clean(c.get("src_path") or ""), _clean(c.get("src") or "")),
+                "target": _node_id(ws, "function",
+                                  _clean(c.get("dst_path") or ""), _clean(c.get("dst") or "")),
+                "kind": "calls", "origin": "cgc_static", "evidence": [],
+            }
+            for i, c in enumerate(calls)
+        ]
+        # 补齐端点文件节点（画布可定位源码）
+        file_paths = sorted({
+            (n.get("relative_path") or "") for n in nodes if n.get("relative_path")
+        })
+        for fp in file_paths[: lim]:
+            nodes.append({
+                "id": _node_id(ws, "file", fp, fp.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]),
+                "kind": "file", "label": fp.rsplit("/", 1)[-1].rsplit("\\", 1)[-1],
+                "origin": "cgc_static", "qualified_name": fp,
+                "relative_path": fp, "source_refs": [],
+            })
+        return GraphSnapshot(
+            generation_id=None,
+            nodes=nodes[: lim], edges=edges[: lim * 2],
+            truncated=False,
+            warnings=["邻域投影（origin=cgc_static）；动态调用未解析不代表无依赖"],
+        )
 
     async def project(self, request: dict[str, Any]) -> GraphSnapshot:
         limit = int(request.get("limit") or 100)
         mode = str(request.get("mode") or "structure")
         ws = self._workspace_of(request)
+        # P0-06：按 generation 路由 context（并发不同工作区查询不串库）
+        ctx = self._contexts.get(str(request.get("generation_id") or "")) \
+            or self._context
         rows: list[dict[str, Any]] = []
         warnings: list[str] = []
         nodes: list[dict[str, Any]] = []
         edges: list[dict[str, Any]] = []
         if mode in ("structure", "callers", "callees", "impact"):
-            rows = await self._rows(QUERY_FILES, {"lim": limit})
+            rows = await self._rows(QUERY_FILES, {"lim": limit}, ctx)
             nodes = [{
                 "id": _node_id(self._workspace_of(request), "file",
                               _clean(r.get("relative_path") or r.get("name") or ""),
@@ -228,7 +374,7 @@ class CgcWorker:
                     "start_line": None, "end_line": None, "file_hash": "",
                 }],
             } for r in rows]
-            calls = await self._rows(QUERY_CALLS, {"lim": 200})
+            calls = await self._rows(QUERY_CALLS, {"lim": 200}, ctx)
             edges = [{
                 "id": f"e_{i}",
                 "source": _node_id(self._workspace_of(request), "function",
@@ -239,10 +385,12 @@ class CgcWorker:
                                   _clean(c.get("dst") or "")),
                 "kind": "calls", "origin": "cgc_static", "evidence": [],
             } for i, c in enumerate(calls)]
-            function_rows = await self._rows(QUERY_FUNCTIONS, {"lim": limit})
+            function_rows = await self._rows(QUERY_FUNCTIONS, {"lim": limit}, ctx)
             nodes += [{
-                "id": _node_id(self._workspace_of(request), "function",
-                               _clean(r.get("name") or ""), _clean(r.get("path") or "")),
+                # 统一 ID 规则（P0-01）：function 节点 path=文件路径、name=函数名，
+                # 与 CALLS 边的 _node_id(ws,"function", src_path, src) 完全一致。
+                "id": _node_id(ws, "function", _clean(r.get("path") or ""),
+                               _clean(r.get("name") or "")),
                 "kind": "function", "label": _clean(r.get("name") or ""),
                 "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
                 "relative_path": _relative_of(r.get("path") or ""),
@@ -254,10 +402,10 @@ class CgcWorker:
                     "file_hash": "",
                 }],
             } for r in function_rows]
-            class_rows = await self._rows(QUERY_CLASSES, {"lim": limit})
+            class_rows = await self._rows(QUERY_CLASSES, {"lim": limit}, ctx)
             nodes += [{
-                "id": _node_id(self._workspace_of(request), "class",
-                               _clean(r.get("name") or ""), _clean(r.get("path") or "")),
+                "id": _node_id(ws, "class", _clean(r.get("path") or ""),
+                               _clean(r.get("name") or "")),
                 "kind": "class", "label": _clean(r.get("name") or ""),
                 "origin": "cgc_static", "qualified_name": _clean(r.get("name") or ""),
                 "relative_path": _relative_of(r.get("path") or ""),
@@ -270,7 +418,7 @@ class CgcWorker:
             warnings = ["CGC 事实为静态分析结果（origin=cgc_static）；"
                         "调用边按符号名解析，动态调用未解析时不代表无依赖"]
         elif mode in ("imports", "inherits"):
-            rows = await self._rows(QUERY_IMPORTS, {"lim": 200})
+            rows = await self._rows(QUERY_IMPORTS, {"lim": 200}, ctx)
             warnings = ["导入/继承事实来自 CGC IMPORTS 边"]
             # IMPORTS 边：src/dst 为文件名 → 映射成 file 节点 + imports 边
             file_names = sorted(
@@ -314,8 +462,10 @@ class CgcWorker:
 
     # -- helpers ------------------------------------------------------------
 
-    async def _rows(self, cypher: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        if self._context is None:
+    async def _rows(self, cypher: str, params: dict[str, Any],
+                    ctx: str | None = None) -> list[dict[str, Any]]:
+        ctx = ctx or self._context
+        if ctx is None:
             raise RuntimeError("provider 未启动，不能查询")
         # CLI 不支持参数绑定：把 AW 自控的整数 limit 内联进固定模板（非用户字符串）。
         lim = int(params.get("lim", 100))
@@ -323,7 +473,7 @@ class CgcWorker:
         payload = json.dumps({"query": cypher, "params": params})
 
         def _run():
-            argv = [self.executable, "query", cypher, "--context", self._context]
+            argv = [self.executable, "query", cypher, "--context", ctx]
             env = {
                 "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
                 "PATH": os.environ.get("PATH", ""),
