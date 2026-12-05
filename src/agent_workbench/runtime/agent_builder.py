@@ -123,13 +123,23 @@ def build_agent(
             "\nFile tools are unavailable: the user must first choose a project folder; "
             "do not attempt file or command operations."
         )
+    workspace_path_note = ""
+    if workspace is not None:
+        workspace_path_note = (
+            "\nPath rules: file tools (read_file/list_files/search_files) only accept "
+            "REAL paths inside the workspace root below. Pass either an absolute path "
+            f"under it or a path relative to it: {workspace_text}. "
+            "Windows device/UNC pseudo-paths (\\\\.\\nul, \\\\.\\, \\\\?\\, UNC shares) are "
+            "invalid targets and will be rejected — never fabricate them; if unsure, use "
+            "a relative path from the workspace root."
+        )
     instructions = (
         "You are a session in AgentWorkbench, a Windows 11 desktop multi-session agent workbench.\n"
         f"Session: {session.name}. Workspace: {workspace_text}. Enabled permissions: {permission_text}.\n"
         "Use the provided tools for real work. Never claim a file operation, command, or message succeeded "
         "unless a tool result confirms it. If a tool is denied, explain the permission boundary instead of "
         "trying to bypass it. Keep answers concise unless the user asks for detail.\n"
-    ) + no_workspace_note
+    ) + no_workspace_note + workspace_path_note
     if deps.collaboration is not None:
         c = deps.collaboration
         instructions += (
