@@ -364,6 +364,15 @@ class CanvasRepository:
         )
         return [dict(row) for row in rows]
 
+    def latest_job(self, workspace_id: str) -> dict[str, Any] | None:
+        """该 workspace 最近一个作业（任意状态；P0-03 canvas_open 绑定进行中作业）。"""
+        row = self.db.query_one(
+            "SELECT * FROM codegraph_jobs WHERE workspace_id=? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (workspace_id,),
+        )
+        return dict(row) if row else None
+
     def latest_ready_job(self, workspace_id: str) -> dict[str, Any] | None:
         """该 workspace 最近一个 ready 作业（AI 工具路径默认绑定）。"""
         row = self.db.query_one(

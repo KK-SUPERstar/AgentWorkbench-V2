@@ -31,18 +31,19 @@ def codegraph_status(ctx: RunContext[SessionDeps]) -> str:
 
 async def canvas_open(
     ctx: RunContext[SessionDeps], kind: str, title: str = "画布",
-    query: dict[str, Any] | None = None,
+    query: dict[str, Any] | None = None, job_id: str | None = None,
 ) -> str:
-    """生成文档并发 open 事件；事实图由服务端查询（read + UI 副作用）。
+    """生成文档并发 open 事件（P0-03：queued 时秒级返回 loading）。
 
     Args:
         kind: structure（目录/文件/类/函数层级）| dependency（调用/导入/继承）| mindmap（业务思维导图）。
         title: 画布标题。
+        job_id: codegraph_index 受理的 job_id（绑定 queued 作业，秒级返回 loading）。
     """
     service = _service(ctx.deps)
     deps = ctx.deps
     doc = await service.open_document(
-        deps.session_id, kind=kind, title=title, query=query,
+        deps.session_id, kind=kind, title=title, query=query, job_id=job_id,
     )
     service.event_bus.emit(
         "canvas.opened", deps.session_id,
@@ -101,41 +102,35 @@ def canvas_patch(
     return _json(result)
 
 
-def canvas_expand(
+async def canvas_expand(
     ctx: RunContext[SessionDeps], canvas_id: str, node_id: str,
-    expected_revision: int,
+    expected_revision: int, depth: int = 1, limit: int = 60,
 ) -> str:
-    """增量投影（read + UI 副作用）。"""
-    doc = _service(ctx.deps).get_document(ctx.deps.session_id, canvas_id)
-    return _json({
-        "ok": True, "canvas_id": canvas_id, "revision": doc["revision"],
-        "node_id": node_id,
-        "note": "expand 复用文档 revision；G0 阻塞期间事实展开受限",
-    })
+    """增量展开（P0-02）：真实 provider 邻域子图查询并并入画布。"""
+    result = await _service(ctx.deps).expand_node(
+        ctx.deps.session_id, canvas_id, node_id, depth=depth, limit=limit,
+    )
+    return _json(result)
 
 
-def codegraph_search(
+async def codegraph_search(
     ctx: RunContext[SessionDeps], query: str, limit: int = 20,
 ) -> str:
-    """只读搜索（read）。"""
-    service = _service(ctx.deps)
-    if service.provider is None:
-        return _json({"ok": False, "code": "CGC_UNAVAILABLE",
-                      "error": "代码图谱未安装或不可用"})
-    return _json({"ok": True, "query": query, "generation": None,
-                 "truncated": False, "results": []})
+    """只读搜索（P0-02）：真实符号/文件子串匹配。"""
+    return _json(await _service(ctx.deps).search_symbols(
+        ctx.deps.session_id, query, limit=limit,
+    ))
 
 
-def codegraph_relations(
-    ctx: RunContext[SessionDeps], node_id: str, mode: str = "callers",
-    depth: int = 1, limit: int = 50,
+async def codegraph_relations(
+    ctx: RunContext[SessionDeps], canvas_id: str, node_id: str,
+    mode: str = "callers", depth: int = 1, limit: int = 50,
 ) -> str:
-    """只读有界查询（read）。"""
-    return _json({
-        "ok": True, "node_id": node_id, "mode": mode,
-        "depth": min(3, max(1, int(depth))), "limit": limit,
-        "relations": [], "warnings": ["CGC 0.6.13 无事实边（G0 B2）"],
-    })
+    """只读有界查询（P0-02）：真实 CALLS 邻接 BFS（callers/callees/impact）。"""
+    return _json(await _service(ctx.deps).relations(
+        ctx.deps.session_id, canvas_id, node_id,
+        mode=mode, depth=depth, limit=limit,
+    ))
 
 
 async def codegraph_index(ctx: RunContext[SessionDeps], force: bool = False) -> str:

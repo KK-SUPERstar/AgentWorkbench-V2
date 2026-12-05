@@ -100,9 +100,11 @@ class CanvasService:
         }
 
     async def request_index(self, session_id: str, *, force: bool = False) -> dict[str, Any]:
-        """R4 完整状态机：queued→snapshotting→indexing→validating→ready（原子发布）。
+        """P0-03 异步索引：受理即返回（queued），执行由独立后台 Worker 完成。
 
-        索引失败/取消/崩溃进入终态；旧 active 保持可读；空工作区明确 EMPTY。
+        - canvas_index 工具秒级返回 job_id，不占用 Agent 轮次；
+        - 索引在 _run_index_job 后台任务中执行（真实 CGC CLI 子进程）；
+        - 完成后原子发布 + 自动投影 loading 文档 + canvas.updated 事件。
         """
         info = self._require(session_id)
         from agent_workbench.codegraph.contracts import IndexGenerationSpec
@@ -133,25 +135,45 @@ class CanvasService:
             str(self._store_dir(ws_id, "db")),
         )
         job_id = repo.create_job(ws_id, generation_id, str(info["conversation_id"]))
+        repo.update_job(job_id, "queued")
+        # 后台执行（不 await）：不阻塞 Agent 轮次
+        self._spawn_index_job(job_id, ws_id, generation_id, root, manifest_hash)
+        return {"job_id": job_id, "generation_id": generation_id, "state": "queued"}
+    def _spawn_index_job(self, job_id: str, ws_id: str, generation_id: str,
+                         root: Path, manifest_hash: str) -> None:
+        """启动独立后台索引 Worker（asyncio 任务；进程退出即取消）。"""
+        import asyncio
+
+        if getattr(self, "_index_tasks", None) is None:
+            self._index_tasks = {}
+        self._index_tasks[job_id] = asyncio.create_task(
+            self._run_index_job(job_id, ws_id, generation_id, root, manifest_hash),
+            name=f"index-job-{job_id}",
+        )
+
+    async def _run_index_job(self, job_id: str, ws_id: str, generation_id: str,
+                             root: Path, manifest_hash: str) -> None:
+        """独立 Worker：真实索引 → validating → 原子发布 → 自动投影。"""
+        repo = self.repo
         repo.update_job(job_id, "snapshotting")
         repo.update_job(job_id, "indexing")
         try:
+            from agent_workbench.codegraph.contracts import IndexGenerationSpec
+
             spec = IndexGenerationSpec(
                 workspace_id=ws_id, generation_id=generation_id,
                 snapshot_root=root, database_path=self._store_dir(ws_id, "db"),
                 manifest_hash=manifest_hash,
             )
-            # database_path 以 provider 实际建立的隔离 context 为准（AW 不猜路径）。
-            provider_info = await self.provider.start(spec)
-            database_path = provider_info.database_path
+            await self.provider.start(spec)
         except Exception as exc:  # noqa: BLE001
             repo.update_job(job_id, "failed", error=str(exc))
             repo.finish_generation(generation_id, "failed")
             self.event_bus.emit(
-            "codegraph.index.finished", None,
-            workspace_id=ws_id, job_id=job_id, status="failed",
-        )
-            raise
+                "codegraph.index.finished", None,
+                workspace_id=ws_id, job_id=job_id, status="failed",
+            )
+            return
         # validating：真实事实读回 + AW 完整性校验（不发布无事实代）
         try:
             snapshot = await self.provider.project({
@@ -179,33 +201,30 @@ class CanvasService:
                 "codegraph.index.finished", None,
                 workspace_id=ws_id, job_id=job_id, status="failed",
             )
-            raise RuntimeError(f"INDEX_INCOMPLETE: {exc}") from exc
+            return
         repo.update_job(job_id, "validating",
                         progress={"indexed_files": evidence.get("indexed_files")})
-        if evidence.get("verdict") == "empty":
-            repo.update_job(job_id, "ready", progress={"verdict": "empty"})
-            return {"job_id": job_id, "generation_id": generation_id,
-                    "state": "ready", "coverage": evidence}
         # 原子发布：job=ready、generation=ready、active=new 同一事务
+        #（空工作区 verdict=empty 也是合法 ready 状态）
         if not repo.publish_generation(ws_id, generation_id, job_id):
             repo.update_job(job_id, "failed", error="atomic publish lost")
-            raise RuntimeError("原子发布失败")
+            return
+        repo.update_job(job_id, "ready",
+                        progress={"verdict": evidence.get("verdict", "verified")})
         self.event_bus.emit(
             "codegraph.index.finished", None,
             workspace_id=ws_id, job_id=job_id, status="ready",
             generation_id=generation_id,
         )
-        # V1 §2.3：索引完成后，把绑定该 job 的 loading 文档自动投影为 ready
-        # （不产生新 AI turn、不触发群组接力）。
-        self._materialize_pending(job_id, ws_id, generation_id)
-        return {
-            "job_id": job_id, "generation_id": generation_id, "state": "ready",
-            "coverage": evidence,
-        }
+        # V1 §2.3：索引完成后自动投影 loading 文档（不产生新 AI turn）。
+        await self._materialize_pending(job_id, ws_id, generation_id)
 
-    def _materialize_pending(self, job_id: str, ws_id: str,
-                             generation_id: str) -> int:
-        """投影绑定该 job 的 loading 文档（真实事实查询 + 落库）。"""
+    async def _materialize_pending(self, job_id: str, ws_id: str,
+                                 generation_id: str) -> int:
+        """投影绑定该 job 的 loading 文档（真实事实查询 + 落库）。
+
+        P0-03：await provider.project（此前漏 await，同步调用协程对象）。
+        """
         if self.provider is None:
             return 0
         doc_ids = [
@@ -217,7 +236,7 @@ class CanvasService:
             if doc.get("status") != "loading":
                 continue
             try:
-                snapshot = self.provider.project({
+                snapshot = await self.provider.project({
                     "generation_id": generation_id, "workspace_id": ws_id,
                     "mode": "structure", "limit": 100,
                 })
@@ -320,12 +339,16 @@ class CanvasService:
             ready = self.repo.latest_ready_job(ws_id)
             if ready:
                 self.repo.update_document(doc["id"], pending_job_id=ready["id"])
-        # 索引已 ready：立即投影真实事实（loading → ready，不产生新 AI turn）
+        # P0-03：索引 ready → 立即投影；queued → 快速返回 loading（不等索引）
         bound = self.repo.get_document(doc["id"]).get("pending_job_id")
         if os.environ.get("AW_CANVAS_DEBUG"):
             print(f"[canvas-debug] doc={doc['id']} bound={bound}", flush=True)
         if bound:
             job = self.repo.get_job(bound)
+            if job and job["state"] == "queued":
+                # 索引仍在执行：立即返回 loading，canvas.opened 由工具发出；
+                # 索引完成后 _run_index_job 自动投影 + canvas.updated。
+                return self.repo.get_document(doc["id"]) or doc
             if job and job["state"] == "ready":
                 try:
                     # provider context 幂等绑定（复用旧代时不重索引）
@@ -361,35 +384,171 @@ class CanvasService:
                         print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
                               flush=True)
                     self.repo.update_document(doc["id"], status="failed")
-        # 未绑定 ready 作业：先确保索引就绪（canvas_open 自给自足），再按 query 投影。
-        bound = self.repo.get_document(doc["id"]).get("pending_job_id")
-        if not bound:
-            if os.environ.get("AW_CANVAS_DEBUG"):
-                print(f"[canvas-debug] doc={doc['id']} 未绑定，自动补索引后投影",
-                      flush=True)
-            try:
-                active = self.repo.active_generation(ws_id)
-                if active is None or active.get("state") != "ready":
-                    await self.request_index(session_id)
-                project_request = dict(query or {})
-                project_request.setdefault(
-                    "mode", "imports" if kind == "dependency" else "structure")
-                snapshot = await self.provider.project(project_request)
-                graph = self._materialize(ws_id, snapshot)
-                self.repo.update_document(doc["id"], status="ready", revision=2,
-                                 generation_id=graph["generation_id"],
-                                 graph=graph)
-                self.repo.save_revision(doc["id"], 2, graph)
-            except Exception as exc:  # noqa: BLE001
-                if os.environ.get("AW_CANVAS_DEBUG"):
-                    print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
-                          flush=True)
-                self.repo.update_document(doc["id"], status="failed")
+        else:
+            # 无绑定作业：
+            # 1) 该 workspace 有进行中/已就绪作业 → 绑定它（P0-03：不重复受理索引）
+            latest = self.repo.latest_job(ws_id)
+            if latest and latest["state"] in ("queued", "snapshotting", "indexing",
+                                            "validating", "ready"):
+                self.repo.update_document(doc["id"], pending_job_id=latest["id"])
+            # 2) active generation 已 ready → 直接投影
+            active = self.repo.active_generation(ws_id)
+            if active is not None and active.get("state") == "ready":
+                try:
+                    from agent_workbench.codegraph.contracts import IndexGenerationSpec
+
+                    root = Path(str(info["workspace_root"])).resolve()
+                    spec = IndexGenerationSpec(
+                        workspace_id=ws_id, generation_id=active["id"],
+                        snapshot_root=str(root),
+                        database_path=self._store_dir(ws_id, "db") / active["id"] / "graph.db",
+                        manifest_hash=active.get("manifest_hash") or "",
+                    )
+                    ensure = getattr(self.provider, "ensure_ready", None)
+                    if ensure is not None:
+                        await ensure(spec)
+                    project_request = dict(query or {})
+                    project_request.setdefault(
+                        "mode", "imports" if kind == "dependency" else "structure")
+                    snapshot = await self.provider.project(project_request)
+                    graph = self._materialize(ws_id, snapshot)
+                    self.repo.update_document(doc["id"], status="ready", revision=2,
+                                     generation_id=graph["generation_id"],
+                                     graph=graph)
+                    self.repo.save_revision(doc["id"], 2, graph)
+                except Exception as exc:  # noqa: BLE001
+                    if os.environ.get("AW_CANVAS_DEBUG"):
+                        print(f"[canvas-debug] 投影失败：{type(exc).__name__}: {exc}",
+                              flush=True)
+                    self.repo.update_document(doc["id"], status="failed")
+            elif latest is None:
+                # P0-03：受理新索引（后台执行），画布立即 loading 快速返回。
+                # 同步 provider（测试 fake / 无后台能力）：回退同步投影。
+                try:
+                    idx = await self.request_index(session_id)
+                    job_id = idx.get("job_id")
+                    if job_id:
+                        self.repo.update_document(doc["id"], pending_job_id=job_id)
+                except Exception:  # noqa: BLE001
+                    try:
+                        project_request = dict(query or {})
+                        project_request.setdefault(
+                            "mode", "imports" if kind == "dependency" else "structure")
+                        snapshot = await self.provider.project(project_request)
+                        graph = self._materialize(ws_id, snapshot)
+                        self.repo.update_document(doc["id"], status="ready", revision=2,
+                                         generation_id=graph["generation_id"],
+                                         graph=graph)
+                        self.repo.save_revision(doc["id"], 2, graph)
+                    except Exception as exc:  # noqa: BLE001
+                        if os.environ.get("AW_CANVAS_DEBUG"):
+                            print(f"[canvas-debug] 同步投影失败：{type(exc).__name__}: {exc}",
+                                  flush=True)
+                        self.repo.update_document(doc["id"], status="failed")
         return self.repo.get_document(doc["id"]) or doc
+
+    async def search_symbols(self, session_id: str, query: str,
+                            limit: int = 20) -> dict[str, Any]:
+        """P0-02 真实符号搜索（provider 子串匹配，禁止空结果冒充）。"""
+        info = self._require(session_id)
+        if self.provider is None:
+            return {"ok": False, "code": "CGC_UNAVAILABLE",
+                "error": "代码图谱未安装或不可用"}
+        ws_id = str(info.get("workspace_id") or "")
+        result = await self.provider.search(query, limit)
+        return {
+            "ok": True, "query": query, "workspace_id": ws_id,
+            "truncated": result.truncated,
+            "results": [
+                {
+                    "id": n.get("id"), "kind": n.get("kind"),
+                    "label": n.get("label"), "path": n.get("path"),
+                    "start_line": n.get("start_line"),
+                }
+                for n in result.nodes
+            ],
+        }
+
+    async def relations(self, session_id: str, canvas_id: str, node_id: str,
+                        mode: str = "callers", depth: int = 1,
+                        limit: int = 50) -> dict[str, Any]:
+        """P0-02 真实关系查询：从画布文档解析节点符号名，provider BFS。"""
+        info = self._require(session_id)
+        if self.provider is None:
+            return {"ok": False, "code": "CGC_UNAVAILABLE",
+                "error": "代码图谱未安装或不可用"}
+        doc = self.get_document(session_id, canvas_id)
+        node = next((n for n in (doc.get("graph") or {}).get("nodes") or []
+                    if n.get("id") == node_id), None)
+        if node is None:
+            return {"ok": False, "code": "NODE_NOT_FOUND",
+                    "error": f"节点不存在：{node_id}"}
+        ws_id = str(info.get("workspace_id") or "")
+        result = await self.provider.relations(
+            str(node.get("label") or ""), mode=mode, depth=depth, limit=limit)
+        result["ok"] = True
+        result["canvas_id"] = canvas_id
+        result["node_id"] = node_id
+        return result
+
+    async def expand_node(self, session_id: str, canvas_id: str, node_id: str,
+                          depth: int = 1, limit: int = 60) -> dict[str, Any]:
+        """P0-02 节点展开：邻域子图并入画布（真实 provider 查询）。"""
+        info = self._require(session_id)
+        if self.provider is None:
+            return {"ok": False, "code": "CGC_UNAVAILABLE",
+                "error": "代码图谱未安装或不可用"}
+        doc = self.get_document(session_id, canvas_id)
+        node = next((n for n in (doc.get("graph") or {}).get("nodes") or []
+                    if n.get("id") == node_id), None)
+        if node is None:
+            return {"ok": False, "code": "NODE_NOT_FOUND",
+                    "error": f"节点不存在：{node_id}"}
+        ws_id = str(info.get("workspace_id") or "")
+        snapshot = await self.provider.expand_subgraph(
+            str(node.get("label") or ""), depth=depth, limit=limit)
+        new_graph = {
+            "schema_version": 1,
+            "generation_id": (doc.get("graph") or {}).get("generation_id"),
+            "nodes": [n for n in snapshot.nodes
+                      if n.get("id") not in
+                      {(x.get("id")) for x in (doc.get("graph") or {}).get("nodes") or []}],
+            "edges": list(snapshot.edges),
+            "truncated": snapshot.truncated,
+            "next_cursor": None,
+            "warnings": list(snapshot.warnings),
+        }
+        existing = doc.get("graph") or {"nodes": [], "edges": []}
+        merged = {
+            "schema_version": 1,
+            "generation_id": existing.get("generation_id"),
+            "nodes": list(existing.get("nodes") or []) + new_graph["nodes"],
+            "edges": list(existing.get("edges") or []) + new_graph["edges"],
+            "truncated": bool(existing.get("truncated") or snapshot.truncated),
+            "next_cursor": None,
+            "warnings": list(existing.get("warnings") or []) + new_graph["warnings"],
+        }
+        revision = int(doc["revision"]) + 1
+        self.repo.update_document(
+            canvas_id, status="ready", revision=revision, graph=merged,
+        )
+        self.repo.save_revision(canvas_id, revision, merged)
+        self.event_bus.emit(
+            "canvas.updated", info.get("conversation_id"),
+            canvas_id=canvas_id, revision=revision, status="ready",
+        )
+        return {
+            "ok": True, "canvas_id": canvas_id, "revision": revision,
+            "added_nodes": len(new_graph["nodes"]),
+            "added_edges": len(new_graph["edges"]),
+        }
 
     def _materialize(self, ws_id: str, snapshot: GraphSnapshot) -> dict[str, Any]:
         limit = (snapshot.nodes and MAX_NODES_PER_SNAPSHOT) or MAX_NODES_PER_SNAPSHOT
-        normalized = normalize(ws_id, snapshot.generation_id, snapshot.nodes, limit=limit)
+        normalized = normalize(
+            ws_id, snapshot.generation_id, snapshot.nodes, limit=limit,
+            edges=list(snapshot.edges),
+        )
         edges = list(normalized["edges"])[:MAX_EDGES_PER_SNAPSHOT]
         return {
             "schema_version": 1,

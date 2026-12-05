@@ -124,6 +124,43 @@ async def canvas_patch_view(session_id: str, doc_id: str, payload: ViewPatch,
     return {"ok": True, "view_revision": payload.expected_view_revision + 1}
 
 
+class ExpandRequest(BaseModel):
+    node_id: str
+    depth: int = Field(default=1, ge=1, le=3)
+    limit: int = Field(default=60, ge=1, le=300)
+
+
+@router.post("/sessions/{session_id}/canvas/documents/{doc_id}/expand")
+async def canvas_expand(session_id: str, doc_id: str, payload: ExpandRequest,
+                       service: AppService = Depends(get_service)) -> dict:
+    """P0-02/P0-05：节点展开（真实 provider 邻域子图并入画布，不启动模型推理）。"""
+    return await service.canvas.expand_node(
+        session_id, doc_id, payload.node_id,
+        depth=payload.depth, limit=payload.limit,
+    )
+
+
+@router.get("/sessions/{session_id}/canvas/search")
+async def canvas_search(session_id: str, q: str = Query(default="", max_length=200),
+                       limit: int = Query(default=20, ge=1, le=100),
+                       service: AppService = Depends(get_service)) -> dict:
+    """P0-05：画布内真实搜索（符号/文件子串匹配，不启动模型推理）。"""
+    return await service.canvas.search_symbols(session_id, q, limit=limit)
+
+
+@router.get("/sessions/{session_id}/canvas/documents/{doc_id}/relations")
+async def canvas_relations(session_id: str, doc_id: str,
+                           node_id: str = Query(default=""),
+                           mode: str = Query(default="callers"),
+                           depth: int = Query(default=1, ge=1, le=3),
+                           limit: int = Query(default=50, ge=1, le=200),
+                           service: AppService = Depends(get_service)) -> dict:
+    """P0-05：上下游调用查询（真实 CALLS BFS，不启动模型推理）。"""
+    return await service.canvas.relations(
+        session_id, doc_id, node_id, mode=mode, depth=depth, limit=limit,
+    )
+
+
 @router.delete("/sessions/{session_id}/canvas/documents/{doc_id}")
 async def canvas_delete_document(session_id: str, doc_id: str,
                                 service: AppService = Depends(get_service)) -> dict:
