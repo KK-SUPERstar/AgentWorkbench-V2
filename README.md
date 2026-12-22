@@ -1,4 +1,4 @@
-# AgentWorkbench
+# AgentWorkbench-V2
 
 Windows 11 本地优先的多会话智能 Agent 工作台。一个桌面进程内运行多个独立会话：每个会话绑定自己的模型、工作目录、系统提示词与工具权限；会话之间可通过持久化内部消息总线自动接力或主动通信；所有工具调用有真实审计记录。
 
@@ -99,3 +99,18 @@ artifacts/p0/    P0 真实证据 JSON
 - 终端权限属于高风险能力；路径守卫不能约束任意 shell 命令。
 - 不承诺进程级安全沙箱；不要在工作区放置无关敏感凭据。
 - API Key 仅以 DPAPI 密文落盘，运行时解密到内存，日志统一脱敏。
+
+## 文档地图（V2 仓库）
+
+以下为本仓的阅读入口；旧阶段文档保留历史证据，不能直接替代当前源码与验收记录。
+
+| 主题 | 阅读入口 |
+|---|---|
+| 当前进度与接手 | [PROGRESS](PROGRESS.md)、[AGENTS](AGENTS.md) |
+| 架构与会话模型 | [架构 V2](docs/ARCHITECTURE-V2.md)、[Session-Centric ADR](docs/ADR-SESSION-CENTRIC.md)、[数据模型](docs/DATA-MODEL-SESSION-CENTRIC.md) |
+| Agent 适配 | [Codex Native](docs/CODEX-NATIVE.md)、[Web Agent](docs/WEB-AGENT.md)、[会话执行环境](docs/SESSION-EXECUTION-ENVIRONMENT.md) |
+| 消息和协作 | [Signal Hub](docs/SIGNAL-HUB.md)、[消息专题](docs/messaging/) |
+| 可靠性与验收 | [P0 验证](docs/P0-VERIFICATION.md)、[P3/P4 验收](docs/P3-P4-ACCEPTANCE.md)、[可靠性 P0](docs/RELIABILITY-P0.md)、[可靠性 P1](docs/RELIABILITY-P1.md)、[记忆审计](docs/MEMORY-AUDIT.md) |
+| API 与迁移 | [契约](docs/contract/)、[Web 迁移](docs/migration-web/)、[数据库迁移](docs/migrations/) |
+
+阅读设计稿时区分目标、当前实现和历史测试结论。V2 与 AgentWorkbench 是独立仓库，不能将另一个仓库的进度自动视为本仓已实现。
